@@ -108,7 +108,7 @@
      fort: neutral stronghold; beat its garrison and it is yours and gives `bonus` (share added to that output).
      site: a place where a second settlement can be founded later. */
   const REGION = [
-    { id: 'c1', kind: 'camp', x: 1997, y: 1443, wall: 0, regen: 45, guard: { spear: 5 }, loot: { wood: 300, stone: 100, silver: 100 } },
+    { id: 'c1', kind: 'camp', x: 1997, y: 1443, wall: 0, regen: 45, guard: { spear: 2 }, loot: { wood: 300, stone: 100, silver: 100 } },
     { id: 'c2', kind: 'camp', x: 1704, y: 1401, wall: 1, regen: 90, guard: { spear: 14, archer: 6 }, loot: { wood: 800, stone: 800, silver: 500 } },
     { id: 'c3', kind: 'camp', x: 2932, y: 1862, wall: 2, regen: 120, guard: { spear: 20, axe: 12, archer: 8 }, loot: { wood: 1400, stone: 1000, silver: 1200 } },
     { id: 'c4', kind: 'camp', x: 2883, y: 1247, wall: 4, regen: 180, guard: { spear: 25, sword: 25, archer: 14 }, loot: { wood: 1800, stone: 2800, silver: 3000 } },
@@ -299,7 +299,7 @@
   const WILD_MIX = { farm: [{ spear: .6, archer: .4 }, { wood: .5, stone: .22, silver: .28 }], den: [{ axe: .6, spear: .4 }, { wood: .27, stone: .2, silver: .53 }], hunt: [{ archer: .6, sword: .4 }, { wood: .25, stone: .5, silver: .25 }] };
   const WILD = WILD_AT.map((p, i) => {
     const s = Math.hypot(p[0] - HOME.x, p[1] - HOME.y) / 1000, K = WILD_KINDS[i % WILD_KINDS.length], mix = WILD_MIX[K[2]], by = WILD_BY[(Math.floor(i / WILD_KINDS.length) * 17 + i % WILD_KINDS.length * 5) % WILD_BY.length];
-    const men = (2 + 24 * Math.pow(s, 1.35)) * (K[2] === 'hunt' ? .75 : 1), cap = 300 + 1500 * Math.pow(s, 1.6), n = { id: 'w' + (i + 1), kind: 'camp', wild: K[2], x: p[0], y: p[1], wall: Math.min(10, Math.floor(s * 1.2)), regen: Math.round(Math.min(480, 60 + 60 * s)), guard: {}, loot: {}, name: [K[0] + ' ' + by[0], K[1] + ' ' + by[1]] };
+    const men = (1 + 24 * Math.pow(s, 1.35)) * (K[2] === 'hunt' ? .75 : 1), cap = 300 + 1500 * Math.pow(s, 1.6), n = { id: 'w' + (i + 1), kind: 'camp', wild: K[2], x: p[0], y: p[1], wall: Math.min(10, Math.floor(s * 1.2)), regen: Math.round(Math.min(480, 60 + 60 * s)), guard: {}, loot: {}, name: [K[0] + ' ' + by[0], K[1] + ' ' + by[1]] };
     if (p[2]) n.sea = true;
     for (const u of Object.keys(mix[0])) n.guard[u] = Math.max(1, Math.round(men * mix[0][u]));
     if (K[2] === 'den' && s > 3) n.guard.lcav = Math.round(men * .15);   // far dens keep riders
@@ -436,16 +436,20 @@
      A text `tk_<id>` names a step that the kind cannot name by itself; `th_<id>` tells how to do it. */
   const st = (id, at, kind, what, n, reward, more) => Object.assign({ id, at, kind, what, n, reward: reward || {} }, more || {});
   const CHAINS = [
-    { id: 'start', steps: [
+    { id: 'start', steps: [   /* every reward pays most of the step after it; steps marked nw came later (older saves skip them, see chainV in engine.js) */
       st('t1', 0, 'level', 'sawmill', 1, { wood: 60, stone: 60 }), st('t2', 0, 'level', 'quarry', 1, { wood: 80, stone: 40 }), st('t3', 0, 'level', 'houses', 1, { wood: 80, stone: 60 }),
-      st('t4', 0, 'level', 'farm', 1, { wood: 60, silver: 40 }), st('t5', 0, 'level', 'mine', 1, { stone: 100, silver: 60 }),
+      st('t4', 0, 'level', 'farm', 1, { wood: 80, silver: 40 }), st('t5', 0, 'level', 'mine', 1, { wood: 100, stone: 60, silver: 40 }),
       st('g_queue', 0, 'did', 'queue', 1, { wood: 120, stone: 100 }, { duc: 3, go: 'list' }),
-      st('t6', 0, 'level', 'sawmill', 2, { stone: 120 }), st('t7', 0, 'level', 'fishery', 1, { wood: 100, silver: 40 }), st('t8', 0, 'people', null, 12, { silver: 120 }),
-      st('t9', 1, 'level', 'hall', 1, { wood: 200, stone: 200, silver: 100 }, { duc: 5 }), st('t10', 1, 'level', 'store', 1, { stone: 250 }), st('t11', 1, 'level', 'market', 1, { wood: 200, silver: 80 }),
-      st('t12', 1, 'level', 'smithy', 1, { wood: 200, silver: 80 }), st('t13', 1, 'level', 'tavern', 1, { silver: 200 }), st('t14', 1, 'level', 'mine', 3, { wood: 300 }), st('t15', 1, 'people', null, 25, { silver: 250 }),
-      st('t16', 2, 'level', 'hall', 2, { wood: 400, stone: 400 }, { duc: 8, item: 'p_all_s' }), st('t20', 2, 'level', 'windmill', 1, { silver: 300 }),
-      st('t21', 3, 'level', 'hall', 3, { wood: 800, stone: 800 }, { duc: 8 }), st('t23', 3, 'level', 'vineyard', 1, { stone: 900 }), st('t24', 3, 'people', null, 45, { silver: 700 }), st('t25', 3, 'level', 'houses', 6, { wood: 900, stone: 700 }),
-      st('t26', 4, 'level', 'hall', 4, { wood: 1500, stone: 1500, silver: 800 }, { duc: 10, item: 'p_all_s' }), st('t29', 5, 'people', null, 90, { silver: 2500 }),
+      st('t6', 0, 'level', 'sawmill', 2, { wood: 100, stone: 80 }), st('n1', 0, 'level', 'quarry', 2, { wood: 120, stone: 40 }, { nw: 1 }), st('t7', 0, 'level', 'fishery', 1, { wood: 120, silver: 40 }), st('t8', 0, 'people', null, 12, { wood: 150, stone: 120, silver: 60 }),
+      st('t9', 1, 'level', 'hall', 1, { wood: 200, stone: 200, silver: 100 }, { duc: 5 }), st('n2', 1, 'level', 'sawmill', 3, { wood: 150, stone: 100 }, { nw: 1 }), st('t10', 1, 'level', 'store', 1, { wood: 150, stone: 150 }),
+      st('n3', 1, 'level', 'quarry', 3, { wood: 200, stone: 60 }, { nw: 1 }), st('t11', 1, 'level', 'market', 1, { wood: 200, silver: 80 }),
+      st('t12', 1, 'level', 'smithy', 1, { wood: 200, stone: 100, silver: 80 }), st('t13', 1, 'level', 'tavern', 1, { wood: 250, stone: 150, silver: 100 }), st('n4', 1, 'level', 'sawmill', 4, { wood: 350, stone: 200 }, { nw: 1 }),
+      st('t14', 1, 'level', 'mine', 3, { wood: 300, stone: 150 }), st('t15', 1, 'people', null, 25, { wood: 250, stone: 250, silver: 150 }),
+      st('t16', 2, 'level', 'hall', 2, { wood: 400, stone: 400 }, { duc: 8, item: 'p_all_s' }), st('t20', 2, 'level', 'windmill', 1, { wood: 200, silver: 300 }),
+      st('n5', 2.5, 'level', 'sawmill', 5, { wood: 400, stone: 300 }, { nw: 1 }), st('n6', 2.5, 'level', 'quarry', 5, { wood: 500, stone: 200 }, { nw: 1 }),
+      st('t21', 3, 'level', 'hall', 3, { wood: 800, stone: 800 }, { duc: 8 }), st('t23', 3, 'level', 'vineyard', 1, { wood: 400, stone: 900 }), st('t24', 3, 'people', null, 45, { wood: 500, silver: 700 }), st('t25', 3, 'level', 'houses', 6, { wood: 900, stone: 700 }),
+      st('n7', 3.5, 'level', 'mine', 5, { wood: 800, stone: 600, silver: 500 }, { nw: 1 }), st('n8', 3.5, 'level', 'quarry', 6, { wood: 1000, stone: 600 }, { nw: 1 }), st('n10', 3.5, 'level', 'sawmill', 6, { wood: 800, stone: 800 }, { nw: 1 }),
+      st('t26', 4, 'level', 'hall', 4, { wood: 1500, stone: 1500, silver: 1500 }, { duc: 10, item: 'p_all_s' }), st('n9', 4.5, 'level', 'store', 4, { wood: 1500, stone: 1500 }, { nw: 1 }), st('t29', 5, 'people', null, 90, { silver: 2500 }),
       st('t30', 6, 'level', 'hall', 6, { wood: 5000, stone: 5000, silver: 3000 }, { duc: 10, item: 'p_all_m' }), st('t51', 7, 'tech', null, 6, { silver: 20000 }, { duc: 5 }),
       st('t32', 10, 'level', 'hall', 10, { wood: 30000, stone: 30000, silver: 20000 }, { duc: 15, item: 'p_all_l' }), st('t59', 14, 'tech', null, 30, { wood: 120000, stone: 120000, silver: 120000 }, { duc: 15 })
     ] },
@@ -627,7 +631,7 @@
     ['f_win1', 'wins', 1, { silver: 300 }], ['f_win2', 'wins', 25, { item: 'i_horn' }], ['f_win3', 'wins', 150, { silver: 40000 }],
     ['f_loot1', 'loot', 10000, { item: 'i_chest' }], ['f_loot2', 'loot', 250000, { silver: 25000 }],
     ['f_def1', 'defended', 5, { item: 'i_truce' }], ['f_fort1', 'forts', 1, { silver: 2000 }], ['f_fort2', 'forts', 6, { silver: 30000 }],
-    ['f_town1', 'towns', 2, { item: 'i_builders' }], ['f_town2', 'towns', 3, { silver: 50000 }], ['f_tech1', 'tech', 10, { item: 'i_harvest' }],
+    ['f_town1', 'towns', 2, { item: 'i_builders' }], ['f_town2', 'towns', 3, { silver: 8000 }], ['f_tech1', 'tech', 10, { item: 'i_harvest' }],
     ['f_hero1', 'hero', 5, { silver: 3000 }], ['f_hero2', 'hero', 15, { silver: 40000 }], ['f_hero3', 'hero', 40, { item: 'p_all_l' }], ['f_tribe1', 'tribe', 1, { item: 'i_chest' }]
   ];
   /* share of the storage each day of the daily-reward streak gives (wood and stone; silver gets 70 % of it) */
@@ -1233,5 +1237,63 @@
   for (const id of Object.keys(ITEMS)) if (ITEMS[id].pack) for (const l of ['cs', 'en']) TEXT[l][id] = TEXT[l]['pz_' + ITEMS[id].pack.size] + ' ' + TEXT[l]['pk_' + ITEMS[id].pack.res];
 
   for (const n of WILD) { TEXT.cs[n.id] = n.name[0]; TEXT.en[n.id] = n.name[1]; }   // the small camps are named like every other place
+
+  /* v93: the navigation bar, in-game questions, the how-to page, the first raid */
+  Object.assign(TEXT.cs, {
+    navMap: 'Mapa', navFarm: 'Nájezdy', askT: 'Opravdu?', askYes: 'Ano', askNo: 'Ne', askCancel: 'Zrušit', askSave: 'Uložit', qCancelYes: 'Zrušit stavbu', taskGo: 'Jdu na to', tasksAll: 'Všechny úkoly',
+    upSection: 'Vylepšení budovy', testBtn: 'Ukázka vzhledu (test)', mHowSub: 'celá hra v sedmi krocích', mItemsN: 'máš {n} věcí · zásilky surovin', mSetSub: 'jazyk, zvuk, ukázka, nová hra',
+    sightNote: 'na dohled z osady', sightHow: 'Tábory blízko tvých osad vidíš z hlásky: posádku znáš i bez zvěda a tlačítko útoku ukáže, jak boj dopadne.',
+    firstRaidTip: 'Tip: pošli všechny vojáky najednou. Čím větší přesila, tím míň jich padne.',
+    tip2: 'Úkol nad spodní lištou ti vždy poradí další krok a jeho odměna zaplatí ten následující. Všechny úkoly najdeš pod značkou ☰ u něj.',
+    tip4: 'Dole je lišta: Mapa, Nájezdy, Panství, Hrdina a Menu. V Menu je i stránka „Jak hrát“ – celá hra v sedmi krocích.',
+    th_g_raid: 'Mapa se otevře rovnou na nejbližším táboře, Lapkové v lese. Je na dohled z osady, takže jeho posádku vidíš a tlačítko útoku předem ukáže, jak boj dopadne. Pošli všechny vojáky najednou: čím větší přesila, tím menší ztráty.',
+    guardNone: 'nikdo – stráže se rozutekly',
+    nobleNote: 'Založí novou vesnici (na mapě klepni na volné místo), nebo získá sousedovu.', alarmPill: 'Útok na {b} za', ft_wins1: 'Vyhraj první výpravu', ft_forts1: 'Dobuď první tvrz', pts1: 'bod', pts2: 'body', pts5: 'bodů', pointsL: 'Body',
+    psHelp: 'posily dorazí včas: {n}', psLate: 'pozdě dorazí: {n}',
+    fl_g: 'bez ztrát', fl_y: 'se ztrátami', fl_r: 'prohra', fl_n: 'posádka neznámá',
+    th_g_tpl: 'Dole na liště otevři Nájezdy. U oddílu A klepni na Upravit a nastav, kolik vojáků v něm jezdí – tolik, aby na blízký tábor bohatě stačili. Uložený oddíl pak posíláš jedním klepnutím.',
+    th_g_send: 'V Nájezdech klepni u tábora na tlačítko A. Zelené A = nikdo nepadne, žluté = výhra se ztrátami, červené = prohra; bez barvy posádku neznáš. Šedé tlačítko znamená, že doma není dost vojáků na celý oddíl. Poražený tábor je nějakou dobu oslabený – tam se vracej.',
+    th_g_moves: 'Přehled pohybů najdeš v Menu, na mapě i v Nájezdech: všechny výpravy na cestě, návraty i útoky, které jdou na tebe.',
+    th_g_mis: 'Otevři Hrdinu (dole na liště) a na kartě Mise vyber první úkol. U každé mise vidíš šanci na úspěch, dobu i odměnu.',
+    th_g_mis2: 'Vybírej mise s vysokou šancí. Zvedá ji úroveň hrdiny, jeho dovednosti a výstroj.',
+    th_g_help: 'Až bude na některou osadu ohlášen útok: Přehled pohybů → Útoky na tebe → Najít podporu. Uvidíš, která osada stihne dorazit včas.',
+    howSub: 'Stavíš osadu, rabuješ tábory, zakládáš vesnice a bráníš je. Hra běží, i když je zavřená.',
+    how1T: 'Stav', how1: 'Pila, lom a důl dávají suroviny pořád. Chalupy a statek přivedou lidi, radnice otevírá nové budovy a zvětšuje sklad. Drž se úkolu nad spodní lištou – jeho odměna zaplatí další krok.', how1B: 'Úkoly',
+    how2T: 'Rabuj tábory', how2: 'V kasárnách naverbuj vojáky a pošli je na tábory na mapě. Tábory suroviny pořád hromadí: čím častěji jezdíš, tím víc přivezeš. Tábory blízko osady vidíš i bez zvěda a tlačítko útoku předem řekne, jak boj dopadne. Čím větší přesila, tím menší ztráty. V Nájezdech si uložíš oddíl a posíláš ho jedním klepnutím.', how2B: 'Nájezdy',
+    how3T: 'Zakládej vesnice tam, kde krajina pomáhá', how3: 'Od 5. úrovně osady vycvičíš v radnici šlechtice. Pak na mapě klepni na volné místo: uvidíš, co ta krajina dává (les dřevo, skály kámen, hory stříbro, voda a pole jídlo), jak je to daleko a kdo je soused. Bonus zůstane vesnici napořád.', how3B: 'Mapa',
+    how4T: 'Voz suroviny a přesouvej vojsko', how4: 'Každá osada má vlastní sklad a vlastní posádku. Povozy vozí suroviny mezi osadami, vojáky přesuneš tam, kde jsou potřeba. Všechny osady na jedné obrazovce najdeš v Panství.', how4B: 'Panství',
+    how5T: 'Braň se', how5: 'Sousedé útočí. Útok vidíš předem i s časem dopadu – červená značka na liště. Pošli posily z jiné osady („Najít podporu“ ukáže, kdo to stihne), nebo suroviny včas odvez či utrať. Hradby, kopiníci a lučištníci drží obranu.', how5B: 'Přehled pohybů',
+    how6T: 'Rozvíjej hrdinu', how6: 'Hrdina sbírá zkušenosti v bojích, za stavby i na misích. Body rozdej do dovedností, nalezenou výstroj nasaď. Když zrovna nevede výpravu, pošli ho na misi.', how6B: 'Hrdina',
+    how7T: 'Dukáty a Královská přízeň', how7: 'Dukáty se nedají koupit, jen vyhrát: denní odměna, úkoly, odznaky, ubráněné útoky. Utratíš je za Královskou přízeň (automatické nájezdy, delší stavební fronta, +20 % výroby), zásilky surovin nebo okamžité dokončení stavby.', how7B: 'Dukáty',
+    howNewT: 'Co je nového:', howNew: 'spodní lišta (Mapa · Nájezdy · Panství · Hrdina · Menu) · každá osada má vlastní sklad a posádku · povozy a přesuny vojska · Panství · tábory, které pořád vynášejí, a pomocník nájezdů · krajina dává vesnici bonus · dukáty a Královská přízeň · hrdina do úrovně 100, mise a události.'
+  });
+  Object.assign(TEXT.en, {
+    navMap: 'Map', navFarm: 'Raids', askT: 'Are you sure?', askYes: 'Yes', askNo: 'No', askCancel: 'Cancel', askSave: 'Save', qCancelYes: 'Cancel it', taskGo: 'Take me there', tasksAll: 'All tasks',
+    upSection: 'Upgrade the building', testBtn: 'Preview of looks (test)', mHowSub: 'the whole game in seven steps', mItemsN: 'you hold {n} · resource packages', mSetSub: 'language, sound, preview, new game',
+    sightNote: 'in sight of your village', sightHow: 'Camps near your settlements are watched from the tower: you know their garrison without scouts and the attack button shows how the fight will go.',
+    firstRaidTip: 'Tip: send all your soldiers at once. The bigger your edge, the fewer fall.',
+    tip2: 'The task above the bottom bar always suggests the next step, and its reward pays for the one after. All tasks are behind the ☰ mark next to it.',
+    tip4: 'The bar at the bottom: Map, Raids, Estate, Hero and Menu. The Menu also holds “How to play” – the whole game in seven steps.',
+    th_g_raid: 'The map opens right on the nearest camp, the Bandits in the woods. It is in sight of your village, so you see its garrison and the attack button shows beforehand how the fight will go. Send all your soldiers at once: the bigger your edge, the fewer fall.',
+    guardNone: 'nobody – the guards have scattered',
+    nobleNote: 'Founds a new village (tap a free spot on the map), or wins over a neighbour’s.', alarmPill: 'Attack on {b} in', ft_wins1: 'Win your first raid', ft_forts1: 'Capture your first stronghold', pts1: 'point', pts2: 'points', pts5: 'points', pointsL: 'Points',
+    psHelp: 'support in time: {n}', psLate: 'arriving too late: {n}',
+    fl_g: 'no losses', fl_y: 'with losses', fl_r: 'a defeat', fl_n: 'garrison unknown',
+    th_g_tpl: 'Open Raids on the bottom bar. Tap Edit on party A and set how many soldiers ride in it – enough to beat a nearby camp with ease. A saved party goes out with one tap.',
+    th_g_send: 'In Raids tap the A button next to a camp. A green A = nobody falls, yellow = a win with losses, red = a defeat; no colour means you do not know the garrison. A grey button means there are not enough soldiers at home for the whole party. A beaten camp stays weak for a while – go back there.',
+    th_g_moves: 'Movements are in the Menu, on the map and in Raids: every party on its way, coming home, and attacks heading for you.',
+    th_g_mis: 'Open the Hero (bottom bar) and pick your first mission on the Missions tab. Each shows its chance of success, its length and its reward.',
+    th_g_mis2: 'Pick missions with a high chance. The hero’s level, skills and gear raise it.',
+    th_g_help: 'When an attack on one of your settlements is announced: Movements → Attacks on you → Find support. You will see which settlement can make it in time.',
+    howSub: 'You build a village, plunder camps, found new villages and defend them. The game keeps running while it is closed.',
+    how1T: 'Build', how1: 'The sawmill, quarry and mine produce all the time. Cottages and the farm bring people, the town hall unlocks new buildings and enlarges the store. Follow the task above the bottom bar – its reward pays for the next step.', how1B: 'Tasks',
+    how2T: 'Plunder camps', how2: 'Recruit soldiers in the barracks and send them to the camps on the map. Camps keep gathering resources: the more often you ride, the more you bring. Camps near your village are visible without scouts and the attack button tells you beforehand how the fight will go. The bigger your edge, the fewer fall. In Raids you save a party and send it with one tap.', how2B: 'Raids',
+    how3T: 'Found villages where the land helps', how3: 'From village level 5 you can train a nobleman in the town hall. Then tap a free spot on the map: you will see what the land gives (forest wood, rocks stone, mountains silver, water and fields food), how far it is and who lives next door. The bonus stays with the village for good.', how3B: 'Map',
+    how4T: 'Move goods and troops', how4: 'Every settlement has its own store and its own garrison. Carts carry resources between settlements, and soldiers can be moved to where they are needed. All settlements are on one screen: the Estate.', how4B: 'Estate',
+    how5T: 'Defend', how5: 'Neighbours attack. You see an attack coming with its time of impact – a red mark on the bar. Send support from another settlement (“Find support” shows who makes it in time), or carry the resources away or spend them. Walls, spearmen and archers hold the defence.', how5B: 'Movements',
+    how6T: 'Grow the hero', how6: 'The hero gains experience in fights, for finished buildings and on missions. Spend his points on skills and put on the gear he finds. When he is not leading a raid, send him on a mission.', how6B: 'Hero',
+    how7T: 'Ducats and Royal Favour', how7: 'Ducats cannot be bought, only earned: the daily reward, tasks, badges, attacks held off. Spend them on Royal Favour (automatic raids, a longer building queue, +20 % output), resource packages or finishing a construction at once.', how7B: 'Ducats',
+    howNewT: 'What is new:', howNew: 'the bottom bar (Map · Raids · Estate · Hero · Menu) · every settlement has its own store and garrison · carts and troop moves · the Estate screen · camps that keep producing, and the raid helper · the land gives a village its bonus · ducats and Royal Favour · the hero up to level 100, missions and events.'
+  });
   window.VillageData = Object.freeze({ WILD, BUILDINGS, ORDER, RES, TASKS, TEXT, UNITS, SPEED, REGION, HOME, BOTS, MOODS, REGION_SIZE, TOWNS, HAM, WORLD, EVENTS, DAILY, RESEARCH, ITEMS, TOTEMS, TRIBES, TITLES, CATS, HEROES, GEAR, HERO, FEATS, ECON, QUESTS, CHAINS, FEATURES });
 })();

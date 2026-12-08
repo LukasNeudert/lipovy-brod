@@ -633,3 +633,63 @@ em.alarm,#regionBtn em{font-style:normal;font:800 12px system-ui,sans-serif;colo
 #sheet .go+.mini.wide{margin-top:8px}
 @media (max-width:519px){.hport{width:80px;height:80px}.hname{font-size:19px}.hst span{font-size:10px}.gslot img,.gslot .slot{width:48px;height:48px}.mtop img{width:72px;height:72px}.evhead img{width:80px;height:80px}.evhead b{font-size:19px}.evmark>div:first-child{width:92px}#hroot .otabs button{font-size:13px}}
 .pname b:has(em){display:flex;align-items:center;gap:6px}.pname b:has(em) em{flex:none}
+
+/* ---------- v93: one navigation bar, in-game questions, the short building card, how to play ---------- */
+#nav{position:fixed;right:calc(10px + env(safe-area-inset-right));bottom:calc(10px + env(safe-area-inset-bottom));display:flex;gap:8px;z-index:3}
+#nav button{position:relative;display:flex;align-items:center;gap:8px;padding:6px 14px 6px 6px;border-radius:12px;font:700 16px Georgia,serif;color:var(--text);background:linear-gradient(#17301f,#0f2018);border:1px solid var(--line);box-shadow:0 0 0 2px var(--ink),0 6px 18px #000b}
+#nav button:hover{border-color:var(--gold)}
+#nav img{width:38px;height:38px;border-radius:8px;object-fit:cover;border:1px solid var(--line2);background:#0f2018}#nav img[src*=".png"]{object-fit:contain;border-color:transparent;background:none}
+#nav em{position:absolute;right:-5px;top:-7px;margin:0;font-style:normal;font:800 12px system-ui,sans-serif;color:#fff;background:#c24a33;border-radius:10px;padding:1px 6px;box-shadow:0 0 0 2px var(--ink)}
+#townBtn{right:calc(10px + env(safe-area-inset-right));bottom:calc(72px + env(safe-area-inset-bottom))}
+@media (max-width:859px){
+  #nav{left:0;right:0;bottom:0;display:grid;grid-template-columns:repeat(5,1fr);gap:0;padding:3px 4px calc(3px + env(safe-area-inset-bottom));background:linear-gradient(#17301f,#0c1a13);border-top:1px solid var(--line);box-shadow:0 -4px 14px #000a}
+  #nav button{flex-direction:column;gap:1px;padding:3px 2px 2px;min-height:50px;font-size:11.5px;letter-spacing:.2px;background:none;border:0;box-shadow:none;border-radius:10px}
+  #nav button:active{background:#ffffff14}
+  #nav img{width:30px;height:30px}
+  #nav em{right:calc(50% - 27px);top:0}
+  #task{bottom:calc(66px + env(safe-area-inset-bottom));max-width:calc(100vw - 16px)}
+  #townBtn{left:auto;right:calc(8px + env(safe-area-inset-right));top:calc(12px + env(safe-area-inset-top));bottom:auto;max-width:42vw;padding:8px 10px;font-size:13px}
+}
+#ask{position:fixed;inset:0;z-index:60;background:#000b;display:flex;align-items:center;justify-content:center;padding:16px}#ask[hidden]{display:none}
+.askbox{width:100%;max-width:400px;border-radius:14px;padding:18px;background:linear-gradient(#17301f,#0f2018);border:1px solid var(--line);box-shadow:0 0 0 2px var(--ink),inset 0 0 0 3px #0f2018,inset 0 0 0 4px var(--line2),0 10px 30px #000c;animation:lift .18s}
+.askbox h2{margin:0 0 8px;font-size:22px}.askbox .desc{font-size:15px;line-height:1.45;margin:0 0 6px}.askbox .tname{margin-top:6px}
+.askbox .menu button{min-height:48px;font:17px Georgia,serif;color:var(--text)}.askbox .menu .yes{background:linear-gradient(#4f8a45,#2f5c2c);border-color:#d9c27a;color:#fff}.askbox .menu .danger{background:#5a231b;color:#ffd9cf;border-color:#d98672}
+.prog b{gap:.3em}
+.tiers.one{margin:12px 0 4px}.tiers.one figure{max-width:210px}
+h3.uph{margin-top:20px}
+.desc.trn{text-align:left;margin:4px 0 6px}
+.desc.tcard{font-size:15px;line-height:1.5;text-align:left;color:var(--text)}
+.ucard .rec small .ic{width:16px;height:16px}
+/* how to play */
+.how{counter-reset:how}.how .hstep{position:relative;display:grid;grid-template-columns:64px 1fr;gap:4px 12px;align-items:start;padding:12px 0;border-top:1px solid #ffffff12;text-align:left}
+.how .hstep img{grid-row:1/3;width:64px;height:64px;border-radius:12px;object-fit:cover;border:1px solid var(--line);box-shadow:0 0 0 2px var(--ink)}
+.how .hstep b{font:19px Georgia,serif;color:var(--gold)}.how .hstep b::before{counter-increment:how;content:counter(how) ". "}
+.how .hstep span{font-size:14px;line-height:1.45;color:var(--text)}.how .hstep .mini{grid-column:2;justify-self:start;margin-top:6px;min-height:36px;padding:4px 14px}
+.how .hnew{margin:10px 0 2px;padding:10px 12px;border:1px solid var(--line2);border-radius:10px;background:#0b171199;text-align:left;font-size:13.5px;line-height:1.5}.how .hnew b{color:var(--gold)}
+/* the raid helper on a phone: the saved parties and the automatic raids take one line each, the list gets the screen */
+@media (max-width:519px){
+  #fcards .ftpl small{display:none}#fcards .ftpl.on small{display:block;grid-column:1/-1}#fcards{grid-template-columns:1fr 1fr}#fcards.three{grid-template-columns:1fr}
+  .ftpl{gap:6px}.ftpl .fk{width:26px;height:26px;font-size:14px;line-height:26px}.fu{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  #fauto:not(.on) .fahead span{display:none}#fauto:not(.on) .fahead>.ic{width:24px;height:24px}#fauto .fahead .mini{min-height:34px;padding:2px 10px}
+  .mgrid{grid-template-columns:1fr 1fr;gap:7px}.mtile{grid-template-columns:40px 1fr;gap:0 8px;padding:7px 8px}.mtile img{width:40px;height:40px;border-radius:8px}.mtile b{font-size:15.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.mtile span{font-size:11px}.mtile em{right:5px;top:5px}
+}
+.stat small.sight{color:var(--green);font-size:12px;white-space:nowrap}.desc.tipl{text-align:left;color:var(--gold);margin-top:8px}
+#pills #warn{position:static;transform:none;white-space:normal;text-align:left;max-width:min(300px,78vw);color:#ffe3da;font-size:12.5px;line-height:1.3}
+.fb.fg{border-color:#7fc46a;box-shadow:inset 0 0 0 1px #7fc46a;color:#c9f0b8}.fb.fy{border-color:#e0b64a;box-shadow:inset 0 0 0 1px #e0b64a;color:#f6dd97}.fb.fr{border-color:#d9725c;box-shadow:inset 0 0 0 1px #d9725c;color:#ffc4b6}.fb.off{opacity:.45}
+.flegend{margin:6px 0 0;font-size:11.5px;color:var(--dim);display:flex;flex-wrap:wrap;gap:2px 10px;align-items:center}.flegend i{display:inline-block;width:11px;height:11px;border-radius:3px;border:2px solid var(--line2);margin-right:4px;vertical-align:-1px}.flegend i.fg{border-color:#7fc46a}.flegend i.fy{border-color:#e0b64a}.flegend i.fr{border-color:#d9725c}
+@media (max-width:519px){#fcards .ftpl.on{grid-column:1/-1}}
+/* a small village on a phone: the plots lie in the upper half of the painting, so its card sits at the bottom, off the plots */
+@media (max-width:859px){
+  #hhead{top:auto;bottom:calc(68px + env(safe-area-inset-bottom));left:calc(8px + env(safe-area-inset-left));right:calc(8px + env(safe-area-inset-right));max-width:none;flex-direction:row;flex-wrap:wrap;align-items:baseline;gap:1px 10px;padding:8px 12px}
+  #hhead .hacts{flex-basis:100%;max-width:none;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin-top:5px;padding-bottom:1px}#hhead .hacts::-webkit-scrollbar{display:none}#hhead .hacts .mini{flex:none;white-space:nowrap;padding:7px 11px;font-size:13px}
+}
+.hb.free{width:12.5%;aspect-ratio:3/2;justify-content:center}   /* the whole fenced plot answers a tap, not only its label */
+@media (max-width:859px){body.over #res{top:calc(8px + env(safe-area-inset-top))}}   /* over the map and inside a village the crest is not shown: the bar moves up into its place */
+#pbar.few .pfl{display:none}
+#alarmBtn{padding:6px 12px;border-radius:20px;font:700 13.5px system-ui,sans-serif;color:#fff;background:linear-gradient(#b8452f,#7d2618);border:1px solid #ffb199;box-shadow:0 0 0 2px var(--ink),0 4px 12px #000b;animation:pulse 1.4s infinite;text-align:left;max-width:min(320px,82vw)}#alarmBtn[hidden]{display:none}#alarmBtn em{font-style:normal;opacity:.85}
+@media (max-width:519px){.mtile b{white-space:normal;line-height:1.1}}
+@media (min-width:860px){#hhead{top:auto;bottom:calc(74px + env(safe-area-inset-bottom));max-width:380px}}   /* on a wide screen too: under the plots, not over the first one */
+.uinfo .unote{color:var(--gold);font-size:12.5px;line-height:1.3}
+.stat>span::first-letter{text-transform:uppercase}
+/* wide screen with a building's panel open: the bar steps aside (icons only) instead of hiding under the panel */
+@media (min-width:860px){body:has(#panel:not([hidden])) #nav{right:calc(404px + env(safe-area-inset-right));gap:6px}body:has(#panel:not([hidden])) #nav b{display:none}body:has(#panel:not([hidden])) #nav button{padding:6px}}

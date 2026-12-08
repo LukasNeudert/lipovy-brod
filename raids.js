@@ -48,7 +48,7 @@
     const dot = !r.last ? 'n' : !r.last.win ? 'r' : r.last.dead ? 'y' : 'g';
     const busy = r.out ? t('farmOut') + ' <span data-until="' + r.hit + '"></span>' + (r.out > 1 ? ' (' + r.out + '×)' : '') : r.back ? t('farmBack') + ' <span data-until="' + r.home + '"></span>' : '';
     const last = !r.last ? t('farmNever') : '<span data-ago="' + r.last.at + '"></span>: ' + (r.last.win ? '+' + num(r.last.got) + (r.last.haul ? ' · ' + t('haulS_' + r.last.haul) : '') + (r.last.dead ? ' · ' + t('lost', { n: r.last.dead }) : '') : t('farmWall'));
-    const btn = k => '<button class="mini fb' + (r['ok' + k] ? '' : ' off') + '" data-fsend="' + r.id + ':' + k + '">' + k + '</button>', else_ = r.rep && r.repFrom !== fFrom && !r.auto;   // repeated from another settlement
+    const btn = k => '<button class="mini fb' + (r['ok' + k] ? '' : ' off') + (r['f' + k] ? ' f' + r['f' + k] : '') + '" data-fsend="' + r.id + ':' + k + '">' + k + '</button>', else_ = r.rep && r.repFrom !== fFrom && !r.auto;   // repeated from another settlement
     return '<i class="fdot ' + dot + '"></i><div class="finfo" data-oshow="' + r.id + '"><b>' + place(r.id) + (dot === 'r' ? ' <em class="fwarn">⚠</em>' : '') + '</b>' +
       '<span>' + dots(r.might) + ' ' + t('dist', { n: num(r.d) }) + (r.sA ? ' · A ' + clock(r.sA * 1000) : '') + (r.sB ? ' · B ' + clock(r.sB * 1000) : '') + (r.sea ? ' · ' + t('bySea') : '') + '</span>' +
       '<span class="' + (dot === 'r' ? 'bad' : '') + '">' + (busy ? '<u>' + busy + '</u> · ' : '') + last + (r.repEnd && !r.rep ? ' · ' + t('repEnded') : '') + '</span></div>' +
@@ -73,7 +73,7 @@
     $('fbar').innerHTML = '<div class="fline">' + TPL.map(k => '<button class="mini go2" data-fall="' + k + '">' + t(TPL.length > 2 ? 'sendAllS' : 'sendAll', { k }) + '</button>').join('') + '<em class="fcount">' + t('fShown', { n: rows.length }) + '</em></div><div class="fline scroll">' +
       '<select class="fsel" data-fdist aria-label="' + t('fDist') + '">' + [0, 500, 1000, 2000, 4000, 8000].map(d => '<option value="' + d + '"' + (filt.dist === d ? ' selected' : '') + '>' + (d ? t('fDistTo', { n: num(d) }) : t('fDistAll')) + '</option>').join('') + '</select>' +
       '<button class="chipb' + on('free') + '" data-ffilt="free">' + t('fFree') + '</button><button class="chipb' + on('full') + '" data-ffilt="full">' + t('fFull') + '</button><button class="chipb' + on('fresh') + '" data-ffilt="fresh">' + t('fFresh') + '</button>' +
-      (s.rep ? '<button class="chipb stop" data-fstop>' + t('repStopAll') + '</button>' : '') + '<button class="chipb" data-moves>' + t('moves') + '</button></div>';
+      (s.rep ? '<button class="chipb stop" data-fstop>' + t('repStopAll') + '</button>' : '') + '<button class="chipb" data-moves>' + t('moves') + '</button></div><p class="flegend"><i class="fg"></i>' + t('fl_g') + ' <i class="fy"></i>' + t('fl_y') + ' <i class="fr"></i>' + t('fl_r') + ' <i></i>' + t('fl_n') + '</p>';
   }
   /* automatic raiding (Královská přízeň): the master switch, which party rides, how far, how many stay at home here.
      Redrawn only when something on it changed, so a number being typed is never taken from under the finger. */

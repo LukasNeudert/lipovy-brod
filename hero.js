@@ -204,7 +204,7 @@
     if (a === 'looks') { looks = !looks; draw(true); }
     else if (a === 'move') { moving = !moving; draw(true); }
     else if (a === 'lead') { G.heroLead(!G.heroInfo().lead); draw(true); all(); }
-    else if (a === 'respec') { const h = G.heroInfo(); if (!window.confirm(t('respecAsk', { n: h.spent }))) return; if (say(G.heroRespec())) { toast(t('respecDone')); snd('coin'); } all(); draw(true); }
+    else if (a === 'respec') { const h = G.heroInfo(); V.ask(t('respecAsk', { n: h.spent }), () => { if (say(G.heroRespec())) { toast(t('respecDone')); snd('coin'); } all(); draw(true); }, { title: t('hero') }); }
     else if (a === 'best') { const r = G.heroBest(); toast(r.ok ? t('bestDone', { n: r.n }) : t('bestNone')); if (r.ok) snd('tick'); all(); draw(true); }
     else if (a === 'mergeAll') {
       let n = 0;

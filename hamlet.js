@@ -164,11 +164,11 @@
     if ('hshut' in d) sel = null;
     else if (d.hslot !== undefined) sel = Number(d.hslot);
     else if (d.hbuild || 'hup' in d) { const r = G.hamBuild(id, sel, d.hbuild); if (say(r)) { snd('build'); if (r.queued) toast(t('queued')); } }
-    else if ('hraze' in d) { if (confirm(t('hamRazeSure'))) say(G.hamRaze(id, sel)); }
+    else if ('hraze' in d) { const at = sel; V.ask(t('hamRazeSure'), () => { say(G.hamRaze(id, at)); V.render(); refresh(true); }, { title: t('hamRaze'), yes: t('hamRaze'), danger: true }); return; }
     else if (d.hq) { const [k, s] = d.hq.split(':'); qty[k] = Math.max(1, (qty[k] || 1) + Number(s)); }
     else if (d.hqmax) { const [k, m] = d.hqmax.split(':'); qty[k] = Math.max(1, Number(m)); }
     else if (d.hrec) { const r = G.hamRecruit(id, sel, d.hrec, qty[sel + d.hrec] || 1); if (say(r)) { toast(t('recruit') + ' ' + r.n + '× ' + t('u_' + d.hrec)); snd('drum'); } }
-    else if ('hrename' in d) { const n = prompt(t('hamRename'), G.hamView(id).h.name); if (n && n.trim() && n.trim() !== G.hamView(id).h.name) say(G.hamRename(id, n)); }
+    else if ('hrename' in d) { const was = G.hamView(id).h.name; V.ask('', n => { if (n && n.trim() && n.trim() !== was) say(G.hamRename(id, n)); V.render(); refresh(true); }, { title: t('hamRename'), input: was }); return; }
     V.render(); refresh(true);
   });
   window.addEventListener('resize', () => { if (!root.hidden) fit(); });

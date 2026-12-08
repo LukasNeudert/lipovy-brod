@@ -43,7 +43,7 @@
   const $ = id => document.getElementById(id);
   const pos = (x, y) => 'left:' + ((x + OX) / WW * 100) + '%;top:' + ((y + OY) / HH * 100) + '%';
   const glyph = { camp: '<path d="M3 20 12 4l9 16zM12 4v16"/>', fort: '<path d="M4 21V9h3V6h3v3h4V6h3v3h3v12zM10 21v-5h4v5"/>', site: '<path d="M6 22V3M6 4h12l-3 4 3 4H6"/>', home: '<path d="M3 12 12 4l9 8M6 10v10h12V10"/>' };
-  const svg = k => '<img class="rico" src="art/ui/m-' + k + '.png?v=92" alt="">';   // painted map icons (camp, fort, site, bot, home)
+  const svg = k => '<img class="rico" src="art/ui/m-' + k + '.png?v=106" alt="">';   // painted map icons (camp, fort, site, bot, home)
 
   function fit() {
     const vw = root.clientWidth, vh = root.clientHeight;
@@ -83,7 +83,7 @@
           if (shown.has(key)) continue;
           const tw = Math.min(TILE, R.w - c * TILE), th = Math.min(TILE, R.h - r * TILE), im = new Image(); im.draggable = false; im.alt = ''; im.decoding = 'async';
           im.style.cssText = 'left:' + ((R.x + OX + c * TILE) / WW * 100) + '%;top:' + ((R.y + OY + r * TILE) / HH * 100) + '%;width:' + (tw / WW * 100 + .01) + '%;height:' + (th / HH * 100 + .01) + '%';
-          im.src = R.dir + '/t-' + c + '-' + r + '.jpg?v=92';
+          im.src = R.dir + '/t-' + c + '-' + r + '.jpg?v=106';
           $('rtiles').appendChild(im); shown.set(key, im);
         }
       });
@@ -177,7 +177,7 @@
     for (const n of D.WILD) {
       if (n.x < wildBox[0] || n.x > wildBox[2] || n.y < wildBox[1] || n.y > wildBox[3]) continue;
       const last = (G.state.region.nodes[n.id] || {}).last;
-      html += '<button class="rnode wild' + (node === n.id ? ' on' : '') + (by.has(n.id) ? ' busy' : '') + (last ? (last.win ? ' won' : ' lost') : '') + '" data-rnode="' + n.id + '" style="' + pos(n.x, n.y) + '"><img class="rico" src="art/ui/m-camp.png?v=92" alt=""><b>' + t(n.id) + '</b></button>';
+      html += '<button class="rnode wild' + (node === n.id ? ' on' : '') + (by.has(n.id) ? ' busy' : '') + (last ? (last.win ? ' won' : ' lost') : '') + '" data-rnode="' + n.id + '" style="' + pos(n.x, n.y) + '"><img class="rico" src="art/ui/m-camp.png?v=106" alt=""><b>' + t(n.id) + '</b></button>';
     }
     $('rwild').innerHTML = html;
   }
@@ -197,7 +197,7 @@
      forest / rock / snow / water / field / sand. Returns the shares within the near radius (and `sea`: the share of water in
      the wide circle), or null while a picture it needs is still loading. The bonuses themselves are the engine's (G.terrain). ---- */
   const LC = 16;
-  function imgOf(R) { if (!R.img) { const im = new Image(); im.alt = ''; im.draggable = false; im.src = R.lo + '?v=92'; R.img = im; } return R.img; }
+  function imgOf(R) { if (!R.img) { const im = new Image(); im.alt = ''; im.draggable = false; im.src = R.lo + '?v=106'; R.img = im; } return R.img; }
   function landData(R) {
     if (R.ld) return R.ld;
     const im = imgOf(R); if (!im.complete || !im.naturalWidth) return null;
@@ -242,6 +242,7 @@
     else if (spot.water) html += '<p class="why">' + t('hamWater') + '</p>';
     else {
       G.mark('spot');   // the player has looked at what a spot gives (a guided task asks for it)
+      if (!c.ok && c.why !== 'lacking') html += '<p class="why top">' + V.lackText(c) + '</p>';   // why a village cannot stand here is said before the long list, not only under the button at its end
       const info = G.spotInfo(spot.x, spot.y), sh = spot.sh = landAt(spot.x, spot.y), tb = sh ? G.terrain(sh) : null, hints = [];
       /* the look that fits the land is offered first; the player may pick any other */
       if (sh && !spot.auto) { spot.auto = 1; look = sh.sand >= .3 ? 'desert' : sh.snow >= .3 ? 'snow' : tb.coast && spot.y > 2700 ? 'tropic' : sh.water >= .08 && !tb.coast ? 'river' : sh.forest >= .22 ? 'forest' : sh.rock >= .45 ? 'rock' : tb.coast ? 'coast' : 'plain'; }
@@ -268,7 +269,7 @@
     const s = G.state, bot = D.BOTS.find(x => x.id === node), n = bot ? Object.assign({ kind: 'bot' }, bot) : G.place(node), now = Date.now();
     const bn = bot ? G.botNow(node) : null, A = army(), many = V.many();
     const info = G.placeInfo(node, from);
-    let html = '<button class="x" data-rshut aria-label="close">✕</button><h2>' + (bot ? bot.town : t(n.id)) + '</h2><p class="desc">' + (bot ? t('owner') + ' ' + bot.who + ' · ' + num(bn.points) + ' ' + t('points') + ' · ' + t('hallLv') + ' ' + bn.level : t(n.wild ? 'wild_' + n.wild : n.kind) + (n.kind === 'site' ? ' · ' + t('p_' + n.id) : '') + (n.kind === 'camp' ? ' · ' + t('mightL') + ' ' + t('might' + info.might) : '')) + ' · ' + t('dist', { n: num(info.dist) }) + '</p>';
+    let html = '<button class="x" data-rshut aria-label="close">✕</button><h2>' + (bot ? bot.town : t(n.id)) + '</h2><p class="desc">' + (bot ? t('owner') + ' ' + bot.who + ' · ' + V.ptsWord(bn.points) + ' · ' + t('hallLv') + ' ' + bn.level : t(n.wild ? 'wild_' + n.wild : n.kind) + (n.kind === 'site' ? ' · ' + t('p_' + n.id) : '') + (n.kind === 'camp' ? ' · ' + t('mightL') + ' ' + t('might' + info.might) : '')) + ' · ' + t('dist', { n: num(info.dist) }) + '</p>';
     if (bot) html += '<div class="stats"><div class="stat"><span>' + t('loyalty') + '</span><b>' + info.loy + ' / 100</b></div></div>';
     if (n.far) html += '<p class="desc">' + t('wildCamp') + '</p>';
     if (bot && bn.shieldUntil > now) html += '<p class="why">' + t('shield') + ' <span data-until="' + bn.shieldUntil + '">' + clock(bn.shieldUntil - now) + '</span></p>';
@@ -283,7 +284,7 @@
     else {
       const here = G.campNow(node);
       html += '<div class="stats">' +
-        '<div class="stat"><span>' + t('guards') + '</span><b>' + (info.known ? unitsText(here.guard) + ((bot ? bn.wall : n.wall) ? ' · ' + t('wall') + ' ' + (bot ? bn.wall : n.wall) : '') : t('unknown')) + '</b></div>' +
+        '<div class="stat"><span>' + t('guards') + (info.sight ? ' <small class="sight" title="' + t('sightHow') + '">· ' + t('sightNote') + '</small>' : '') + '</span><b>' + (info.known ? (unitsText(here.guard) || t('guardNone')) + ((bot ? bn.wall : n.wall) ? ' · ' + t('wall') + ' ' + (bot ? bn.wall : n.wall) : '') : t('unknown')) + '</b></div>' +
         (bot ? '<div class="stat"><span>' + t('stockNow') + '</span><b>' + (info.known ? Object.keys(here.loot).map(k => icon(k) + num(here.loot[k])).join(' ') : '?') + '</b></div>' : n.kind === 'camp' ? '<div class="stat' + (info.seen ? ' wide' : '') + '"><span>' + t('lootNow') + (info.seen ? ' · ' + t('seenAgo') + ' ' + V.agoEl(info.seen.at) : '') + '</span><b>' + (info.seen ? D.RES.map(k => icon(k) + num(info.seen.loot[k] || 0)).join(' ') : t('lootUnknown')) + '</b></div>' +   /* never the live stock: only what your men saw last */
           (info.rate ? '<div class="stat"><span>' + t('campRate') + '</span><b>+' + num(info.rate) + ' ' + t('perHour') + '</b></div>' : '') +
           (info.last ? '<div class="stat wide"><span>' + t('lastRaid') + ' · ' + V.agoEl(info.last.at) + '</span><b class="' + (info.last.win ? '' : 'bad') + '">' + (info.last.win ? '+' + num(info.last.got) + (info.last.haul ? ' · ' + t('haulS_' + info.last.haul) : '') + (info.last.dead ? ' · ' + t('lost', { n: info.last.dead }) : '') : t('lostFight')) + '</b></div>' : '')
@@ -292,7 +293,7 @@
         const sea = !!n.sea, list = G.settlements();
         html += '<h3><span>' + t('fromL') + '</span></h3><select class="fsel wide" data-rfrom>' + list.map(p => { const d = Math.round(farTo(p.id, n)); return '<option value="' + p.id + '"' + (p.id === from ? ' selected' : '') + '>' + V.pname(p.id) + ' · ' + t('dist', { n: num(d) }) + ' · ' + dur(G.travelSecs(node, sea ? { barge: 1 } : { spear: 1 }, p.id)) + ' · ' + num(p.men) + ' ⚔</option>'; }).join('') + '</select>' + (sea ? '<p class="desc">' + t('seaFrom') + '</p>' : '');
       }
-      html += '<h3><span>' + t('pickArmy') + '</span></h3><div class="acts2"><button class="mini" data-rall="1">' + t('pickAll') + '</button><button class="mini" data-rall="0">' + t('pickNone') + '</button></div>';
+      html += '<h3><span>' + t('pickArmy') + '</span></h3>' + (Object.keys(D.UNITS).filter(u => A[u] > 0 && (n.sea || !D.UNITS[u].ship)).length > 1 ? '<div class="acts2"><button class="mini" data-rall="1">' + t('pickAll') + '</button><button class="mini" data-rall="0">' + t('pickNone') + '</button></div>' : '');
       let any = false;
       for (const u of Object.keys(D.UNITS)) {
         if (D.UNITS[u].ship && !n.sea) { pick[u] = 0; continue; }
@@ -302,7 +303,7 @@
         html += '<div class="unit">' + V.uimg(u, 'sm') + '<div><b>' + t('u_' + u) + '</b><span>' + (D.UNITS[u].ship ? D.UNITS[u].hold + ' ' + t('holdL') : t('att') + ' ' + D.UNITS[u].att) + ' · ' + t('carry') + ' ' + D.UNITS[u].carry + '</span></div>' +
           '<button class="step" data-rstep="' + u + ':-5">−</button><input class="cnt" type="number" inputmode="numeric" min="0" max="' + A[u] + '" value="' + pick[u] + '" data-rcnt="' + u + '"><button class="step" data-rstep="' + u + ':5">+</button><small>/ ' + A[u] + '</small></div>';
       }
-      if (any) { const h = G.heroInfo(), here = h.at === from; html += '<button class="mini wide herob' + (h.lead && h.fit && !h.away && here ? ' on' : '') + '" data-rhero' + (h.fit && !h.away && here ? '' : ' disabled') + '><img src="art/hero/' + h.cls + '.jpg' + V.ARTV + '" alt="">' + (!h.fit ? t('heroHurt') + ' <span data-until="' + h.healAt + '">' + clock(h.healAt - now) + '</span>' : h.away ? t('heroAway') : !here ? t('heroElse', { b: V.pname(h.at) }) : t(h.lead ? 'leadOn' : 'leadOff') + (h.lead ? ' · +' + h.att + ' %' : '')) + '</button>'; }
+      if (any) { const h = G.heroInfo(), here = h.at === from; html += '<button class="mini wide herob' + (h.lead && h.fit && !h.away && here ? ' on' : '') + '" data-rhero' + (h.fit && !h.away && here ? '' : ' disabled') + '><img src="art/hero/' + h.cls + '.jpg' + V.ARTV + '" alt="">' + (!h.fit ? t('heroHurt') + ' <span data-until="' + h.healAt + '">' + clock(h.healAt - now) + '</span>' : h.away ? t('heroAway') : !here ? t('heroElse', { b: V.pname(h.at) }) : t(h.lead ? 'leadOn' : 'leadOff') + (h.lead && h.att ? ' · +' + h.att + ' %' : '')) + '</button>'; }
       if (!any) html += '<p class="why">' + t(many ? 'noArmyHere' : 'noArmy') + '</p>';
       else {
         const sent = Object.fromEntries(Object.keys(pick).filter(u => pick[u] > 0).map(u => [u, pick[u]])), has = Object.keys(sent).some(u => D.UNITS[u].att > 0);
@@ -312,9 +313,10 @@
         const any2 = Object.keys(sent).length > 0, secs = any2 ? G.travelSecs(node, sent, from, G.heroLeads(from)) : 0, pace = any2 ? G.paceOf(node, sent) : null, hl = G.heroInfo(), pi = G.partyInfo();
         html += '<p class="time">' + t('carryAll') + ' <b>' + num(G.carryOf(sent, hl.lead && hl.fit && !hl.away && hl.at === from)) + '</b>' + (pace ? ' · ' + t('paceBy') + ' <b>' + t('u_' + pace) + '</b>' : '') + '</p>' +   /* what the chosen men bring home, and who slows them down */
           '<p class="time">' + t('travel') + ' <b>' + (any2 ? dur(secs) : '–') + '</b>' + (any2 ? ' · ' + t('wayBoth') + ' <b>' + dur(2 * secs) + '</b>' : '') + (f && info.known ? ' · ' + t('armyAtt') + ' ' + num(f.attack) + ' / ' + t('def') + ' ' + num(f.defence) : '') + '</p>' +
-          '<p class="desc">' + t('parties', { n: num(pi.n), m: num(pi.max) }) + '</p>' +
+          (pi.n * 2 >= pi.max ? '<p class="desc">' + t('parties', { n: num(pi.n), m: num(pi.max) }) + '</p>' : '') +   /* the limit matters only when it is near */
           '<div class="acts2"><button class="mini" data-rscout' + (A.scout ? '' : ' disabled') + '>' + t('scoutIt') + '</button>' +
-          '<button class="mini go2 ' + (f && info.known ? f.label : '') + '" data-rattack' + (has && sail ? '' : ' disabled') + '>' + t('attack') + (f && info.known ? '<small>' + t(f.label) + '</small>' : '') + '</button></div>';
+          '<button class="mini go2 ' + (f && info.known ? f.label : '') + '" data-rattack' + (has && sail ? '' : ' disabled') + '>' + t('attack') + (f && info.known ? '<small>' + t(f.label) + '</small>' : '') + '</button></div>' +
+          (!(s.stats.wins > 0) && n.kind === 'camp' ? '<p class="desc more tipl">' + t(info.sight ? 'firstRaidTip' : 'sightHow') + '</p>' : '');   // before the first win: how to keep the losses small
       }
     }
     if (n.kind === 'camp') {   // the helper's saved parties, one tap from the map too
@@ -369,7 +371,7 @@
     if (el && 'rsettle' in el.dataset) { const r = G.foundHam(spot.x, spot.y, look, spot.sh || landAt(spot.x, spot.y)); if (r.ok) { toast(t('hamTrip')); spot = null; V.render(); } else toast(t(r.why, r)); refresh(true); return; }
     if (!el && !e.target.closest('#rpanel') && G.state.lv.hall >= 3) {   // a tap on the open map: a place for a new village
       const x = Math.round((e.clientX - panX) / scale - OX), y = Math.round((e.clientY - panY) / scale - OY);
-      spot = { x, y, water: isWater(x, y), fog: !regAt(x, y) }; node = null; refresh(true); return;
+      spot = { x, y, water: isWater(x, y), fog: !regAt(x, y) }; node = null; refresh(true); reveal(); return;
     }
     if (el && 'rhero' in el.dataset) { G.heroLead(!G.heroInfo().lead); drawPanel(); return; }
     if (el && el.dataset.rall) { for (const u of Object.keys(D.UNITS)) pick[u] = el.dataset.rall === '1' && u !== 'scout' && u !== 'noble' ? army()[u] : 0; fitHold(); drawPanel(); return; }
@@ -381,7 +383,7 @@
       document.getElementById('sheet').innerHTML = '<button class="x" data-shut aria-label="close">✕</button><h2>' + t('rank') + '</h2>' + rows.map((r, i) => '<div class="unit' + (r.me ? ' me' : '') + '"><div><b>' + (i + 1) + '. ' + (r.me ? t('village') : r.town) + '</b><span>' + (r.me ? t('you') : r.who) + '</span></div><b>' + num(r.points) + '</b></div>').join('');
       document.getElementById('modal').hidden = false; return;
     }
-    if (el.dataset.rnode) { node = el.dataset.rnode; spot = null; pick = {}; pickFrom(); fitHold(); refresh(true); }
+    if (el.dataset.rnode) { node = el.dataset.rnode; spot = null; pick = {}; pickFrom(); fitHold(); refresh(true); reveal(); }
     else if ('rclose' in el.dataset) { root.hidden = true; node = null; V.render(); }
     else if ('rshut' in el.dataset) { node = null; spot = null; refresh(true); }
     else if (el.dataset.rstep) { const [u, d] = el.dataset.rstep.split(':'); pick[u] = Math.max(0, Math.min(army()[u], (pick[u] || 0) + Number(d))); drawPanel(); }
@@ -395,6 +397,13 @@
   window.addEventListener('resize', () => { if (!root.hidden) fit(); });
   setInterval(() => { if (!root.hidden && !document.hidden) refresh(); }, 500);
 
+  /* on a phone the panel covers the lower part of the map: slide the chosen place into the strip that stays visible */
+  function reveal() {
+    if (root.clientWidth >= 860 || (!node && !spot)) return;
+    const b = node && D.BOTS.find(x => x.id === node), n = node ? b || G.place(node) : spot; if (!n) return;
+    const y = (n.y + OY) * scale + panY, x = (n.x + OX) * scale + panX, h = root.clientHeight;
+    if (y > h * .34 || y < 110 || x < 40 || x > root.clientWidth - 40) { panX = root.clientWidth / 2 - (n.x + OX) * scale; panY = h * .22 - (n.y + OY) * scale; move(0, 0); refresh(true); }
+  }
   window.VillageRegion = {
     open() { root.hidden = false; if (!$('rlos').firstChild) for (const R of REGS) { const im = imgOf(R); im.style.cssText = 'left:' + ((R.x + OX) / WW * 100) + '%;top:' + ((R.y + OY) / HH * 100) + '%;width:' + (R.w / WW * 100 + .01) + '%;height:' + (R.h / HH * 100 + .01) + '%'; $('rlos').appendChild(im); }
       $('rback').textContent = t('backHome'); $('rrank').textContent = t('rank'); $('rfarm').textContent = t('farmShort'); incShown = -1; nodesSig = ''; lineSig = -1; panX = panY = 0; fit(); refresh(true); },

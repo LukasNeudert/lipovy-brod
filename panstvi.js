@@ -39,7 +39,8 @@
   /* ---------- the state of one settlement: the most pressing thing about it and the one action that answers it ---------- */
   function stateOf(p) {
     const m = many(), inc = p.incoming[0];
-    if (inc) return { rank: 0, cls: 'bad', html: t(inc.noble ? 'psNoble' : 'psHit') + ' ' + until(inc.at) + (p.help.n ? ' · ' + t('psHelp', { n: num(p.help.n) }) : ''), act: m ? 'help' : 'enter', label: t(m ? 'findHelp' : 'pEnter') };
+    if (inc) { let intime = 0; for (const x of G.shifts()) if (x.to === p.id && x.arriveAt <= inc.at) for (const u of Object.keys(x.units)) intime += x.units[u];   // support counts only if it is there before the blow falls
+      return { rank: 0, cls: 'bad', html: t(inc.noble ? 'psNoble' : 'psHit') + ' ' + until(inc.at) + (intime ? ' · ' + t('psHelp', { n: num(intime) }) : '') + (p.help.n > intime ? ' · ' + t('psLate', { n: num(p.help.n - intime) }) : ''), act: m ? 'help' : 'enter', label: t(m ? 'findHelp' : 'pEnter') }; }
     if (p.loy !== null && p.loy < 100 && (p.threat || p.loy < 60)) return { rank: 1, cls: 'bad', html: t('loyalty') + ' ' + p.loy, act: m ? 'guard' : 'enter', label: t(m ? 'pGuard' : 'pEnter') };
     if (p.fullIn === 0) return { rank: 2, cls: 'warn', html: t('psFull'), act: m ? 'surplus' : 'enter', label: t(m ? 'pSurplus' : 'pSpend') };
     if (p.fullIn < 1) return { rank: 3, cls: 'warn', html: t('psFullIn', { t: mins(p.fullIn) }), act: m ? 'surplus' : 'enter', label: t(m ? 'pSurplus' : 'pSpend') };
@@ -175,6 +176,7 @@
     if (sig !== barSig) {   // rewritten only when a filter changes, so the search box keeps its cursor
       barSig = sig;
       const chip = (k, label) => '<button class="chipb' + (f[k] ? ' on' : '') + '" data-pfilt="' + k + '">' + label + '</button>';
+      $('pbar').classList.toggle('few', rows.length < 4);   // filters, search and sorting only start to help with a handful of settlements
       $('pbar').innerHTML = view === 'time' ? '<p class="desc">' + t('pTimeHow') + '</p>' : '<div class="pfl">' + chip('hit', t('pfHit')) + chip('full', t('pfFull')) + chip('rec', t('pfRec')) + chip('fav', '★ ' + t('pfFav')) + '</div>' +
         '<div class="pfl"><input class="psearch" type="search" placeholder="' + t('pSearch') + '" value="' + V.esc(f.q) + '" data-pq><select class="fsel" data-psort aria-label="' + t('pSort') + '">' + ['urg', 'name', 'fill', 'dist'].map(k => '<option value="' + k + '"' + (f.sort === k ? ' selected' : '') + '>' + t('pSort') + ': ' + t('ps_' + k) + '</option>').join('') + '</select><em id="pcount"></em></div>';
       const two = (long, short) => '<u>' + t(long) + '</u><s>' + t(short) + '</s>';   // a phone gets the short wording

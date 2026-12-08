@@ -17,7 +17,7 @@
   /* ---------- dukáty: balance, where they come from, the ledger ---------- */
   function entry(e) {
     const x = e.x, step = e.why === 'task' ? D.TASKS.find(s => s.id === x) : null;
-    const more = step ? V.stepLabel(step) : e.why === 'vip' ? t('vipD' + x) : e.why === 'buy' ? t(x) : e.why === 'finish' && x ? t(x) : e.why === 'region' && x !== null ? t('rg' + x) : e.why === 'feat' && x ? t('ft_' + String(x).split(':')[0], { n: num(Number(String(x).split(':')[1])) })
+    const more = step ? V.stepLabel(step) : e.why === 'vip' ? t('vipD' + x) : e.why === 'buy' ? t(x) : e.why === 'finish' && x ? t(x) : e.why === 'region' && x !== null ? t('rg' + x) : e.why === 'feat' && x ? V.featName({ key: String(x).split(':')[0], n: Number(String(x).split(':')[1]) })
       : e.why === 'daily' && x ? t('dayN', { n: x }) : (e.why === 'rename' || e.why === 'look') && x ? V.esc(x) : e.why === 'carts' && x ? V.pname(x) : '';
     return '<div class="lrow"><div><b>' + t('dl_' + e.why) + '</b><span>' + (more ? more + ' · ' : '') + V.ago(e.at) + '</span></div><em class="' + (e.n > 0 ? 'plus' : 'minus') + '">' + (e.n > 0 ? '+' : '−') + num(Math.abs(e.n)) + '</em></div>';
   }
@@ -109,9 +109,9 @@
     }
     if (d.qcancel) {
       const [p, i] = d.qcancel.split(':');
-      if (Number(i) < 0 && !window.confirm(t('qCancelSure', { p: Math.round(G.econ.refund * 100) }))) return;
-      if (say(G.cancelBuild(p, Number(i)))) toast(t('qCancelled'));
-      all(); return;
+      const go = () => { if (say(G.cancelBuild(p, Number(i)))) toast(t('qCancelled')); all(); };
+      if (Number(i) < 0) V.ask(t('qCancelSure', { p: Math.round(G.econ.refund * 100) }), go, { title: t('qCancel'), yes: t('qCancelYes'), danger: true }); else go();   // a started construction loses part of its price: ask first
+      return;
     }
     if (d.look) { look(d.look); return; }
     if (d.lookpick) { const r = G.hamLook(lookId, d.lookpick); if (say(r)) { toast(t('hamLookDone')); V.snd('build'); $('modal').hidden = true; if (window.VillageHam) window.VillageHam.reload(); } all(); return; }

@@ -134,7 +134,7 @@
     get many() { return G.places().length > 1; },
     /* send goods: from / to may be left out (from = the settlement being looked at, to = the nearest other one) */
     send(from, to, res) { if (!api.many) return; from = from || (to ? nearest(to) : G.cur); to = to || nearest(from); mode = 'send'; st = { from, to, res: Object.assign({}, res || {}) }; $('sheet').scrollTop = 0; draw(); },
-    move(from, to) { if (!api.many) return; from = from || (to ? nearest(to, q => G.settlements().find(p => p.id === q).men > 0) || nearest(to) : G.cur); to = to || nearest(from); mode = 'move'; st = { from, to, units: {}, hero: false }; $('sheet').scrollTop = 0; draw(); },
+    move(from, to) { if (!api.many) return; const menOf = q => (G.settlements().find(p => p.id === q) || {}).men || 0; if (from && !to && !menOf(from) && G.places().some(q => q !== from && menOf(q) > 0)) { to = from; from = null; }   /* asked from a settlement with no soldiers: what is meant is bringing some there */ from = from || (to ? nearest(to, q => G.settlements().find(p => p.id === q).men > 0) || nearest(to) : G.cur); to = to || nearest(from); mode = 'move'; st = { from, to, units: {}, hero: false }; $('sheet').scrollTop = 0; draw(); },
     /* an announced attack ({ bot, at, target }): who can come to help, and will they make it */
     support(inc) { if (!inc || !G.has(inc.target)) return; G.mark('help'); mode = 'help'; st = { inc, pick: {} }; $('sheet').scrollTop = 0; draw(); },
     bring(to, need) { if (!api.many || !G.has(to)) return; mode = 'bring'; st = { to, need: need || {} }; $('sheet').scrollTop = 0; draw(); },

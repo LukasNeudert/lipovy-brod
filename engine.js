@@ -26,6 +26,7 @@
        water at its door and the open sea around it is a coastal village: ships may lie there. */
     land: { radius: 300, wide: 900, step: .05, max: .4, keep: 3, sum: .7, least: .2, foodMin: -.2, coast: [.12, .3],
       w: { wood: { forest: 1.1, field: .1 }, stone: { rock: .6, sand: .15 }, silver: { snow: .9, rock: .15 }, food: { field: .4, water: .7 }, cart: { water: .7, sand: .3, field: .1 }, build: { field: .4, sand: .2 } } },
+    sight: 450,                                     // a camp this near one of your settlements is watched from its towers: its garrison is known without scouts
     reach: 20,                                      // "within easy reach" for the founding panel: minutes of infantry on the march
     farGrow: [.04, .9]                              // camps and strongholds outside the home region: garrison and stock x (1 + a x days^b): x1.9 after a month, x3.3 after three, x5.3 after six
   };
@@ -41,7 +42,7 @@
       army: Object.fromEntries(Object.keys(D.UNITS).map(u => [u, 0])), train: [], region: { nodes: {}, marches: [] }, towns: {}, jobs: {},
       tech: Object.fromEntries(Object.keys(D.RESEARCH).map(id => [id, 0])), study: null, daily: { day: 0, streak: 0 },
       stats: {}, log: [], items: {}, tribe: null, name: '', hams: {}, trips: [], hamSeq: 0, hauls: [], shifts: [], farm: { A: { spear: 10 }, B: { lcav: 10 }, C: {} }, farmLog: [], fav: {},
-      duc: 0, ducLog: [], vipUntil: 0, chains: {}, did: {}, firsts: {}, regions: { 0: 1 }, queue: {}, quests: {} };   // chains present = a game begun with the guided chains (older saves are moved over in create)
+      duc: 0, ducLog: [], vipUntil: 0, chains: {}, chainV: 2, did: {}, firsts: {}, regions: { 0: 1 }, queue: {}, quests: {} };   // chains present = a game begun with the guided chains (older saves are moved over in create)
   }
 
   function create(options = {}) {
@@ -250,7 +251,8 @@
                   + defence against cavalry x the cavalry share), so the right defenders matter against the right attackers,
                   x the defender's bonuses: smithy, research "armour", the mountain watchtower (+4 % a level), the guard totem,
                   the hero where he stands (Ochránce skill + armour + shield, at most about +54 %),
-                  + the militia of a walled place: 15 + 12 x wall + 4 x wall^2 (an empty village behind a good wall is not free),
+                  + the militia of a walled place: 15 + 12 x wall + 4 x wall^2 (an empty village behind a good wall is not free;
+                  a place with no wall at all has no militia),
                   and all of it x (1 + 5 % x wall level).
        RAMS     two rams knock one wall level out of the count for that fight, but never more than three quarters of the wall:
                   a castle always keeps a quarter of its levels however many rams come.
@@ -280,7 +282,7 @@
       let d = 0;
       for (const u of Object.keys(army)) { const U = D.UNITS[u], n = army[u] || 0; if (U) d += n * (U.dInf * share + U.dCav * (1 - share)); }
       const wallLeft = Math.max(0, wall - Math.min(Math.ceil(wall * .75), Math.floor(attack.rams / 2)));   // two rams cancel one wall level, at most three quarters of the wall
-      return (d * bonus + 15 + 12 * wallLeft + 4 * wallLeft * wallLeft) * (1 + .05 * wallLeft);
+      return (d * bonus + (wallLeft ? 15 + 12 * wallLeft + 4 * wallLeft * wallLeft : 0)) * (1 + .05 * wallLeft);   // no wall, no militia: an open camp is held only by the men standing in it
     }
     /* returns who wins and what share of each side falls; the loser loses everything */
     function battle(attackers, defenders, wall, attBonus = 1, defBonus = 1) {
@@ -624,12 +626,13 @@
       if (botById(id)) { const b = botNow(id, time); return { guard: b.guard, loot: b.loot, full: true, fullAt: 0, wall: b.wall }; }
       const n = place(id), m = mem(id), f = m.beatAt ? Math.min(1, (time - m.beatAt) / (3 * n.regen * 60000)) : 1;
       const guard = {}, loot = {}, rate = {}, own = n.kind === 'fort' ? fortOwner(id, time) : null, more = own && own !== 'me' ? 1.15 + .06 * botNow(own, time).level : 1;   // a neighbour's garrison is stronger
-      for (const u of Object.keys(n.guard)) guard[u] = Math.max(1, Math.round(n.guard[u] * Math.max(.2, f) * more * (1 - dentNow(m, time, n.regen))));
+      for (const u of Object.keys(n.guard)) { const g = Math.max(f < 1 && n.kind === 'camp' ? 0 : 1, Math.round(n.guard[u] * Math.max(.2, f) * more * (1 - dentNow(m, time, n.regen)))); if (g) guard[u] = g; }   // a beaten camp of two or three men stands empty for a while: the first camps by the village can be gone back to without a loss
       const stock = stockNow(n, m, time); let full = true;
       for (const k of Object.keys(stock)) { loot[k] = Math.floor(stock[k]); rate[k] = Math.round(n.loot[k] / n.regen * 60); if (stock[k] < n.loot[k]) full = false; }
       return { guard, loot, stock, rate, full };
     }
     /* how strong a camp looks from outside, 1-5 (its full garrison behind its wall); the exact garrison stays a scout's job */
+    const inSight = n => !!n && n.kind === 'camp' && !n.sea && placesOf().some(p => { const o = posOf(p); return Math.hypot(n.x - o.x, n.y - o.y) <= RULE.sight; });   // watched from one of your settlements
     const mightOf = n => { const d = defenceOf(n.guard, n.wall, { inf: 1, cav: 1, total: 2, rams: 0 }); return d < 250 ? 1 : d < 1200 ? 2 : d < 5000 ? 3 : d < 20000 ? 4 : 5; };
     const movers = (id, sent) => { const all = Object.keys(sent).filter(u => sent[u] > 0), ships = all.filter(u => D.UNITS[u].ship); return place(id).sea && ships.length ? ships : all; };   // across the sea the soldiers ride: only the ships set the pace
     const fleet = sent => { let hold = 0, men = 0; for (const u of Object.keys(sent)) { const U = D.UNITS[u], k = sent[u] || 0; if (!U) continue; if (U.ship) hold += k * U.hold; else men += k; } return { hold, men }; };
@@ -1271,6 +1274,9 @@
       for (const c of CH) { let i = 0; while (i < c.steps.length && stepInfo(c.steps[i]).done) { owed += c.steps[i].duc || 0; i++; } state.chains[c.id] = i; }
       if (owed) ducat(Math.min(E.migrate, owed), 'old');
     }
+    /* steps added to the chains later (marked nw in data.js): a save from before them keeps its place, the new steps behind it are skipped */
+    else if ((state.chainV || 0) < 2) for (const c of CH) { let old = state.chains[c.id] || 0, i = 0; while (i < c.steps.length && (c.steps[i].nw || old-- > 0)) i++; state.chains[c.id] = i; }
+    state.chainV = 2;
     if (options.demo) for (const c of CH) chainAt()[c.id] = c.steps.length;
 
     const started = now(), gap = started - state.at, total = () => { const r = { wood: 0, stone: 0, silver: 0 }; for (const p in state.stores) for (const k of D.RES) r[k] += state.stores[p][k] || 0; return r; }, before = total(), peopleBefore = state.people;
@@ -1284,7 +1290,7 @@
       sync(time) { const r = rev, f = sync(time); if (f.length || rev !== r) save(); return f; },
       save: flush, get rev() { return rev; }, status, effects, cost, secs, tier, check, taskInfo, tasksInfo, questInfo, claimable, planned, unlocked, maxLevel, powerOf, soldiers, tradeRate, homeDefence, forecast, campNow, travelSecs, botNow, ranking, myPoints,
       /* what the player knows about a place. The stock of a camp is never told: only what scouts or a returning party saw (`seen`, while fresh) */
-      placeInfo(id, from = cur) { const m = state.region.nodes[id] || {}, n = place(id), f = !!n && n.kind === 'fort', t = agg().by.get(id); return { loy: botById(id) ? Math.round(loyNow(id, now())) : null, gone: gone(id), held: !!m.held, owner: f ? fortOwner(id) : null, known: (m.intelUntil || 0) > now(), intelUntil: m.intelUntil || 0,
+      placeInfo(id, from = cur) { const m = state.region.nodes[id] || {}, n = place(id), f = !!n && n.kind === 'fort', t = agg().by.get(id); return { loy: botById(id) ? Math.round(loyNow(id, now())) : null, gone: gone(id), held: !!m.held, owner: f ? fortOwner(id) : null, known: (m.intelUntil || 0) > now() || inSight(n), sight: inSight(n) && !((m.intelUntil || 0) > now()), intelUntil: m.intelUntil || 0,
         seen: m.seen && now() - m.seen.at < INTEL ? m.seen : null, last: m.last || null, rate: m.rated && n && n.kind === 'camp' ? Object.keys(n.loot).reduce((a, k) => a + Math.round(n.loot[k] / n.regen * 60), 0) : 0, might: n && n.kind === 'camp' ? mightOf(n) : 0, dist: n ? Math.round(Math.hypot(n.x - posOf(from).x, n.y - posOf(from).y)) : 0, rep: m.rep || null, repFrom: m.rep ? m.repFrom || 'home' : null, out: t ? t.out : 0, back: t ? t.back : 0 }; },
       partyInfo: () => ({ n: state.region.marches.length, max: partyMax() }),
       carryOf, paceOf, incoming,
@@ -1306,7 +1312,10 @@
         for (const n of CAMPS) {
           if (n.sea && !ships) continue;
           const m = state.region.nodes[n.id] || {}, pA = farmParty(n.id, 'A', from), pB = farmParty(n.id, 'B', from), by = a.by.get(n.id), cA = farmCheck(n.id, 'A', from), cB = farmCheck(n.id, 'B', from), cC = fC ? farmCheck(n.id, 'C', from) : { ok: false, why: 'needVip' };
-          rows.push({ id: n.id, d: Math.round(Math.hypot(n.x - o.x, n.y - o.y)), sea: !!n.sea, might: mightOf(n), sA: fA ? travelSecs(n.id, pA, from) : 0, sB: fB ? travelSecs(n.id, pB, from) : 0, base: baseSecs(n.id, from), last: m.last || null, seen: m.seen && t - m.seen.at < INTEL ? m.seen : null,
+          /* where the garrison is known (in sight, scouted or just visited) each party gets a mark: g = nobody falls, y = a win with losses, r = a defeat */
+          const known = (m.intelUntil || 0) > t || inSight(n), here = known ? campNow(n.id) : null;
+          const fc = p => { if (!known || attackOf(p).total <= 0) return ''; const f = battle(p, here.guard, here.wall !== undefined ? here.wall : n.wall, attB()); return !f.win ? 'r' : Object.keys(p).some(u => Math.round(p[u] * f.attLoss * (D.UNITS[u].ship ? .5 : 1)) > 0) ? 'y' : 'g'; };
+          rows.push({ id: n.id, fA: fc(pA), fB: fc(pB), fC: fC ? fc(farmParty(n.id, 'C', from)) : '', d: Math.round(Math.hypot(n.x - o.x, n.y - o.y)), sea: !!n.sea, might: mightOf(n), sA: fA ? travelSecs(n.id, pA, from) : 0, sB: fB ? travelSecs(n.id, pB, from) : 0, base: baseSecs(n.id, from), last: m.last || null, seen: m.seen && t - m.seen.at < INTEL ? m.seen : null,
             out: by ? by.out : 0, back: by ? by.back : 0, hit: by ? by.hit : 0, home: by ? by.home : 0, rep: m.rep || '', repFrom: m.rep ? m.repFrom || 'home' : '', repEnd: m.repEnd || '', okA: cA.ok, whyA: cA.ok ? null : cA, okB: cB.ok, whyB: cB.ok ? null : cB, okC: cC.ok, sC: fC ? travelSecs(n.id, farmParty(n.id, 'C', from), from) : 0, auto: !!(m.auto && m.rep) });
         }
         return rows.sort((x, y) => (x.sA || x.base) - (y.sA || y.base) || x.d - y.d);
@@ -1337,7 +1346,7 @@
         const n = place(id); if (!n || n.kind !== 'camp') return { ok: false, why: 'pickSome' };
         const cm = mem(id);
         if (!k) { if (cm.auto) cm.noAuto = 1; delete cm.rep; delete cm.repFrom; delete cm.repEnd; delete cm.auto; rev++; save(); return { ok: true }; }   // a target the player takes from the automat stays his to decide
-        if (!agg().by.has(id)) { const c = farmCheck(id, k, from); if (!c.ok) return c; dispatch(id, c.party, 'raid', now(), true, k, from); }
+        if (!agg().by.has(id)) { const c = farmCheck(id, k, from); if (!c.ok) return c; dispatch(id, c.party, 'raid', now(), true, k, from); mark('farmSend'); }   // a repeat that sends its first party has also "sent a party from the helper"
         cm.rep = k; if (from === 'home') delete cm.repFrom; else cm.repFrom = from;   // the repeat remembers which settlement it rides from
         delete cm.repEnd; delete cm.auto; delete cm.noAuto; rev++; mark('repeat'); save(); return { ok: true };
       },
@@ -1678,7 +1687,7 @@
       rename(name) { state.name = String(name || '').trim().slice(0, 18); save(); },
       profile() {
         const points = myPoints(), rows = ranking(), title = D.TITLES.filter(x => points >= x[0]).pop()[1];
-        return { name: state.name, points, title, rank: rows.findIndex(r => r.me) + 1, of: rows.length, days: Math.max(1, Math.ceil((now() - state.created) / 86400000)), towns: 1 + Object.keys(state.towns).length,
+        return { name: state.name, points, title, rank: rows.findIndex(r => r.me) + 1, of: rows.length, days: Math.max(1, Math.ceil((now() - state.created) / 86400000)), towns: placesOf().length,   /* every settlement: the village, the towns and the small villages */
           forts: FORTS.filter(n => (state.region.nodes[n.id] || {}).held).length, stats: Object.assign({}, state.stats), tech: Object.values(state.tech).reduce((a, b) => a + b, 0), army: soldiers(), attack: powerOf(state.army), defence: homeDefence() };
       },
       seenLog() { state.logSeen = now(); save(); },
