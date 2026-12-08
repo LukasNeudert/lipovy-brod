@@ -93,7 +93,19 @@ SPOTS = {'s-ruin': ('rg', 400, 0, 1024, 1024, 600, 280, 600, 290),        # the 
          # any of them seeing the others, and e3's band kept a strip of sky from the old painting); it stands in for e-e4-Ta, which
          # was never run. Its prompt: PROMPT_FIX plus "part of it wrongly shows sky, clouds and a horizon; the map is seen from above".
          's-e3-ne': ('e3', 4864, -640, 1280, 1536, 5150, -490, 770, 1130),
-         's-e3-e4-sea': ('e3', 5120, 5248, 1280, 1536, 5690, 5500, 140, 1000)}  # a darker 30 px stripe in the sea along e3's edge
+         's-e3-e4-sea': ('e3', 5120, 5248, 1280, 1536, 5690, 5500, 140, 1000),  # a darker 30 px stripe in the sea along e3's edge
+         # leftovers of the old horizon-style painting along e3's top edge (every top edge of the world was looked at; only e3 had
+         # them). Prompt: PROMPT_SKY. sky1: white haze, a blank pale 'sky' and far flat-on ridges behind the small volcano;
+         # sky2: a washed-out bluish band of far peaks further west.
+         's-e3-sky1': ('e3', 2240, -640, 2560, 1408, 2464, -240, 1920, 640),
+         's-e3-sky2': ('e3', -256, -512, 2304, 1280, -96, -100, 1560, 340)}
+# for the 'sky' spots: what the old horizon-style painting left behind at a region's top edge
+PROMPT_SKY = ("This is part of a hand-painted fantasy map seen from directly above at a slight tilt. The masked area wrongly shows pale haze, "
+              "mist, empty sky and distant washed-out mountain silhouettes, as if one looked towards a horizon. Repaint ONLY the masked area "
+              "as crisp top-down terrain that continues what lies around it (snowy rocky peaks, dark volcanic rock, lava streams, snow "
+              "fields - whatever borders it), in exactly the same style, scale, colours and light, every peak as sharp and as strongly "
+              "coloured as the ones outside the mask. No sky, no clouds, no horizon, no haze band, no fog, no new buildings. Keep everything "
+              "outside the mask exactly as it is. No text, no border.")
 sips = lambda *a: subprocess.run(['sips'] + [str(x) for x in a], check=True, capture_output=True)
 
 
