@@ -42,31 +42,54 @@ def match(rows, src_rows):
     return out
 
 
-if 'ground' in what:
+def join(prefix, height):
+    """Join four overlapping upscaled tiles side by side along narrow seams."""
     tiles = []
     for s in (0, 768, 1536, 2048):
-        w, h, rows = imgtool.load('%s/ground-%d.jpg' % (UP, s))
-        assert (w, h) == (2048, 2048), (s, w, h)
-        tiles.append((s * 2, match(rows, imgtool.load('%s/art/src/ground-%d.jpg' % (ROOT, s))[2])))
+        w, h, rows = imgtool.load('%s/%s-%d.jpg' % (UP, prefix, s))
+        assert (w, h) == (2048, height), (prefix, s, w, h)
+        tiles.append((s * 2, match(rows, imgtool.load('%s/art/src/%s-%d.jpg' % (ROOT, prefix, s))[2])))
     out = []
-    for y in range(2048):
+    FEATHER = 96   # a wide blend doubled the trees, so tiles meet along a narrow strip in the middle of their overlap
+    for y in range(height):
         row = bytearray(tiles[0][1][y]); end = 2048
         for x0, rows in tiles[1:]:
-            b = rows[y]; ov = end - x0; a = row[x0 * 3:end * 3]
-            row[x0 * 3:end * 3] = bytes((a[j] * (ov - j // 3) + b[j] * (j // 3)) // ov for j in range(ov * 3))
-            row += b[ov * 3:]; end = x0 + 2048
+            b = rows[y]; mid = (x0 + end) // 2; s = mid - FEATHER // 2
+            a = row[s * 3:(s + FEATHER) * 3]; bb = b[(s - x0) * 3:(s - x0 + FEATHER) * 3]
+            mix = bytes((a[j] * (FEATHER - j // 3) + bb[j] * (j // 3)) // FEATHER for j in range(FEATHER * 3))
+            row = row[:s * 3] + mix + b[(s - x0 + FEATHER) * 3:]; end = x0 + 2048
         out.append(bytes(row))
-    imgtool.save(ROOT + '/art/base.jpg', 6144, 2048, out, 88)
-    print('wrote art/base.jpg 6144x2048')
+    return out
+
+
+if 'ground' in what:
+    import subprocess, tempfile
+    south = join('ground', 2048)                                # the original valley, map rows 512..1536
+    if all(os.path.exists('%s/north-%d.jpg' % (UP, s)) for s in (0, 768, 1536, 2048)):
+        north = join('north', 1280)                             # the strip added above it, map rows 0..640
+    else:                                                       # not upscaled yet: plain enlargement for now
+        tmp = tempfile.mktemp(suffix='.jpg'); tmp2 = tempfile.mktemp(suffix='.jpg')
+        imgtool.crop(ROOT + '/art/raw/map1x.jpg', tmp, 0, 0, 3072, 640, 95)
+        subprocess.run(['sips', '-z', '1280', '6144', tmp, '--out', tmp2], check=True, capture_output=True)
+        north = imgtool.load(tmp2)[2]; os.remove(tmp); os.remove(tmp2); print('north strip: plain enlargement (no upscale yet)')
+    F = 96; out = north[:1088]                                  # the two meet inside map rows 544..592
+    for k in range(F):
+        a, b = north[1088 + k], south[64 + k]
+        out.append(bytes((a[j] * (F - k) + b[j] * k) // F for j in range(6144 * 3)))
+    out += south[160:]
+    imgtool.save(ROOT + '/art/base.jpg', 6144, len(out), out, 86)
+    subprocess.run(['sips', '-s', 'format', 'jpeg', '-s', 'formatOptions', '85', '-z', '1536', '3072', ROOT + '/art/base.jpg', '--out', ROOT + '/art/base-1x.jpg'], check=True, capture_output=True)
+    print('wrote art/base.jpg 6144x%d and art/base-1x.jpg' % len(out))
 
 if 'buildings' in what:
-    n = 0
-    for f in sorted(os.listdir(UP)):
-        if f.startswith(('ground-', '_')) or not f.endswith('.jpg'): continue
-        src = ROOT + '/art/raw/b1x/' + f
-        if not os.path.exists(src): print('no original for', f); continue
-        w, h, rows = imgtool.load(UP + '/' + f)
-        sw, sh, srows = imgtool.load(src)
-        if (w, h) != (sw * 2, sh * 2): print('size mismatch', f, (w, h), (sw, sh)); continue
-        imgtool.save(ROOT + '/art/b/' + f, w, h, match(rows, srows), 88); n += 1
-    print('wrote', n, 'building pictures at double resolution')
+    B1 = ROOT + '/art/raw/b1x'; hi = lo = 0
+    for f in sorted(os.listdir(B1)):
+        if not f.endswith('.jpg'): continue
+        sw, sh, srows = imgtool.load(B1 + '/' + f)
+        up = UP + '/' + f
+        if os.path.exists(up):
+            w, h, rows = imgtool.load(up)
+            if (w, h) == (sw * 2, sh * 2):
+                imgtool.save(ROOT + '/art/b/' + f, w, h, match(rows, srows), 88); hi += 1; continue
+        imgtool.save(ROOT + '/art/b/' + f, sw, sh, srows, 90); lo += 1
+    print('buildings: %d at double resolution, %d at normal resolution (no upscale yet)' % (hi, lo))

@@ -121,3 +121,15 @@ h3::before,h3::after{content:"";flex:1;height:1px;background:var(--line2)}
   .stat{font-size:15px;padding:5px 2px}.go{min-height:52px;font-size:22px}.prog{height:52px}
   #toast{top:calc(110px + env(safe-area-inset-top))}
 }
+
+/* army */
+.unit{display:flex;align-items:center;gap:10px;padding:8px 2px;border-top:1px solid #ffffff10}
+.unit div{flex:1;min-width:0}
+.unit b{display:block;font:17px Georgia,serif}
+.unit b em{font-style:normal;color:var(--gold)}
+.unit span{font-size:12px;color:var(--dim)}
+.unit .ic{width:16px;height:16px;vertical-align:-3px;margin-left:3px}
+.mini{min-height:40px;padding:4px 14px;border-radius:9px;border:1px solid var(--line);background:linear-gradient(#24452f,#173021);font:15px Georgia,serif;white-space:nowrap}
+.mini.go2{background:linear-gradient(#a9482f,#6f2a1b);border-color:#e0a070}
+.mini:disabled{opacity:.45;cursor:default}
+#toast{white-space:normal;max-width:min(92vw,520px);text-align:center}

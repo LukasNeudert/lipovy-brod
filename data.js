@@ -19,9 +19,24 @@
     windmill: { cost: { wood: 120, stone: 80 }, secs: 35, workers: 1, needHall: 2 },
     mine: { cost: { wood: 150, stone: 60, gold: 80 }, secs: 45, makes: 'gold', out: 110, workers: 3, needHall: 3 },
     vineyard: { cost: { wood: 140, gold: 90 }, secs: 40, makes: 'gold', out: 85, workers: 2, needHall: 3 },
-    castle: { cost: { wood: 400, stone: 500, gold: 300 }, secs: 120, needHall: 4 }
+    castle: { cost: { wood: 400, stone: 500, gold: 300 }, secs: 120, needHall: 4 },
+    barracks: { cost: { wood: 160, stone: 120, gold: 80 }, secs: 45, needHall: 2 }
   };
-  const ORDER = ['sawmill', 'quarry', 'houses', 'farm', 'fishery', 'market', 'hall', 'smithy', 'tavern', 'store', 'lodge', 'stables', 'windmill', 'mine', 'vineyard', 'castle'];
+  /* Soldiers are recruited in the barracks from villagers. `need` = barracks level that unlocks the unit. */
+  const UNITS = {
+    spear: { need: 1, cost: { gold: 25, wood: 10 }, secs: 15, power: 4 },
+    archer: { need: 3, cost: { gold: 45, wood: 25 }, secs: 25, power: 7 },
+    rider: { need: 6, cost: { gold: 110, wood: 20 }, secs: 45, power: 16, stables: 1 }
+  };
+  /* Places the army can march to. It needs at least `power`; a stronger army loses fewer men. */
+  const RAIDS = [
+    { id: 'r1', power: 12, secs: 60, loot: { wood: 150, gold: 60 } },
+    { id: 'r2', power: 40, secs: 180, loot: { wood: 300, stone: 300, gold: 150 } },
+    { id: 'r3', power: 110, secs: 600, loot: { stone: 500, gold: 900 } },
+    { id: 'r4', power: 280, secs: 1800, loot: { wood: 2500, stone: 2500, gold: 2000 } },
+    { id: 'r5', power: 700, secs: 3600, loot: { wood: 8000, stone: 8000, gold: 7000 } }
+  ];
+  const ORDER = ['sawmill', 'quarry', 'houses', 'farm', 'fishery', 'market', 'hall', 'smithy', 'tavern', 'store', 'lodge', 'stables', 'windmill', 'mine', 'vineyard', 'castle', 'barracks'];
   const RES = ['wood', 'stone', 'gold'];
 
   const TASKS = [
@@ -44,6 +59,7 @@
     { id: 't16a', kind: 'level', what: 'lodge', n: 1, reward: { stone: 300 } },
     { id: 't16b', kind: 'level', what: 'stables', n: 1, reward: { wood: 300 } },
     { id: 't16c', kind: 'level', what: 'windmill', n: 1, reward: { gold: 300 } },
+    { id: 't16d', kind: 'level', what: 'barracks', n: 1, reward: { gold: 300, wood: 200 } },
     { id: 't17', kind: 'level', what: 'market', n: 3, reward: { gold: 400 } },
     { id: 't18', kind: 'level', what: 'smithy', n: 3, reward: { wood: 600, stone: 600 } },
     { id: 't19', kind: 'people', n: 45, reward: { gold: 700 } },
@@ -84,6 +100,12 @@
       d_mine: 'Stříbro ze skály se razí na mince.',
       d_vineyard: 'Víno z jižního svahu se dobře prodává.',
       d_castle: 'Sídlo pána osady. Pod jeho ochranou roste veškerá výroba.',
+      barracks: 'Kasárny', d_barracks: 'Tady se z osadníků stávají vojáci. Vojsko posíláš na výpravy pro kořist.',
+      fx_army: 'Velikost vojska', army: 'Vojsko', power: 'síla', recruit: 'Verbovat', training: 'Ve výcviku', raids: 'Výpravy', march: 'Vyrazit',
+      u_spear: 'Kopiník', u_archer: 'Lučištník', u_rider: 'Jezdec', needBarracks: 'Kasárny úr. {n}', needStables: 'Postav stáje',
+      r1: 'Lapkové v lese', r2: 'Tábor zbojníků', r3: 'Vypálená tvrz', r4: 'Vlčí průsmyk', r5: 'Dračí sluj',
+      onRaid: 'Vojsko je na výpravě', armyFull: 'Kasárny jsou plné – vylepši je', noPeople: 'Osada potřebuje aspoň 5 lidí', weak: 'Slabé vojsko', needPower: 'potřeba síla {n}',
+      raidBack: 'Vojsko se vrátilo: {t}', lost: 'padlo {n}', noLoss: 'beze ztrát',
       fx_food: 'Bonus jídla', fx_build: 'Rychlost stavby', fx_all: 'Bonus veškeré výroby', needStore: 'Cena se nevejde do skladu – zvětši sklad nebo radnici',
       build: 'Postavit', upgrade: 'Vylepšit', building: 'Staví se', busy: 'Stavitelé už pracují jinde', notBuilt: 'Nepostaveno',
       cost: 'Cena', costUp: 'Cena vylepšení', time: 'Doba stavby', maxed: 'Nejvyšší úroveň', needHall: 'Nejdřív vylepši kapli a radnici',
@@ -117,6 +139,12 @@
       d_mine: 'Silver from the rock is struck into coins.',
       d_vineyard: 'Wine from the sunny slope sells well.',
       d_castle: 'Seat of the lord. Under its protection all production grows.',
+      barracks: 'Barracks', d_barracks: 'Villagers become soldiers here. Send the army on raids for loot.',
+      fx_army: 'Army size', army: 'Army', power: 'power', recruit: 'Recruit', training: 'In training', raids: 'Raids', march: 'March',
+      u_spear: 'Spearman', u_archer: 'Archer', u_rider: 'Rider', needBarracks: 'Barracks lv {n}', needStables: 'Build stables',
+      r1: 'Bandits in the woods', r2: 'Outlaw camp', r3: 'Burned keep', r4: 'Wolf pass', r5: 'Dragon’s lair',
+      onRaid: 'The army is away on a raid', armyFull: 'The barracks are full – upgrade them', noPeople: 'The village needs at least 5 people', weak: 'Army too weak', needPower: 'needs power {n}',
+      raidBack: 'The army is back: {t}', lost: '{n} fell', noLoss: 'no losses',
       fx_food: 'Food bonus', fx_build: 'Build speed', fx_all: 'Bonus to all output', needStore: 'The cost exceeds your storage – enlarge the storehouse or town hall',
       build: 'Build', upgrade: 'Upgrade', building: 'Under construction', busy: 'Builders are busy elsewhere', notBuilt: 'Not built',
       cost: 'Cost', costUp: 'Upgrade cost', time: 'Build time', maxed: 'Highest level', needHall: 'Upgrade the Chapel & Town Hall first',
@@ -130,5 +158,5 @@
     }
   };
 
-  window.VillageData = Object.freeze({ BUILDINGS, ORDER, RES, TASKS, TEXT, MAX_LEVEL: 20 });
+  window.VillageData = Object.freeze({ BUILDINGS, ORDER, RES, TASKS, TEXT, UNITS, RAIDS, MAX_LEVEL: 20 });
 })();

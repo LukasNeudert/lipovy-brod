@@ -6,9 +6,10 @@
   const W = (ART.size || [1536, 1024])[0], H = (ART.size || [1536, 1024])[1];
   const $ = id => document.getElementById(id);
   let lang = G.state.lang || ((navigator.language || 'en').toLowerCase().startsWith('cs') ? 'cs' : 'en');
-  let open = null, toastTimer = 0, sig = '', scale = 1, zoom = 1, panX = 0, panY = 0, drag = null;
-  const ARTV = '?v=15', touches = new Map();   // ARTV: bump when pictures change so browsers fetch the new ones
+  let open = null, toastTimer = 0, sig = '', scale = 1, zoom = 1.5, panX = 0, panY = 0, drag = null;
+  const ARTV = '?v=17', touches = new Map();   // ARTV: bump when pictures change so browsers fetch the new ones
   let lastBuildings = '';
+  const ARMY = /[?&]army=1/.test(location.search);   // recruiting and raids are written but switched off until the building roles are designed
   const shown = {};   // which picture each plot showed last time, so only a newly finished building fades in
 
   const t = (key, vars) => { let s = (D.TEXT[lang][key] ?? D.TEXT.en[key] ?? key); if (vars) for (const k of Object.keys(vars)) s = s.replace('{' + k + '}', vars[k]); return s; };
@@ -37,14 +38,15 @@
     scale = Math.max(vw / W, vh / H) * zoom;
     const map = $('map');
     map.style.width = W * scale + 'px'; map.style.height = H * scale + 'px';
-    if (panX === 0 && panY === 0) { panX = vw / 2 - 760 * scale; panY = (vh - H * scale) / 2; }   // start over the old village by the river
+    if (panX === 0 && panY === 0) { panX = vw / 2 - 760 * scale; panY = vh / 2 - 1000 * scale; }   // start over the old village by the river
     move(0, 0);
   }
   function move(dx, dy) {
     const vw = $('stage').clientWidth, vh = $('stage').clientHeight;
     // With the building panel open the map may slide further, so the chosen building is not hidden behind it.
     const side = open && vw >= 860 ? 400 : 0, low = open && vw < 860 ? vh * .58 : 0;
-    panX = Math.min(0, Math.max(vw - W * scale - side, panX + dx)); panY = Math.min(0, Math.max(vh - H * scale - low, panY + dy));
+    const top = Math.min(90, vh * .12), bottom = Math.min(110, vh * .14);   // room to pull the map edge out from under the bars
+    panX = Math.min(0, Math.max(vw - W * scale - side, panX + dx)); panY = Math.min(top, Math.max(vh - H * scale - Math.max(low, bottom), panY + dy));
     $('map').style.transform = 'translate(' + panX + 'px,' + panY + 'px)';
   }
   function focus(id) {
@@ -63,8 +65,10 @@
   function drawMap() {
     const s = G.state;
     let html = '', spots = '';   // all buildings first, labels on top of them
-    for (const id of D.ORDER) {
-      const a = ART[id]; if (!a || !G.unlocked(id)) continue;
+    // far buildings first, near ones last, so a house in front overlaps the one behind it
+    const order = D.ORDER.filter(id => ART[id] && G.unlocked(id)).sort((p, q) => { const bp = ART[p][G.tier(s.lv[p])] || ART[p].plot, bq = ART[q][G.tier(s.lv[q])] || ART[q].plot; return (bp.y + bp.h) - (bq.y + bq.h); });
+    for (const id of order) {
+      const a = ART[id];
       const lv = s.lv[id], tier = G.tier(lv), job = s.job && s.job.id === id ? s.job : null;
       if (tier && a[tier]) html += '<div class="bld' + (shown[id] !== undefined && shown[id] !== tier ? ' fresh' : '') + '" style="' + box(a[tier]) + ';background-image:url(art/b/' + id + '-' + tier + '.jpg' + ARTV + ');-webkit-mask-image:url(art/b/' + id + '-' + tier + '-m.png' + ARTV + ');mask-image:url(art/b/' + id + '-' + tier + '-m.png' + ARTV + ')"></div>';
       shown[id] = tier;
@@ -101,6 +105,26 @@
     const now = G.effects(id, lv), next = G.effects(id, to);
     return next.map((r, i) => '<div class="stat"><span>' + icon(r.icon) + t(r.key) + '</span><b>' + show(now[i]) + '</b><i>→</i><b class="up">' + show(r) + '</b></div>').join('');
   }
+  function armyHtml() {
+    const s = G.state, now = Date.now();
+    let html = '<h3><span>' + t('army') + ' · ' + G.headcount() + ' / ' + G.armyCap() + ' · ' + t('power') + ' ' + num(G.powerOf(s.army)) + '</span></h3>';
+    for (const k of Object.keys(D.UNITS)) {
+      const U = D.UNITS[k], c = G.canRecruit(k), locked = c.why === 'needBarracks' || c.why === 'needStables';
+      html += '<div class="unit"><div><b>' + t('u_' + k) + ' <em>×' + s.army[k] + '</em></b><span>' + t('power') + ' ' + U.power + ' · ' + dur(G.unitSecs(k)) + ' · ' + Object.keys(U.cost).map(r => icon(r) + U.cost[r]).join(' ') + '</span></div>' +
+        '<button class="mini" data-rec="' + k + '"' + (c.ok ? '' : ' disabled') + '>' + (locked ? t(c.why, c) : t('recruit')) + '</button></div>';
+    }
+    if (s.train.length) html += '<p class="time">' + t('training') + ': ' + s.train.length + ' · <b data-until="' + s.train[s.train.length - 1].endAt + '">' + clock(s.train[s.train.length - 1].endAt - now) + '</b></p>';
+    html += '<h3><span>' + t('raids') + '</span></h3>';
+    if (s.raid) {
+      const r = D.RAIDS.find(x => x.id === s.raid.id);
+      html += '<div class="prog"><i data-from="' + s.raid.startAt + '" data-to="' + s.raid.endAt + '"></i><b>' + t(r.id) + ' · <span data-until="' + s.raid.endAt + '">' + clock(s.raid.endAt - now) + '</span></b></div>';
+    } else for (const r of D.RAIDS) {
+      const can = G.powerOf(s.army) >= r.power;
+      html += '<div class="unit"><div><b>' + t(r.id) + '</b><span>' + t('needPower', { n: r.power }) + ' · ' + dur(r.secs) + ' · ' + Object.keys(r.loot).map(k => icon(k) + '+' + num(r.loot[k])).join(' ') + '</span></div>' +
+        '<button class="mini go2" data-raid="' + r.id + '"' + (can ? '' : ' disabled') + '>' + (can ? t('march') : t('weak')) + '</button></div>';
+    }
+    return html;
+  }
   function drawPanel() {
     const el = $('panel');
     if (!open) { el.hidden = true; return; }
@@ -115,7 +139,8 @@
     }
     if (job) html += '<div class="prog"><i data-from="' + job.startAt + '" data-to="' + job.endAt + '"></i><b>' + t('building') + ' · <span data-until="' + job.endAt + '">' + clock(job.endAt - Date.now()) + '</span></b></div>';
     else html += '<button class="go" data-up="' + id + '"' + (chk.ok ? '' : ' disabled') + '>' + (max ? t('maxed') : lv ? t('upgrade') : t('build')) + '</button>' + (!chk.ok && !max ? '<p class="why">' + t(chk.why, chk) + '</p>' : '');
-    el.innerHTML = html; el.hidden = false;
+    if (ARMY && id === 'barracks' && lv > 0) html += armyHtml();
+    const top = el.scrollTop; el.innerHTML = html; el.hidden = false; el.scrollTop = top;
   }
   function drawList() {
     const s = G.state;
@@ -134,12 +159,13 @@
   }
 
   /* ---------- loop ---------- */
-  const sign = () => { const s = G.state; return [lang, open, JSON.stringify(s.lv), s.job && s.job.id, s.task, D.ORDER.map(id => G.check(id).ok ? 1 : 0).join('')].join('|'); };
+  const sign = () => { const s = G.state; return [lang, open, JSON.stringify(s.army), s.train.length, s.raid && s.raid.id, open === 'barracks' ? Object.keys(D.UNITS).map(k => G.canRecruit(k).ok ? 1 : 0).join('') + (G.powerOf(s.army)) : '', JSON.stringify(s.lv), s.job && s.job.id, s.task, D.ORDER.map(id => G.check(id).ok ? 1 : 0).join('')].join('|'); };
   function render() { hud(); drawMap(); drawPanel(); sig = sign(); $('listBtn').textContent = t('buildings'); document.documentElement.lang = lang; }
   function tick() {
     if (document.hidden) return;
     const finished = G.sync();
     for (const f of finished) toast(t('done', { b: t(f.id), l: t('level') + ' ' + f.level }));
+    for (const n of G.news()) toast(t('raidBack', { t: Object.keys(n.loot).map(k => '+' + num(n.loot[k]) + ' ' + t(k).toLowerCase()).join(', ') + ' · ' + (n.lost ? t('lost', { n: n.lost }) : t('noLoss')) }));
     hud();
     const now = Date.now();
     document.querySelectorAll('[data-until]').forEach(el => { el.textContent = clock(Number(el.dataset.until) - now); });
@@ -169,9 +195,11 @@
   stage.addEventListener('dblclick', e => zoomAt(zoom > 1.6 ? 1 / zoom : 1.8, e.clientX, e.clientY));
   document.addEventListener('click', e => {
     if (drag && drag.moved > 6) return;
-    const el = e.target.closest('[data-open],[data-close],[data-up],[data-shut],[data-lang],[data-reset],[data-wipe],#task,#listBtn');
+    const el = e.target.closest('[data-open],[data-close],[data-up],[data-shut],[data-lang],[data-reset],[data-wipe],[data-rec],[data-raid],#task,#listBtn');
     if (!el) { if (e.target === $('modal')) $('modal').hidden = true; return; }
     if (el.id === 'listBtn') { drawList(); return; }
+    if (el.dataset.rec) { const r = G.recruit(el.dataset.rec); if (!r.ok) toast(t(r.why, r)); render(); return; }
+    if (el.dataset.raid) { const r = G.march(el.dataset.raid); if (!r.ok) toast(t(r.why, r)); render(); return; }
     if (el.id === 'task') {
       const task = G.taskInfo();
       if (task && task.done) { const r = G.claim(); if (r.ok) toast(t('claimed')); render(); }

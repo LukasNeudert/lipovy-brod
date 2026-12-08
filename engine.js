@@ -9,7 +9,7 @@
 
   function fresh(time) {
     return { v: 1, at: time, res: { wood: 220, stone: 160, gold: 90 }, people: 4, growAt: time,
-      lv: Object.fromEntries(D.ORDER.map(id => [id, 0])), job: null, task: 0, created: time, lang: null };
+      lv: Object.fromEntries(D.ORDER.map(id => [id, 0])), job: null, task: 0, created: time, lang: null, army: {}, train: [], raid: null };
   }
 
   function create(options = {}) {
@@ -18,10 +18,15 @@
     try { const o = JSON.parse(store.getItem(KEY)); if (o && o.v === 1 && o.lv && o.res) state = o; } catch { state = null; }
     if (!state) state = fresh(now());
     for (const id of D.ORDER) if (!Number.isFinite(state.lv[id])) state.lv[id] = 0;   // buildings added in later versions
+    if (!state.army) state.army = {};
+    for (const u of Object.keys(D.UNITS)) if (!Number.isFinite(state.army[u])) state.army[u] = 0;
+    if (!Array.isArray(state.train)) state.train = [];
+    if (state.raid === undefined) state.raid = null;
+    const news = [];   // things that happened since the screen last asked (raid results)
     if (options.demo) {   // showcase village (?demo=10 in the address): never saved, the real game is untouched
       const level = Math.max(1, Math.min(D.MAX_LEVEL, Math.floor(options.demo)));
       for (const id of D.ORDER) state.lv[id] = level;
-      state.people = 30 * level; state.res = { wood: 6000 * level, stone: 6000 * level, gold: 4000 * level }; state.task = D.TASKS.length;
+      state.army = { spear: 6 * level, archer: 3 * level, rider: level }; state.people = 30 * level; state.res = { wood: 6000 * level, stone: 6000 * level, gold: 4000 * level }; state.task = D.TASKS.length;
     }
     const save = () => { try { store.setItem(KEY, JSON.stringify(state)); } catch {} };
 
@@ -36,6 +41,9 @@
     const levelCap = hall => Math.min(D.MAX_LEVEL, 2 + hall * 2);
     const tier = level => level >= 6 ? 3 : level >= 3 ? 2 : level >= 1 ? 1 : 0;
     const tools = level => 1 + .1 * level;
+    const armyCap = (lv = state.lv) => 10 * lv.barracks + 15 * lv.castle;
+    const powerOf = army => Object.keys(D.UNITS).reduce((a, u) => a + (army[u] || 0) * D.UNITS[u].power, 0);
+    const headcount = () => Object.keys(D.UNITS).reduce((a, u) => a + state.army[u], 0) + state.train.length + (state.raid ? Object.values(state.raid.sent).reduce((a, b) => a + b, 0) : 0);
     const unlocked = id => state.lv[id] > 0 || state.lv.hall >= (D.BUILDINGS[id].needHall || 0);
 
     function status(lv = state.lv) {
@@ -53,6 +61,7 @@
       if (id === 'houses') rows.push({ key: 'beds', icon: 'people', value: beds(level) });
       if (id === 'windmill') rows.push({ key: 'fx_food', icon: 'people', value: 10 * level, unit: '%', plus: true });
       if (id === 'stables') rows.push({ key: 'fx_build', icon: 'hammer', value: Math.round((haste(level) - 1) * 100), unit: '%', plus: true });
+      if (id === 'barracks' || id === 'castle') rows.push({ key: 'fx_army', icon: 'people', value: armyCap(lv) });
       if (id === 'castle') rows.push({ key: 'fx_all', icon: 'crest', value: 5 * level, unit: '%', plus: true });
       if (id === 'farm' || id === 'fishery' || id === 'windmill') rows.push({ key: 'feeds', icon: 'people', value: feeds(lv.farm, lv.fishery, lv.windmill) });
       if (id === 'hall' || id === 'store') rows.push({ key: 'storage', icon: 'wood', value: storage(lv.hall, lv.store) });
@@ -83,6 +92,15 @@
       }
       run(from, time);
       state.at = time;
+      while (state.train.length && state.train[0].endAt <= time) state.army[state.train.shift().type]++;
+      if (state.raid && state.raid.endAt <= time) {
+        const raid = D.RAIDS.find(r => r.id === state.raid.id), sent = state.raid.sent, ratio = powerOf(sent) / raid.power;
+        const rate = Math.min(.3, .3 / (ratio * ratio)), cap = status().cap * 1.5;
+        let lost = 0;
+        for (const u of Object.keys(sent)) { const dead = Math.round(sent[u] * rate); lost += dead; state.army[u] += sent[u] - dead; }
+        for (const k of Object.keys(raid.loot)) state.res[k] = Math.max(state.res[k], Math.min(cap, state.res[k] + raid.loot[k]));
+        news.push({ raid: raid.id, loot: raid.loot, lost }); state.raid = null;
+      }
       return finished;
     }
     function check(id) {
@@ -112,7 +130,39 @@
       get state() { return state; },
       get away() { const a = away; away = null; return a; },
       sync(time) { const f = sync(time); if (f.length) save(); return f; },
-      save, status, effects, cost, secs, tier, check, taskInfo, unlocked,
+      save, status, effects, cost, secs, tier, check, taskInfo, unlocked, armyCap, powerOf, headcount,
+      news() { return news.splice(0); },
+      unitSecs: u => Math.max(3, Math.round(D.UNITS[u].secs / (1 + .1 * state.lv.barracks))),
+      canRecruit(u) {
+        const U = D.UNITS[u];
+        if (state.lv.barracks < U.need) return { ok: false, why: 'needBarracks', n: U.need };
+        if (U.stables && state.lv.stables < U.stables) return { ok: false, why: 'needStables' };
+        if (headcount() >= armyCap()) return { ok: false, why: 'armyFull' };
+        if (Math.floor(state.people) < 5) return { ok: false, why: 'noPeople' };
+        if (Object.keys(U.cost).some(k => state.res[k] < U.cost[k])) return { ok: false, why: 'lacking' };
+        return { ok: true };
+      },
+      recruit(u) {
+        sync();
+        const c = this.canRecruit(u);
+        if (!c.ok) return c;
+        const U = D.UNITS[u], start = state.train.length ? state.train[state.train.length - 1].endAt : now();
+        for (const k of Object.keys(U.cost)) state.res[k] -= U.cost[k];
+        state.people -= 1; state.train.push({ type: u, endAt: start + this.unitSecs(u) * 1000 });
+        save();
+        return { ok: true };
+      },
+      march(id) {
+        sync();
+        const raid = D.RAIDS.find(r => r.id === id);
+        if (!raid) return { ok: false, why: 'weak' };
+        if (state.raid) return { ok: false, why: 'onRaid' };
+        if (powerOf(state.army) < raid.power) return { ok: false, why: 'weak' };
+        state.raid = { id, startAt: now(), endAt: now() + raid.secs * 1000, sent: Object.assign({}, state.army) };
+        for (const u of Object.keys(state.army)) state.army[u] = 0;
+        save();
+        return { ok: true };
+      },
       upgrade(id) {
         sync();
         const c = check(id);

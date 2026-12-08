@@ -107,9 +107,33 @@ def save_png(path, w, h, rgba_rows):
     open(path, 'wb').write(b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', struct.pack('>IIBBBBB', w, h, 8, 6, 0, 0, 0)) + chunk(b'IDAT', zlib.compress(raw, 9)) + chunk(b'IEND', b''))
 
 
-def cutout(src, out, blob, block=16, grow=1):
-    """Save the changed region as <out>.jpg plus a small soft mask <out>-m.png for its shape."""
+def _dilate(rows, r, full):
+    out = []
+    for v in rows:
+        d = v
+        for k in range(1, r + 1): d |= (v << k) | (v >> k)
+        out.append(d & full)
+    n = len(out)
+    res = []
+    for y in range(n):
+        d = 0
+        for yy in range(max(0, y - r), min(n, y + r + 1)): d |= out[yy]
+        res.append(d)
+    return res
+
+
+def _erode(rows, r, full):
+    return [v ^ full for v in _dilate([v ^ full for v in rows], r, full)]
+
+
+def cutout(src, out, blob, base, block=16, grow=1, thr=52):
+    """Save the changed region of `src` as <out>.jpg and its exact shape as <out>-m.png.
+    The shape is found pixel by pixel (where `src` really differs from the empty landscape `base`), inside the
+    rough block area `blob`, then closed and given a soft 4-pixel edge. Only the building itself is opaque, so
+    neighbouring buildings and the ground around it are never painted over."""
     w, h, rows = load(src)
+    bw, bh, brows = load(base)
+    assert (w, h) == (bw, bh), 'size mismatch'
     cells = set()
     for (cx, cy) in blob:
         for dx in range(-grow, grow + 1):
@@ -118,22 +142,28 @@ def cutout(src, out, blob, block=16, grow=1):
     xs = [c[0] for c in cells]; ys = [c[1] for c in cells]
     x0, y0 = max(0, (min(xs) - 1) * block), max(0, (min(ys) - 1) * block)
     x1, y1 = min(w, (max(xs) + 2) * block), min(h, (max(ys) + 2) * block)
-    # colour as a small JPEG, shape as a tiny mask (one pixel per half block; the browser smooths it when scaling up)
+    cw, ch = x1 - x0, y1 - y0
     part = [rows[y][x0 * 3:x1 * 3] for y in range(y0, y1)]
-    save(out + '.jpg', x1 - x0, y1 - y0, sharpen(x1 - x0, y1 - y0, part), 90)
-    half = block // 2
-    mw, mh = (x1 - x0) // half, (y1 - y0) // half
+    save(out + '.jpg', cw, ch, sharpen(cw, ch, part), 90)
+    full = (1 << cw) - 1
+    bits = []
+    for y in range(y0, y1):
+        a, b, v, gy = rows[y], brows[y], 0, y // block
+        for gx in range(x0 // block, (x1 + block - 1) // block):
+            if (gx, gy) not in cells: continue
+            for x in range(max(x0, gx * block), min(x1, gx * block + block)):
+                i = x * 3
+                if abs(a[i] - b[i]) + abs(a[i + 1] - b[i + 1]) + abs(a[i + 2] - b[i + 2]) > thr: v |= 1 << (x - x0)
+        bits.append(v)
+    core = _dilate(_erode(bits, 1, full), 1, full)          # drop single-pixel noise
+    solid = _erode(_dilate(core, 8, full), 6, full)         # close gaps inside the building, keep a 2 px margin
+    soft1 = _dilate(solid, 2, full); soft2 = _dilate(soft1, 2, full)
     mask = []
-    for my in range(mh):
-        buf = bytearray()
-        for mx in range(mw):
-            px, py = x0 + mx * half + half // 2, y0 + my * half + half // 2
-            inside = (px // block, py // block) in cells
-            edge = inside and any(((px + dx) // block, (py + dy) // block) not in cells for dx in (-half, half) for dy in (-half, half))
-            buf += bytes((0, 0, 0, 0 if not inside else 150 if edge else 255))
-        mask.append(bytes(buf))
-    save_png(out + '-m.png', mw, mh, mask)
-    return x0, y0, x1 - x0, y1 - y0
+    for y in range(ch):
+        s, s1, s2 = solid[y], soft1[y], soft2[y]
+        mask.append(bytes(v for x in range(cw) for v in (0, 0, 0, 255 if s >> x & 1 else 170 if s1 >> x & 1 else 80 if s2 >> x & 1 else 0)))
+    save_png(out + '-m.png', cw, ch, mask)
+    return x0, y0, cw, ch
 
 
 def crop(src, out, x, y, cw, ch, quality=85):

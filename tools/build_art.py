@@ -1,40 +1,52 @@
 #!/usr/bin/env python3
-"""Build the game art from art/raw:
-  - art/base.jpg   the landscape (wide.jpg, sharpened)
-  - art/b/*        every building cut out of its full-scene picture: only the shape that differs from the
-                   empty landscape (jpg + small soft mask), sharpened
-  - art/boxes.js   where each cut-out sits on the map
-Usage: python3 tools/build_art.py [--base]   (re-run after adding art/raw/<building>-<tier>.jpg)"""
+"""Cut every building out of its full-scene picture and write art/boxes.js.
+For each art/raw/.../<building>-<tier>.jpg (the landscape with that one building painted in) it finds what differs
+from the empty landscape and saves
+  art/raw/b1x/<name>.jpg   the picture of that area (normal resolution; tools/hires.py installs the final one)
+  art/b/<name>-m.png       the exact shape of the building, so only the building is drawn over the map
+  art/boxes.js             where each piece sits on the map
+Usage: python3 tools/build_art.py [name-prefix ...]   (re-run after adding or replacing pictures)"""
 import json, os, sys
 sys.path.insert(0, os.path.dirname(__file__))
 import imgtool
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-RAW, OUT, CACHE = ROOT + '/art/raw', ROOT + '/art/b', ROOT + '/art/raw/shapes.json'
-WEST = ('sawmill', 'quarry', 'houses', 'farm', 'market', 'hall', 'fishery', 'smithy', 'store')   # painted on the old 1536-wide base
-EAST = ('tavern', 'lodge', 'stables', 'windmill', 'mine', 'vineyard', 'castle')                  # painted on the 3072-wide panorama
-if '--base' in sys.argv or not os.path.exists(ROOT + '/art/base.jpg'):
-    w, h, rows = imgtool.load(RAW + '/wide.jpg')
-    imgtool.save(ROOT + '/art/base.jpg', w, h, imgtool.sharpen(w, h, rows), 90)
-    print('wrote art/base.jpg', w, h)
+RAW, OUT, B1 = ROOT + '/art/raw', ROOT + '/art/b', ROOT + '/art/raw/b1x'
+CACHE = RAW + '/shapes2.json'
+# building -> (folder of its pictures, the empty landscape they were painted on, x offset of that landscape on the map)
+GROUPS = [
+    (('sawmill', 'quarry', 'houses', 'farm', 'market', 'hall', 'fishery', 'smithy', 'store'), RAW, RAW + '/base.jpg', 0),
+    (('tavern', 'mine', 'stables', 'windmill', 'vineyard', 'barracks'), RAW + '/east1', RAW + '/eastA.jpg', 1280),
+    (('lodge', 'castle'), RAW + '/east1', RAW + '/eastB.jpg', 1536),
+]
+only = [a for a in sys.argv[1:] if not a.startswith('-')]
 cache = json.load(open(CACHE)) if os.path.exists(CACHE) else {}
-art = {'size': [3072, 1024]}
-for b in WEST + EAST:
-    base = RAW + ('/wide.jpg' if b in EAST else '/base.jpg')
-    for tier in (1, 2, 3):
-        name = '%s-%d' % (b, tier); src = '%s/%s.jpg' % (RAW, name)
-        if not os.path.exists(src): continue
-        key = name + ':' + str(int(os.path.getmtime(src)))
-        if key not in cache:
-            try: box, changed, total = imgtool.diff(base, src)
-            except SystemExit as e: print(name, 'SKIPPED', e); continue
-            cache[key] = {'blob': imgtool.LAST_BLOB if box else [], 'changed': changed}
+os.makedirs(B1, exist_ok=True)
+for names, folder, base, off in GROUPS:
+    for b in names:
+        for tier in (1, 2, 3):
+            name = '%s-%d' % (b, tier); src = '%s/%s.jpg' % (folder, name)
+            if not os.path.exists(src): continue
+            key = name + ':' + str(int(os.path.getmtime(src)))
+            if key in cache and not (only and any(name.startswith(o) for o in only)) and os.path.exists('%s/%s.jpg' % (B1, name)) and os.path.exists('%s/%s-m.png' % (OUT, name)):
+                continue
+            box, changed, total = imgtool.diff(base, src)
+            if not box: print(name, 'NO CHANGE FOUND'); continue
+            x, y, w, h = imgtool.cutout(src, '%s/%s' % (B1, name), [tuple(c) for c in imgtool.LAST_BLOB], base)
+            os.replace('%s/%s-m.png' % (B1, name), '%s/%s-m.png' % (OUT, name))
+            cache[key] = {'box': {'x': x + off, 'y': y, 'w': w, 'h': h}, 'changed': changed, 'name': name}
             json.dump(cache, open(CACHE, 'w'))
-        blob = [tuple(c) for c in cache[key]['blob']]
-        if not blob: print(name, 'NO CHANGE FOUND'); continue
-        x, y, w, h = imgtool.cutout(src, '%s/%s' % (OUT, name), blob)
-        art.setdefault(b, {})[tier] = {'x': x, 'y': y, 'w': w, 'h': h}
-        print(name, (x, y, w, h), 'cells', len(blob))
+            print(name, cache[key]['box'], 'changed', changed)
+NORTH = 512   # the map was extended upward by this many pixels after the buildings were painted
+art = {'size': [3072, 1024 + NORTH]}
+latest = {}
+for key, v in cache.items():
+    folder = next(f for names, f, _, _ in GROUPS if v['name'].rsplit('-', 1)[0] in names)
+    src = '%s/%s.jpg' % (folder, v['name'])
+    if os.path.exists(src) and key == v['name'] + ':' + str(int(os.path.getmtime(src))): latest[v['name']] = v['box']
+for name, box in sorted(latest.items()):
+    b, tier = name.rsplit('-', 1)
+    art.setdefault(b, {})[int(tier)] = dict(box, y=box['y'] + NORTH)
 for b, tiers in art.items():
     if b != 'size': tiers['plot'] = dict(tiers[min(tiers)])  # the click area stays the size of the smallest building
 open(ROOT + '/art/boxes.js', 'w').write('/* generated by tools/build_art.py */\nwindow.VillageArt = ' + json.dumps(art) + ';\n')
-print('wrote art/boxes.js')
+print('wrote art/boxes.js:', ', '.join(sorted(k for k in art if k != 'size')))
