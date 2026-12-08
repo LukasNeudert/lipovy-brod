@@ -38,8 +38,9 @@
   const layer = (id, inner) => { const el = document.createElement('div'); el.id = id; el.className = 'over'; el.hidden = true; el.innerHTML = '<div class="obox">' + inner + '</div>'; document.body.appendChild(el); return el; };
 
   /* =====================================================  the raid helper  ===================================================== */
-  const farm = layer('farm', '<header class="ohead"><button class="x" data-oclose aria-label="close">✕</button><h2 id="ftitle"></h2><p class="desc" id="fsum"></p></header><div id="ffrom" hidden></div><div id="fcards"></div><div id="fedit" hidden></div><div id="fbar"></div><div id="flist" class="vbox"></div>');
-  const FROW = 78, TPL = ['A', 'B'];
+  const farm = layer('farm', '<header class="ohead"><button class="x" data-oclose aria-label="close">✕</button><h2 id="ftitle"></h2><p class="desc" id="fsum"></p></header><div id="ffrom" hidden></div><div id="fcards"></div><div id="fauto"></div><div id="fedit" hidden></div><div id="fbar"></div><div id="flist" class="vbox"></div>');
+  const FROW = 78;
+  let TPL = ['A', 'B'], autoSig = '';   // the saved parties on offer (Královská přízeň adds C)
   const filt = { dist: 0, free: false, full: false, fresh: false };
   let rows = [], byId = new Map(), editing = null, fRev = -1, fMin = 0, fFrom = 'home';   // fFrom: the settlement the helper's parties ride from
   const dots = m => '<i class="might m' + m + '" title="' + t('mightL') + ' ' + t('might' + m) + '">' + '●'.repeat(m) + '<s>' + '●'.repeat(5 - m) + '</s></i>';
@@ -47,16 +48,17 @@
     const dot = !r.last ? 'n' : !r.last.win ? 'r' : r.last.dead ? 'y' : 'g';
     const busy = r.out ? t('farmOut') + ' <span data-until="' + r.hit + '"></span>' + (r.out > 1 ? ' (' + r.out + '×)' : '') : r.back ? t('farmBack') + ' <span data-until="' + r.home + '"></span>' : '';
     const last = !r.last ? t('farmNever') : '<span data-ago="' + r.last.at + '"></span>: ' + (r.last.win ? '+' + num(r.last.got) + (r.last.haul ? ' · ' + t('haulS_' + r.last.haul) : '') + (r.last.dead ? ' · ' + t('lost', { n: r.last.dead }) : '') : t('farmWall'));
-    const btn = k => '<button class="mini fb' + (r['ok' + k] ? '' : ' off') + '" data-fsend="' + r.id + ':' + k + '">' + k + '</button>', else_ = r.rep && r.repFrom !== fFrom;   // repeated from another settlement
+    const btn = k => '<button class="mini fb' + (r['ok' + k] ? '' : ' off') + '" data-fsend="' + r.id + ':' + k + '">' + k + '</button>', else_ = r.rep && r.repFrom !== fFrom && !r.auto;   // repeated from another settlement
     return '<i class="fdot ' + dot + '"></i><div class="finfo" data-oshow="' + r.id + '"><b>' + place(r.id) + (dot === 'r' ? ' <em class="fwarn">⚠</em>' : '') + '</b>' +
       '<span>' + dots(r.might) + ' ' + t('dist', { n: num(r.d) }) + (r.sA ? ' · A ' + clock(r.sA * 1000) : '') + (r.sB ? ' · B ' + clock(r.sB * 1000) : '') + (r.sea ? ' · ' + t('bySea') : '') + '</span>' +
       '<span class="' + (dot === 'r' ? 'bad' : '') + '">' + (busy ? '<u>' + busy + '</u> · ' : '') + last + (r.repEnd && !r.rep ? ' · ' + t('repEnded') : '') + '</span></div>' +
-      btn('A') + btn('B') + '<button class="mini fb rep' + (r.rep ? ' on' : '') + (else_ ? ' else' : '') + '" data-frep="' + r.id + '" aria-label="' + t('repOff') + '"' + (else_ ? ' title="' + V.pname(r.repFrom) + '"' : '') + '>↻' + (r.rep || '') + '</button>';
+      TPL.map(btn).join('') + '<button class="mini fb rep' + (r.rep ? ' on' : '') + (else_ ? ' else' : '') + (r.auto ? ' auto' : '') + '" data-frep="' + r.id + '" aria-label="' + t('repOff') + '"' + (else_ ? ' title="' + V.pname(r.repFrom) + '"' : '') + '>↻' + (r.rep || '') + '</button>';
   }
   const flist = vlist($('flist'), FROW, i => frow(rows[i]));
   function cards() {
     if (!G.has(fFrom)) fFrom = 'home';
     const fi = G.farmInfo(fFrom), s = G.farmSummary();
+    TPL = fi.slots; $('fcards').classList.toggle('three', TPL.length > 2); autoCard();
     $('ftitle').textContent = t('farmH');
     $('ffrom').hidden = !V.many();   // with one village there is nothing to choose
     if (V.many()) $('ffrom').innerHTML = '<label>' + t('fromL') + ' <select class="fsel" data-ffrom>' + G.settlements().map(p => '<option value="' + p.id + '"' + (p.id === fFrom ? ' selected' : '') + '>' + V.pname(p.id) + ' · ' + num(p.men) + ' ⚔</option>').join('') + '</select></label><span>' + t('farmFromHint') + '</span>';
@@ -68,10 +70,22 @@
         '<button class="mini" data-fedit="' + k + '">' + t(editing === k ? 'tplDone' : 'tplEdit') + '</button></div>';
     }).join('');
     const on = k => filt[k] ? ' on' : '';
-    $('fbar').innerHTML = '<div class="fline"><button class="mini go2" data-fall="A">' + t('sendAll', { k: 'A' }) + '</button><button class="mini go2" data-fall="B">' + t('sendAll', { k: 'B' }) + '</button><em class="fcount">' + t('fShown', { n: rows.length }) + '</em></div><div class="fline scroll">' +
+    $('fbar').innerHTML = '<div class="fline">' + TPL.map(k => '<button class="mini go2" data-fall="' + k + '">' + t(TPL.length > 2 ? 'sendAllS' : 'sendAll', { k }) + '</button>').join('') + '<em class="fcount">' + t('fShown', { n: rows.length }) + '</em></div><div class="fline scroll">' +
       '<select class="fsel" data-fdist aria-label="' + t('fDist') + '">' + [0, 500, 1000, 2000, 4000, 8000].map(d => '<option value="' + d + '"' + (filt.dist === d ? ' selected' : '') + '>' + (d ? t('fDistTo', { n: num(d) }) : t('fDistAll')) + '</option>').join('') + '</select>' +
       '<button class="chipb' + on('free') + '" data-ffilt="free">' + t('fFree') + '</button><button class="chipb' + on('full') + '" data-ffilt="full">' + t('fFull') + '</button><button class="chipb' + on('fresh') + '" data-ffilt="fresh">' + t('fFresh') + '</button>' +
       (s.rep ? '<button class="chipb stop" data-fstop>' + t('repStopAll') + '</button>' : '') + '<button class="chipb" data-moves>' + t('moves') + '</button></div>';
+  }
+  /* automatic raiding (Královská přízeň): the master switch, which party rides, how far, how many stay at home here.
+     Redrawn only when something on it changed, so a number being typed is never taken from under the finger. */
+  function autoCard() {
+    const a = G.autoInfo(), keep = a.keepOf(fFrom), sig = [V.lang, a.on, a.vip, a.tpl, a.range, keep, fFrom, a.n, TPL.length].join('|');
+    if (sig === autoSig) return; autoSig = sig;
+    const sel = (attr, list, cur, label) => '<select class="fsel" ' + attr + '>' + list.map(x => '<option value="' + x + '"' + (x === cur ? ' selected' : '') + '>' + label(x) + '</option>').join('') + '</select>';
+    $('fauto').className = a.on ? 'on' : '';
+    $('fauto').innerHTML = '<div class="fahead">' + icon('vip') + '<div><b>' + t('autoT') + '</b><span>' + (a.vip ? t('autoSub', { k: a.tpl, n: a.range }) + (a.on ? ' ' + t('autoCount', { n: a.n }) : '') : t('autoNeed')) + '</span></div>' +
+      (a.vip ? '<button class="mini' + (a.on ? ' on' : '') + '" data-fauto="' + (a.on ? 0 : 1) + '">' + t(a.on ? 'autoOn' : 'autoOff') + '</button>' : '<button class="mini vipb" data-vip>' + t('vip') + '</button>') + '</div>' +
+      (a.vip ? '<div class="fline scroll"><label>' + t('autoTplL') + ' ' + sel('data-fatpl', TPL, a.tpl, x => x) + '</label><label>' + t('autoRange') + ' ' + sel('data-farange', a.ranges, a.range, x => t('autoMin', { n: x })) + '</label>' +
+        '<label>' + t('autoKeep') + ' <input class="cnt" type="number" inputmode="numeric" min="0" max="99999" value="' + keep + '" data-fakeep> <small>' + t('autoKeepOf', { b: V.pname(fFrom) }) + '</small></label></div><p class="desc farules">' + t('autoRules') + '</p>' : '');
   }
   function editor() {
     const el = $('fedit'), s = G.state, army = s.armies[fFrom] || s.army; el.hidden = !editing; if (!editing) return;
@@ -93,12 +107,13 @@
     cards(); flist.set(rows.length);
   }
   farm.addEventListener('input', e => { const u = e.target.dataset.fcnt; if (u && editing) { G.setFarm(editing, u, e.target.value); cards(); } });
-  farm.addEventListener('change', e => { if (e.target.dataset.fdist !== undefined) { filt.dist = Number(e.target.value); flist.top(); fresh(true); } else if (e.target.dataset.ffrom !== undefined) { fFrom = e.target.value; flist.top(); editor(); fresh(true); } else if (e.target.dataset.fcnt) fresh(true); });
+  farm.addEventListener('change', e => { const ds = e.target.dataset; if (ds.fatpl !== undefined) { G.setAuto({ tpl: e.target.value }); fresh(true); } else if (ds.farange !== undefined) { G.setAuto({ range: Number(e.target.value) }); fresh(true); } else if (ds.fakeep !== undefined) { G.setAuto({ keep: [fFrom, e.target.value] }); fresh(true); } else if (e.target.dataset.fdist !== undefined) { filt.dist = Number(e.target.value); flist.top(); fresh(true); } else if (e.target.dataset.ffrom !== undefined) { fFrom = e.target.value; flist.top(); editor(); fresh(true); } else if (e.target.dataset.fcnt) fresh(true); });
   farm.addEventListener('click', e => {
-    const el = e.target.closest('[data-oclose],[data-fedit],[data-fstep],[data-fall],[data-ffilt],[data-fstop],[data-fsend],[data-frep],[data-oshow]');
+    const el = e.target.closest('[data-oclose],[data-fedit],[data-fstep],[data-fall],[data-ffilt],[data-fstop],[data-fsend],[data-frep],[data-oshow],[data-fauto]');
     if (!el) { if (e.target === farm) close(farm); return; }
     const d = el.dataset;
     if ('oclose' in d) close(farm);
+    else if (d.fauto) { const r = G.setAuto({ on: d.fauto === '1' }); toast(r.ok ? t(d.fauto === '1' ? 'autoStarted' : 'autoStopped') : t(r.why, r)); if (r.ok && d.fauto === '1') V.snd('drum'); fresh(true); }
     else if (d.fedit) { editing = editing === d.fedit ? null : d.fedit; editor(); fresh(true); }
     else if (d.fstep) { const [u, by] = d.fstep.split(':'), inp = farm.querySelector('[data-fcnt="' + u + '"]'), v = Math.max(0, (Number(inp.value) || 0) + Number(by)); inp.value = v; G.setFarm(editing, u, v); fresh(true); }
     else if (d.ffilt) { filt[d.ffilt] = !filt[d.ffilt]; flist.top(); fresh(true); }
@@ -111,7 +126,7 @@
       const [id, k] = d.fsend.split(':'), r = G.farmSend(id, k, fFrom);
       if (r.ok) V.snd('drum'); else toast(t(r.why, r)); fresh(true);
     } else if (d.frep) {   // off -> A -> B -> off
-      const row = byId.get(d.frep), next = !row || !row.rep ? 'A' : row.rep === 'A' ? 'B' : null, r = G.farmRepeat(d.frep, next, fFrom);
+      const row = byId.get(d.frep), next = !row || !row.rep ? 'A' : TPL[TPL.indexOf(row.rep) + 1] || null, r = G.farmRepeat(d.frep, next, fFrom);
       toast(r.ok ? (next ? t('repStarted', { k: next }) : t('repStopped1')) : t(r.why, r)); fresh(true);
     } else if (d.oshow && window.VillageRegion) { close(farm); window.VillageRegion.show(d.oshow, fFrom); }
   });
@@ -131,7 +146,8 @@
     }
     if (r.type === 'h') {   // carts: loaded on the way there, empty on the way back
       const h = r.h;
-      return '<img class="mico" src="art/ui/m-caravan.png' + V.ARTV + '" alt=""><div class="finfo"><b>' + V.pname(h.from) + ' → ' + V.pname(h.to) + '</b><span>' + (h.done ? t('haulBack') : res3(h.res)) + '</span><span>' + t('cartsN', { n: h.carts }) + '</span></div>' + when(h.done ? h.backAt : h.arriveAt);
+      return '<img class="mico" src="art/ui/m-caravan.png' + V.ARTV + '" alt=""><div class="finfo"><b>' + V.pname(h.from) + ' → ' + V.pname(h.to) + '</b><span>' + (h.done ? t('haulBack') : res3(h.res)) + '</span><span>' + t('cartsN', { n: h.carts }) + '</span></div>' +
+        (h.done && !h.ret ? '<button class="mini fb help" data-chome="' + h.from + '" title="' + t('cartsHome') + '">' + t('cartsHomeS') + ' ' + V.coin(G.econ.carts) + '</button>' : '') + when(h.done ? h.backAt : h.arriveAt);
     }
     if (r.type === 's') return '<img class="mico" src="art/ui/m-army.png' + V.ARTV + '" alt=""><div class="finfo"><b>' + V.pname(r.s.from) + ' → ' + V.pname(r.s.to) + (r.s.hero ? ' <em class="mx">' + t('hero') + '</em>' : '') + '</b><span>' + chips(r.s.units) + '</span><span>' + t('shiftJoin') + '</span></div>' + when(r.s.arriveAt);
     const back = tab === 'back';
@@ -194,8 +210,9 @@
   function close(el) { el.hidden = true; V.render(); if (window.VillageRegion) window.VillageRegion.refresh(); }
   setInterval(() => { if (document.hidden) return; fresh(false); mfresh(false); }, 1000);
   window.VillageRaids = {
-    farm(from) { moves.hidden = true; farm.hidden = false; fFrom = from && G.has(from) ? from : G.has(G.cur) && G.settlements().find(p => p.id === G.cur).men > 0 ? G.cur : G.has(fFrom) ? fFrom : 'home'; fresh(true); editor(); },
-    moves(which) { farm.hidden = true; moves.hidden = false; if (which) tab = which; else if (G.incoming().length) tab = 'inc'; mfresh(true); },
+    farm(from) { autoSig = ''; moves.hidden = true; farm.hidden = false; fFrom = from && G.has(from) ? from : G.has(G.cur) && G.settlements().find(p => p.id === G.cur).men > 0 ? G.cur : G.has(fFrom) ? fFrom : 'home'; fresh(true); editor(); },
+    refresh() { autoSig = ''; fresh(true); mfresh(true); },
+    moves(which) { G.mark('moves'); farm.hidden = true; moves.hidden = false; if (which) tab = which; else if (G.incoming().length) tab = 'inc'; mfresh(true); },
     get open() { return !farm.hidden || !moves.hidden; }
   };
 })();

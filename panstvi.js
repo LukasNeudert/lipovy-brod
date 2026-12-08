@@ -120,7 +120,7 @@
   /* ---------- the list ---------- */
   const fillBar = p => { const n = Math.round(p.fill * 100); return '<span class="pfill' + (n >= 100 ? ' full' : n >= 90 ? ' near' : '') + '" title="' + t('pFillT') + '"><i style="width:' + n + '%"></i><b>' + n + ' %</b></span>'; };
   const resCell = (p, k) => '<span class="pres' + (p.res[k] >= p.cap ? ' full' : p.res[k] >= p.cap * .9 ? ' near' : '') + '">' + icon(k) + '<b>' + num(p.res[k]) + '</b><small>+' + num(p.rate[k]) + '</small></span>';
-  const jobCell = p => p.job ? '<span class="pjob">' + icon('hammer') + t(p.job.id) + ' ' + p.job.to + ' · ' + until(p.job.endAt) + '</span>' : '<span class="pjob none">' + t('psIdle') + '</span>';
+  const jobCell = p => p.job ? '<span class="pjob">' + icon('hammer') + t(p.job.id) + ' ' + p.job.to + ' · ' + until(p.job.endAt) + (p.queue.length ? ' <em class="pq" title="' + p.queue.map(q => t(q.id) + ' ' + q.to).join(', ') + '">' + t('queueMore', { n: p.queue.length }) + '</em>' : '') + '</span>' : '<span class="pjob none">' + t('psIdle') + '</span>';
   const recCell = p => p.train.n ? '<span class="prec">⚔ ' + t('inTraining') + ' ' + p.train.n + ' · ' + until(p.train.end) + '</span>' : p.train.free ? '<span class="prec free">' + t(p.train.can ? 'psRec' : 'psRecNo') + '</span>' : '<span class="prec none">–</span>';
   function cells(p, st) {
     const state = '<span class="pst ' + st.cls + '">' + st.html + '</span>';
@@ -148,7 +148,7 @@
       '<p class="pdl">⚔ ' + (p.men ? chips(p.army) : t('pNoMen')) + '</p><p class="pdl">🛡 ' + t('armyDef') + ' <b>' + num(p.defence) + '</b>' + (p.wall ? ' · ' + t('wall') + ' ' + p.wall : '') + (p.hero ? ' · ' + t('hero') : '') + (p.loy !== null ? ' · ' + t('loyalty') + ' ' + p.loy : '') + '</p>';
     if (p.away.n) html += '<p class="pdl">' + t('pAwayL', { n: p.away.parties }) + ' ' + chips(p.away.units, 6) + '</p>';
     if (p.help.n) html += '<p class="pdl">' + t('pHelpL') + ' ' + chips(p.help.units, 6) + ' · ' + until(p.help.first) + '</p>';
-    html += '<p class="pdl">' + jobCell(p) + ' ' + recCell(p) + '</p>';
+    html += '<p class="pdl">' + jobCell(p) + ' ' + recCell(p) + '</p>' + V.queueHtml(p.id);
     const ev = events().filter(e => e.places.includes(p.id)).slice(0, 6);
     if (ev.length) html += '<h3><span>' + t('pUnder') + '</span></h3>' + ev.map(evRow).join('');
     html += '<div class="pdacts"><button class="mini go2" data-pact="enter:' + p.id + '">' + t('pEnter') + '</button>' + (st.act !== 'enter' ? '<button class="mini" data-pact="' + st.act + ':' + p.id + '">' + st.label + '</button>' : '') +

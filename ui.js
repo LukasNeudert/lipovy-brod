@@ -27,7 +27,7 @@
   const $ = id => document.getElementById(id);
   let lang = G.state.lang || ((navigator.language || 'en').toLowerCase().startsWith('cs') ? 'cs' : 'en');
   let open = null, toastTimer = 0, sig = '', scale = 1, zoom = innerHeight > innerWidth ? 1 : window.TOWN !== 'home' ? 1.15 : 1.5, panX = 0,   /* a phone held upright already sees the map large */ panY = 0, drag = null;
-  const ARTV = '?v=90', touches = new Map();   // ARTV: bump when pictures change so browsers fetch the new ones
+  const ARTV = '?v=91', touches = new Map();   // ARTV: bump when pictures change so browsers fetch the new ones
   let lastBuildings = '';
   let viewed = false;
   const shown = {};   // which picture each plot showed last time, so only a newly finished building fades in
@@ -43,6 +43,8 @@
     const s = Math.max(0, Math.ceil(ms / 1000)), h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60);
     return (h ? h + ':' + String(m).padStart(2, '0') : String(m).padStart(2, '0')) + ':' + String(s % 60).padStart(2, '0');
   }
+  /* time left in words for long spans: 6 d 3 h, 5 h 12 min, 12 min */
+  const left = ms => { const m = Math.max(0, Math.ceil(ms / 60000)); return m >= 1440 ? Math.floor(m / 1440) + ' d ' + Math.floor(m % 1440 / 60) + ' h' : m >= 60 ? Math.floor(m / 60) + ' h ' + m % 60 + ' min' : m + ' min'; };
   function dur(secs) {
     if (secs < 60) return secs + ' s';
     if (secs < 3600) return Math.floor(secs / 60) + ' min' + (secs % 60 ? ' ' + secs % 60 + ' s' : '');
@@ -54,6 +56,41 @@
   function toast(text) {
     const el = $('toast'); el.textContent = text; el.hidden = false;
     clearTimeout(toastTimer); toastTimer = setTimeout(() => { el.hidden = true; }, 2600);
+  }
+  /* dukáty: in words for short notes ("3 dukáty"), with the coin in panels */
+  const ducWord = n => num(n) + ' ' + t(n === 1 ? 'duc1' : lang === 'cs' && n >= 2 && n <= 4 ? 'duc2' : lang === 'cs' ? 'duc5' : 'duc2');
+  const coin = (n, sign = '') => '<span class="dc">' + icon('ducat') + sign + num(n) + '</span>';
+  const ducWhy = e => t('dl_' + e.why) + (e.why === 'region' && e.x !== null ? ': ' + t('rg' + e.x) : '');
+  /* a reward as a row of icons: resources, dukáty, items and packages */
+  const rewardHtml = (res, duc, items) => Object.keys(res || {}).filter(k => D.RES.includes(k) && res[k] > 0).map(k => '<span>' + icon(k) + '+' + num(res[k]) + '</span>').join('') + (duc ? coin(duc, '+') : '') +
+    (items || []).filter(id => D.ITEMS[id]).map(id => '<span class="ri"><img class="ic" src="' + D.ITEMS[id].pic + ARTV + '" alt="">' + t(id) + '</span>').join('');
+  /* a guided step in words, and where a tap on it leads */
+  function stepLabel(s) {
+    if (D.TEXT.cs['tk_' + s.id]) return t('tk_' + s.id);
+    return s.kind === 'people' ? t('t_people', { n: s.n }) : s.kind === 'army' ? t('t_army', { n: s.n }) : s.kind === 'forts' ? t(s.n === 1 ? 't_forts1' : 't_forts', { n: s.n }) : s.kind === 'town' ? t('t_town', { b: t(D.TOWNS[s.what].name) }) : s.kind === 'tech' ? t('t_tech', { n: s.n })
+      : s.kind === 'raid' ? t('t_raid', { b: t(s.what) }) : s.kind === 'units' ? t('t_units', { b: t('u_' + s.what) }) : s.n === 1 ? t('t_level1', { b: t(s.what) }) : t('t_level', { b: t(s.what), n: s.n });
+  }
+  const stepGo = s => s.go || (s.kind === 'level' ? s.what : s.kind === 'army' ? 'barracks' : s.kind === 'people' ? 'houses' : s.kind === 'tech' ? 'smithy' : 'region');
+  function goStep(s) {
+    const go = stepGo(s), C = window.VillageCrown, R = window.VillageRaids;
+    $('modal').hidden = true;
+    if (D.BUILDINGS[go]) { if (G.townOf(go) !== TOWN) goTown(G.townOf(go)); else { open = go; focus(go); render(); } }   // the building may stand in another settlement
+    else if (go === 'region') { if (window.VillageRegion) window.VillageRegion.open(); }
+    else if (go === 'farm' || go === 'moves') { if (R) R[go](); }
+    else if (go === 'pan') { if (window.VillagePan) window.VillagePan.open(); }
+    else if (go === 'vip') { if (C) C.vip(); }
+    else if (go === 'hero' || go === 'items') { if (window.VillageMenu) window.VillageMenu.go(go); }
+    else if (go === 'list') drawList();
+  }
+  /* "finish now" for a construction ('build'), the research ('study') or a training queue ('train'): the price is on the button */
+  const finBtn = (kind, p, slot) => { const f = G.finishInfo(kind, p, slot); return f.ok ? '<button class="mini fin' + (f.free ? ' free' : '') + '" data-fin="' + kind + ':' + p + (slot === undefined ? '' : ':' + slot) + '">' + (f.free ? t('finFree') : t('finNow') + ' ' + coin(f.price)) + '</button>' : ''; };
+  /* the building queue of a settlement: the running construction, what waits behind it, and the buttons to finish or cancel */
+  function queueHtml(p) {
+    const q = G.queueInfo(p), now = Date.now(); if (!q.job && !q.list.length) return '';
+    let html = '<h3><span>' + t('queueT') + ' ' + ((q.job ? 1 : 0) + q.list.length) + ' / ' + q.max + '</span></h3><div class="queue">';
+    if (q.job) html += '<div class="qrow run"><div class="qinfo"><b>1. ' + t(q.job.id) + ' <em>' + q.job.to + '</em></b><span>' + t('queueRun') + ' · <i data-until="' + q.job.endAt + '">' + clock(q.job.endAt - now) + '</i></span></div>' + finBtn('build', p) + '<button class="mini qx" data-qcancel="' + p + ':-1" aria-label="' + t('qCancel') + '">✕</button></div>';
+    q.list.forEach((x, i) => { html += '<div class="qrow"><div class="qinfo"><b>' + (i + 2) + '. ' + t(x.id) + ' <em>' + x.to + '</em></b><span>' + t('queueWait') + '</span></div><button class="mini qx" data-qcancel="' + p + ':' + i + '" aria-label="' + t('qCancel') + '">✕</button></div>'; });
+    return html + '</div>' + (q.list.length ? '' : '<p class="desc qhint">' + t('queueHint') + '</p>');
   }
   const costRow = (c, s) => Object.keys(c).map(k => '<span class="' + (s.res[k] < c[k] ? 'lack' : '') + '">' + icon(k) + num(c[k]) + '</span>').join('<i></i>');
   /* The picture for a level: the highest stage that has been painted, at or below the stage the level calls for. */
@@ -133,7 +170,7 @@
     fit();
   }
   function drawMap() {
-    const s = G.state, job_ = townJob(), task_ = G.taskInfo(), goalId = task_ && !task_.done && task_.kind === 'level' ? task_.what : null;
+    const s = G.state, job_ = townJob(), task_ = G.taskInfo(), goalId = task_ && !task_.done && D.BUILDINGS[stepGo(task_)] ? stepGo(task_) : null;
     let html = '', spots = '';   // all buildings first, labels on top of them
     for (const r of (ART.roads || [])) html += '<div class="bld" style="' + box(r) + ';background-image:url(' + DIR + r.name + '.jpg' + ARTV + ');-webkit-mask-image:url(' + DIR + r.name + '-m.png' + ARTV + ');mask-image:url(' + DIR + r.name + '-m.png' + ARTV + ')"></div>';   // footpaths lie under everything
     // far buildings first, near ones last, so a house in front overlaps the one behind it
@@ -161,15 +198,14 @@
     $('res').innerHTML = D.RES.map(k => '<span class="' + (s.res[k] >= st.cap ? 'full' : '') + '" title="' + t(k) + ' · +' + num(st.rate[k]) + ' ' + t('perHour') + '">' + icon(k) + '<b>' + short(s.res[k]) + '</b><small>+' + short(st.rate[k]) + '</small></span>').join('') +
       '<span class="' + (st.mouths >= st.food ? 'full' : '') + '" title="' + t('food') + '">' + icon('food') + '<b>' + st.mouths + '</b><small>/ ' + st.food + '</small></span>' +
       '<span title="' + t('people') + '">' + icon('people') + '<b>' + Math.floor(s.people) + '</b><small>/ ' + st.beds + '</small></span>' +
+      '<span class="duc" data-duc title="' + t('duc') + '">' + icon('ducat') + '<b>' + short(G.duc) + '</b></span>' +   // dukáty are the realm's, not this store's
       '<span class="rname">' + (many() ? '<b>' + pname(G.cur) + '</b> · ' : '') + t('storeCap') + ' ' + short(st.cap) + '</span>';   // whose stock this is, and how much it holds
-    const task = G.taskInfo(), el = $('task');
-    if (!task) el.innerHTML = icon('crest', 'big') + '<div><small>' + t('task') + '</small><b>' + t('allTasks') + '</b><span>' + t('allTasksSub') + '</span></div>';
+    const vb = $('vipBtn'); vb.hidden = !G.vip; if (G.vip) vb.innerHTML = icon('vip') + '<b>' + t('vipShort') + '</b> <span>' + left(G.vipUntil - Date.now()) + '</span>';
+    const task = G.taskInfo(), el = $('task'), wait = G.claimable(), more = '<em class="tmore' + (wait ? ' has' : '') + '" data-tasks aria-label="' + t('tasksT') + '">☰' + (wait ? '<i>' + wait + '</i>' : '') + '</em>';
+    if (!task) { el.innerHTML = icon('crest', 'big') + '<div><small>' + t('task') + '</small><b>' + t('allTasks') + '</b><span>' + t('allTasksSub') + '</span></div>' + more; el.classList.remove('done'); }
     else {
-      const label = task.kind === 'people' ? t('t_people', { n: task.n }) : task.kind === 'army' ? t('t_army', { n: task.n }) : task.kind === 'forts' ? t(task.n === 1 ? 't_forts1' : 't_forts', { n: task.n }) : task.kind === 'town' ? t('t_town', { b: t(D.TOWNS[task.what].name) }) : task.kind === 'tech' ? t('t_tech', { n: task.n })
-        : task.kind === 'raid' ? t('t_raid', { b: t(task.what) }) : task.n === 1 ? t('t_level1', { b: t(task.what) }) : t('t_level', { b: t(task.what), n: task.n });
-      el.innerHTML = icon('hammer', 'big') + '<div><small>' + (task.done ? t('taskDone') : t('task')) + '</small><b>' + label + '</b><span class="rew">' + Object.keys(task.reward).map(k => icon(k) + '+' + num(task.reward[k])).join(' ') + '</span></div>';
+      el.innerHTML = icon('hammer', 'big') + '<div><small>' + (task.done ? t('taskDone') : t('task')) + '</small><b>' + stepLabel(task) + '</b><span class="rew">' + rewardHtml(task.reward, task.duc, [task.item]) + '</span></div>' + more;
       el.classList.toggle('done', task.done);
-      el.dataset.what = task.kind === 'level' ? task.what : task.kind === 'army' ? 'barracks' : task.kind === 'people' ? 'houses' : task.kind === 'tech' ? 'smithy' : 'region';   // where a tap on the task leads
     }
     const warn = st.eff < 1 ? t('shortHands', { p: Math.round(st.eff * 100) }) : '';
     $('warn').textContent = warn; $('warn').hidden = !warn;
@@ -182,9 +218,10 @@
   const gainRow = g => Object.keys(g).filter(k => g[k] > 0).map(k => '<span>' + icon(k) + '+' + num(g[k]) + '</span>').join('');
   function dailyBox() {
     const d = G.dailyInfo(); dailySeen = true;
-    $('sheet').innerHTML = '<img class="banner" src="art/events/daily.jpg' + ARTV + '" alt=""><h2>' + t('daily') + '</h2><p class="desc">' + t('dailySub', { n: d.streak }) + '</p><div class="days">' +
-      D.DAILY.map((_, i) => '<i class="' + (i + 1 < d.streak ? 'had' : i + 1 === d.streak ? 'now' : '') + '">' + (i + 1) + '</i>').join('') + '</div>' +
-      '<div class="cost gains">' + gainRow(d.reward) + '</div><button class="go" data-daily>' + t('dailyTake') + '</button>';
+    const days = n => '<div class="days">' + D.DAILY.map((_, i) => '<i class="' + (i + 1 < n ? 'had' : i + 1 === n ? 'now' : '') + '">' + (i + 1) + '</i>').join('') + '</div>';
+    $('sheet').innerHTML = '<img class="banner" src="art/events/daily.jpg' + ARTV + '" alt=""><h2>' + t('daily') + '</h2><p class="desc">' + t('dailySub', { n: d.streak }) + '</p>' + days(d.keep ? d.keep.streak : d.streak) +
+      (d.keep ? '<p class="desc">' + t('dailyMissed') + '</p><div class="cost gains">' + rewardHtml(d.keep.reward, d.keep.duc, d.keep.items) + '</div><button class="go two" data-daily="keep">' + t('dailyKeep', { n: d.keep.streak }) + ' ' + coin(d.keep.price) + '</button><h3><span>' + t('dailyFrom1') + '</span></h3>' : '') +
+      '<div class="cost gains">' + rewardHtml(d.reward, d.duc, d.items) + '</div><button class="' + (d.keep ? 'mini wide' : 'go') + '" data-daily>' + t(d.keep ? 'dailyFrom1' : 'dailyTake') + '</button>';
     $('modal').hidden = false;
   }
   function welcomeBox() {
@@ -231,7 +268,7 @@
       const by = {}; for (const x of s.train) by[x.type] = (by[x.type] || 0) + 1;
       const first = s.train[0], last = s.train[s.train.length - 1], each = G.unitSecs(first.type) * 1000;
       html += '<h3><span>' + t('training') + '</span></h3><p class="desc">' + Object.keys(by).map(u => by[u] + '× ' + t('u_' + u)).join(', ') + '</p>' +
-        '<div class="prog"><i data-from="' + (first.endAt - each) + '" data-to="' + first.endAt + '"></i><b>' + t('u_' + first.type) + ' · <span data-until="' + first.endAt + '">' + clock(first.endAt - now) + '</span>' + (s.train.length > 1 ? ' · ' + t('allIn') + ' <span data-until="' + last.endAt + '">' + clock(last.endAt - now) + '</span>' : '') + '</b></div>';
+        '<div class="prog"><i data-from="' + (first.endAt - each) + '" data-to="' + first.endAt + '"></i><b>' + t('u_' + first.type) + ' · <span data-until="' + first.endAt + '">' + clock(first.endAt - now) + '</span>' + (s.train.length > 1 ? ' · ' + t('allIn') + ' <span data-until="' + last.endAt + '">' + clock(last.endAt - now) + '</span>' : '') + '</b></div><div class="finrow">' + finBtn('train', TOWN) + '</div>';
     }
     html += '<div class="acts2"><button class="mini" data-army>' + t('armyView') + '</button><button class="mini" data-region>' + t('openMap') + '</button></div>' + (many() ? '<button class="mini wide" data-rmove="' + TOWN + '">' + t('moveArmy') + '</button>' : '');
     return html;
@@ -273,7 +310,7 @@
   function researchHtml() {
     const s = G.state, now = Date.now();
     let html = '<h3><span>' + t('research') + '</span></h3>';
-    if (s.study) html += '<div class="prog"><i data-from="' + s.study.startAt + '" data-to="' + s.study.endAt + '"></i><b>' + t(s.study.id) + ' ' + s.study.to + ' · <span data-until="' + s.study.endAt + '">' + clock(s.study.endAt - now) + '</span></b></div>';
+    if (s.study) html += '<div class="prog"><i data-from="' + s.study.startAt + '" data-to="' + s.study.endAt + '"></i><b>' + t(s.study.id) + ' ' + s.study.to + ' · <span data-until="' + s.study.endAt + '">' + clock(s.study.endAt - now) + '</span></b></div><div class="finrow">' + finBtn('study', 'home') + '</div>';
     for (const id of Object.keys(D.RESEARCH)) {
       const i = G.techInfo(id), max = i.why === 'maxed';
       html += '<div class="unit"><img class="uimg sm" src="art/tech/' + id + '.jpg' + ARTV + '" alt=""><div><b>' + t(id) + ' <em>' + i.level + '</em></b><span>+' + i.now + ' %' + (max ? '' : ' → <i class="up">+' + i.next + ' %</i>') + ' ' + t('rd_' + id.slice(2)) + (max ? '' : '<br>' + dur(i.secs) + ' · ' + Object.keys(i.cost).map(r => icon(r) + num(i.cost[r])).join(' ')) + '</span></div>' +
@@ -291,7 +328,7 @@
   function drawPanel() {
     const el = $('panel');
     if (!open) { el.hidden = true; return; }
-    const s = G.state, id = open, lv = s.lv[id], max = lv >= G.maxLevel(id), to = Math.min(G.maxLevel(id), lv + 1), chk = G.check(id), job_ = townJob(), job = job_ && job_.id === id ? job_ : null;
+    const s = G.state, id = open, lv = s.lv[id], plan = G.planned(id), max = plan >= G.maxLevel(id), to = Math.min(G.maxLevel(id), plan + 1), chk = G.check(id), job_ = townJob(), job = job_ && job_.id === id ? job_ : null;   // plan: the level once everything ordered is built
     const thumb = (level, label) => { const tr = artTier(id, level); return '<figure>' + (tr ? '<img src="' + DIR1 + id + '-' + tr + '.jpg' + ARTV + '" alt="">' : '<div class="plot">' + t('empty') + '</div>') + '<figcaption>' + label + '</figcaption></figure>'; };
     /* the building's card: what it belongs to, what it does, what it gives right now */
     const B = D.BUILDINGS[id], town = G.townOf(id), show = r => (r.plus ? '+' : '') + num(r.value) + (r.unit === 'h' ? ' ' + t('perHour') : r.unit === '%' ? ' %' : '');
@@ -302,14 +339,15 @@
     let html = '<button class="x" data-close aria-label="close">✕</button><h2>' + t(id) + '</h2><p class="tags"><span class="cat">' + t(B.cat) + '</span><span>' + t(town === 'home' ? 'village' : D.TOWNS[town].name) + '</span><span>' + (lv ? t('level') + ' ' + lv + ' · ' : '') + t('maxLv', { n: B.max }) + '</span></p>' +
       '<p class="desc">' + t('d_' + id) + '</p><h3><span>' + t(lv ? 'nowGives' : 'willGive') + '</span></h3><div class="stats now">' + nowRows + '</div>' + extra.map(x => '<p class="desc more">' + x + '</p>').join('') +
       (max ? '' : '<h3><span>' + t('afterUp', { n: to }) + '</span></h3>') +
-      '<div class="tiers">' + thumb(lv, lv ? t('level') + ' ' + lv : t('notBuilt')) + (max ? '' : '<span>➜</span>' + thumb(to, t('level') + ' ' + to)) + '</div>';
+      '<div class="tiers">' + thumb(lv, lv ? t('level') + ' ' + lv : t('notBuilt')) + (max && plan === lv ? '' : '<span>➜</span>' + thumb(to, t('level') + ' ' + to)) + '</div>';
     if (!max) {
       const c = G.cost(id, to);
       html += '<div class="stats">' + rows(id, lv, to) + '</div><h3><span>' + (lv ? t('costUp') : t('cost')) + '</span></h3><div class="cost">' + costRow(c, s) + '</div>' +
         '<p class="time">◷ ' + t('time') + ' <b>' + dur(G.secs(id, to)) + '</b></p>';
     }
     if (job) html += '<div class="prog"><i data-from="' + job.startAt + '" data-to="' + job.endAt + '"></i><b>' + t('building') + ' · <span data-until="' + job.endAt + '">' + clock(job.endAt - Date.now()) + '</span></b></div>';
-    else html += '<button class="go" data-up="' + id + '"' + (chk.ok ? '' : ' disabled') + '>' + (max ? t('maxed') : lv ? t('upgrade') : t('build')) + '</button>' + (!chk.ok && !max ? '<p class="why">' + lackText(chk) + '</p>' + bringBtn(chk) : '');
+    if (!job || !max) html += '<button class="go' + (job_ && !max ? ' two' : '') + '" data-up="' + id + '"' + (chk.ok ? '' : ' disabled') + '>' + (max ? t('maxed') : job_ ? t('queueAdd') + ' · ' + t('queueLv', { n: to }) : lv ? t('upgrade') : t('build')) + '</button>' + (!chk.ok && !max ? '<p class="why">' + lackText(chk) + '</p>' + bringBtn(chk) + (chk.why === 'queueFull' ? '<button class="mini wide vipb" data-vip>' + icon('vip') + ' ' + t('vip') + '</button>' : '') : '');
+    html += queueHtml(town);
     if (lv > 0 && unitsOf(id).length) html += armyHtml(id);
     if (lv > 0 && id === 'market') html += tradeHtml();
     if (lv > 0 && id === 'smithy') html += researchHtml();
@@ -347,11 +385,12 @@
     if (n.kind === 'defence' || n.kind === 'siege') {
       const b = D.BOTS.find(x => x.id === n.bot), where = n.place && n.place !== 'home' ? (D.TOWNS[n.place] ? t(D.TOWNS[n.place].name) : esc(n.name || '?')) : '';
       if (n.kind === 'siege') {
-        $('sheet').innerHTML = '<h2>' + t('siegeT') + '</h2><p class="desc">' + t(n.node) + ' · ' + t('attacker') + ': ' + b.who + ' (' + b.town + ') · ' + t('att') + ' ' + num(n.attack) + ' / ' + t('def') + ' ' + num(n.defence) + '</p><p class="verdict ' + (n.win ? 'win' : 'lose') + '">' + t(n.win ? 'siegeHeld' : 'siegeLost') + '</p><button class="go" data-shut>' + t('ok') + '</button>';
+        $('sheet').innerHTML = '<h2>' + t('siegeT') + '</h2><p class="desc">' + t(n.node) + ' · ' + t('attacker') + ': ' + b.who + ' (' + b.town + ') · ' + t('att') + ' ' + num(n.attack) + ' / ' + t('def') + ' ' + num(n.defence) + '</p><p class="verdict ' + (n.win ? 'win' : 'lose') + '">' + t(n.win ? 'siegeHeld' : 'siegeLost') + '</p>' + (n.duc ? '<p class="verdict win sm">' + coin(n.duc, '+') + '</p>' : '') + '<button class="go" data-shut>' + t('ok') + '</button>';
         $('modal').hidden = false; render(); if (window.VillageRegion) window.VillageRegion.refresh(); return;
       }
       $('sheet').innerHTML = '<h2>' + t(n.revenge ? 'revengeT' : 'raided') + (where ? ' <small>' + where + '</small>' : '') + '</h2><p class="desc">' + t('attacker') + ': ' + b.who + ' (' + b.town + ') · ' + t('att') + ' ' + num(n.attack) + ' / ' + t('def') + ' ' + num(n.defence) + '</p>' +
         '<p class="verdict ' + (n.win ? 'win' : 'lose') + '">' + (n.win ? t('heldOff') : t(where ? 'plunderedAt' : 'plundered', { b: where })) + '</p>' +
+        (n.duc ? '<p class="verdict win sm">' + coin(n.duc, '+') + '</p>' : '') +
         (n.noble ? '<p class="why">' + t('loyDropMine', { n: n.noble.drop, l: n.noble.loy }) + '</p>' : n.nobleOff ? '<p class="verdict win">' + t('nobleOff') + '</p>' : '') +
         (n.win ? '' : '<h3><span>' + t('stolen') + '</span></h3><div class="cost gains">' + (loot.length ? loot.map(k => '<span>' + icon(k) + '−' + num(n.loot[k]) + '</span>').join('') : t('nothing')) + '</div>') +
         '<h3><span>' + t('losses') + '</span></h3><p class="desc">' + (lost.length ? unitChips(n.lost) : t('noLoss')) + '</p><button class="go" data-shut>' + t('ok') + '</button>';
@@ -372,6 +411,8 @@
       html += '<h3><span>' + t('losses') + '</span></h3><p class="desc">' + (lost.length ? unitChips(n.lost) : t('noLoss')) + '</p>';
     }
     if (n.item) html += '<p class="verdict win">' + t('found') + ': ' + t(n.item) + '</p>';
+    if (n.pack) html += '<p class="verdict win sm">' + t('found') + ': ' + t(n.pack) + '</p>';
+    if (n.duc) html += '<p class="verdict win sm">' + t('found') + ': ' + coin(n.duc, '+') + '</p>';
     if (n.noble) html += '<p class="desc">' + t('loyDrop', { n: n.noble.drop, l: n.noble.loy }) + '</p>';
     if (n.conquered) html += '<p class="verdict win">' + t('conquered') + '</p>';
     if (n.hero) html += '<p class="desc">' + t('hero') + ': +' + n.hero.xp + ' ' + t('xp') + (n.hero.hurt ? ' · ' + t('heroHurtNow') : '') + '</p>';
@@ -390,7 +431,7 @@
 
   /* ---------- loop ---------- */
   let incN = 0, agoAt = 0; const warned = new Set();
-  const sign = () => { const s = G.state; return [lang, open, JSON.stringify(s.army), s.train.length, open ? Object.keys(D.UNITS).map(k => G.canRecruit(k).ok ? 1 : 0).join('') + G.powerOf(s.army) + (open === 'market' ? D.RES.map(k => s.res[k] >= G.tradeLot() ? 1 : 0).join('') : '') : '', JSON.stringify(s.lv), window.VillageMenu ? window.VillageMenu.badge() : 0, JSON.stringify(s.tech), s.study && s.study.id, open === 'smithy' ? Object.keys(D.RESEARCH).map(id => G.techInfo(id).ok ? 1 : 0).join('') : '', s.job && s.job.id, JSON.stringify(s.jobs), JSON.stringify(s.towns), s.task, D.ORDER.map(id => G.check(id).ok ? 1 : 0).join('')].join('|'); };
+  const sign = () => { const s = G.state; return [lang, open, JSON.stringify(s.army), s.train.length, open ? Object.keys(D.UNITS).map(k => G.canRecruit(k).ok ? 1 : 0).join('') + G.powerOf(s.army) + (open === 'market' ? D.RES.map(k => s.res[k] >= G.tradeLot() ? 1 : 0).join('') : '') : '', JSON.stringify(s.lv), window.VillageMenu ? window.VillageMenu.badge() : 0, JSON.stringify(s.tech), s.study && s.study.id, open === 'smithy' ? Object.keys(D.RESEARCH).map(id => G.techInfo(id).ok ? 1 : 0).join('') : '', s.job && s.job.id, JSON.stringify(s.jobs), JSON.stringify(s.towns), s.task, G.duc, G.vip, G.claimable(), JSON.stringify(s.queue || 0), (f => f.price + (f.free ? 'f' : ''))(G.finishInfo('build', TOWN)), s.study ? G.finishInfo('study').price : 0, s.train.length ? G.finishInfo('train', TOWN).price : 0, (G.taskInfo() || {}).id, D.ORDER.map(id => G.check(id).ok ? 1 : 0).join('')].join('|'); };
   function render() { hud(); drawMap(); drawPanel(); sig = sign(); $('listBtn').innerHTML = t('menu') + (window.VillageMenu && window.VillageMenu.badge() ? '<em>' + window.VillageMenu.badge() + '</em>' : ''); $('regionBtn').innerHTML = t('region') + (incN ? '<em class="alarm">' + incN + '</em>' : ''); $('panBtn').innerHTML = '<img src="art/events/estate.jpg' + ARTV + '" alt=""><b>' + t('pan') + '</b>' + (incN ? '<em class="alarm">' + incN + '</em>' : ''); document.documentElement.lang = lang; }
   function tick() {
     if (document.hidden) return;
@@ -400,6 +441,8 @@
     let beaten = 0, beatenAt = null;
     for (const n of G.news()) {
       if (n.quiet) { beaten++; beatenAt = n.node; continue; }   // a helper party: only its defeat is news, and many at once make one line
+      if (n.kind === 'duc') { toast('+' + ducWord(n.n) + ' · ' + ducWhy(n)); snd('coin'); continue; }   // dukáty that came by themselves
+      if (n.kind === 'vipEnd') { toast(t('vipEnd')); continue; }
       if (n.kind === 'ham') { toast(t('hamFounded', { b: n.name })); snd('done'); if (window.VillageRegion) window.VillageRegion.refresh(); continue; }
       if (n.kind === 'haul') { toast(t('haulDone', { b: pname(n.to) }) + (n.lost ? ' · ' + t('haulLost') : '')); snd('coin'); continue; }   // carts and soldiers that arrived: a short note
       if (n.kind === 'shift') { toast(t('shiftDone', { b: pname(n.to) })); snd('drum'); continue; }
@@ -419,7 +462,7 @@
     document.querySelectorAll('.prog i[data-from]').forEach(el => { const a = Number(el.dataset.from), b = Number(el.dataset.to); el.style.width = Math.min(100, (now - a) / (b - a) * 100) + '%'; });
     if ((window.VillageRaids && window.VillageRaids.open) || (window.VillagePan && window.VillagePan.isOpen) || ((r => r && !r.hidden)($('region')))) return;   // the village is covered by a full-screen layer: nothing of it needs redrawing (closing the layer redraws it)
     if (sign() !== sig) render();
-    else if (open) { const s = G.state, c = G.cost(open, Math.min(G.maxLevel(open), s.lv[open] + 1)), row = document.querySelector('#panel .cost'); if (row && !townJob()) row.innerHTML = costRow(c, s); }
+    else if (open) { const s = G.state, c = G.cost(open, Math.min(G.maxLevel(open), G.planned(open) + 1)), row = document.querySelector('#panel .cost'); if (row) row.innerHTML = costRow(c, s); }
   }
 
   /* ---------- input ---------- */
@@ -443,7 +486,7 @@
   stage.addEventListener('dblclick', e => zoomAt(zoom > 1.6 ? 1 / zoom : 1.8, e.clientX, e.clientY));
   document.addEventListener('click', e => {
     if (drag && drag.moved > 6) return;
-    const el = e.target.closest('[data-open],[data-close],[data-up],[data-shut],[data-lang],[data-reset],[data-wipe],[data-rec],[data-region],[data-trade],[data-daily],[data-event],[data-study],[data-sound],[data-qstep],[data-qmax],[data-army],[data-welcome],[data-unit],[data-farm],[data-moves],[data-realm],#task,#listBtn,#testBtn,#townBtn,#eventBtn,#panBtn');
+    const el = e.target.closest('[data-open],[data-close],[data-up],[data-shut],[data-lang],[data-reset],[data-wipe],[data-rec],[data-region],[data-trade],[data-daily],[data-event],[data-study],[data-sound],[data-qstep],[data-qmax],[data-army],[data-welcome],[data-unit],[data-farm],[data-moves],[data-realm],[data-tasks],#task,#listBtn,#testBtn,#townBtn,#eventBtn,#panBtn');
     if (!el) { if (e.target === $('modal')) $('modal').hidden = true; return; }
     if (el.id === 'listBtn') { if (window.VillageMenu) window.VillageMenu.open(); else drawList(); return; }
     if (el.id === 'testBtn') { drawTest(); return; }
@@ -451,7 +494,8 @@
     if ('welcome' in el.dataset) { G.welcomed(); $('modal').hidden = true; return; }
     if ('sound' in el.dataset) { if (window.VillageSound) window.VillageSound.toggle(); drawList(); return; }
     if (el.dataset.study) { const r = G.research(el.dataset.study); if (!r.ok) toast(t(r.why, r)); else snd('study'); render(); return; }
-    if ('daily' in el.dataset) { const r = G.claimDaily(); $('modal').hidden = true; if (r.ok) { toast(t('claimed')); snd('coin'); } render(); return; }
+    if ('daily' in el.dataset) { const r = G.claimDaily(el.dataset.daily === 'keep'); if (!r.ok && r.why) { toast(t(r.why, r)); return; } $('modal').hidden = true; if (r.ok) { toast(t('claimed') + (r.duc ? ' · +' + ducWord(r.duc) : '')); snd('coin'); } render(); return; }
+    if ('tasks' in el.dataset) { if (window.VillageCrown) window.VillageCrown.tasks(); return; }
     if ('event' in el.dataset) { const r = G.takeEvent(); if (!r.ok && r.why) { toast(t(r.why)); return; } $('modal').hidden = true; if (r.ok) { toast(t(r.event.id) + (r.event.item ? ' · ' + t('found') + ': ' + t(r.event.item) : '')); snd('coin'); } render(); return; }
     if (el.id === 'townBtn') { goTown(nextTown()); return; }
     if (el.dataset.rec) { const u = el.dataset.rec, r = G.recruit(u, qty[u] || 1); if (!r.ok) toast(t(r.why, r)); else { snd('drum'); toast(r.n + '× ' + t('u_' + u) + ' – ' + t('training').toLowerCase()); qty[u] = 1; } render(); return; }
@@ -466,16 +510,15 @@
     if ('region' in el.dataset) { if (window.VillageRegion) { $('modal').hidden = true; window.VillageRegion.open(); } return; }
     if (el.id === 'task') {
       const task = G.taskInfo();
-      if (task && task.done) { const r = G.claim(); if (r.ok) { toast(t('claimed')); snd('coin'); } render(); }
-      else if (task && el.dataset.what === 'region') { if (window.VillageRegion) window.VillageRegion.open(); }
-      else if (task && G.townOf(el.dataset.what) !== TOWN) goTown(G.townOf(el.dataset.what));   // the building stands in the other settlement
-      else if (task) { open = el.dataset.what; focus(open); render(); }
+      if (task && task.done) { const r = G.claim(); if (r.ok) { toast(t('claimed') + (r.duc ? ' · +' + ducWord(r.duc) : '') + (r.item ? ' · ' + t(r.item) : '')); snd('coin'); } render(); }
+      else if (task) goStep(task);
+      else if (window.VillageCrown) window.VillageCrown.tasks();
       return;
     }
     if (el.dataset.open) { open = el.dataset.open; $('modal').hidden = true; focus(open); render(); }
     else if ('close' in el.dataset) { open = null; render(); move(0, 0); }
     else if ('shut' in el.dataset) $('modal').hidden = true;
-    else if (el.dataset.up) { const r = G.upgrade(el.dataset.up); if (!r.ok) toast(t(r.why, r)); else snd('build'); render(); }
+    else if (el.dataset.up) { const r = G.upgrade(el.dataset.up); if (!r.ok) toast(t(r.why, r)); else { snd('build'); if (r.queued) toast(t('queued')); } render(); }
     else if ('lang' in el.dataset) { lang = lang === 'cs' ? 'en' : 'cs'; G.setLang(lang); render(); drawList(); }
     else if ('reset' in el.dataset) { $('sheet').innerHTML = '<h2>' + t('reset') + '</h2><p class="desc">' + t('resetAsk') + '</p><div class="menu"><button data-shut>' + t('no') + '</button><button class="danger" data-wipe>' + t('yes') + '</button></div>'; }
     else if ('wipe' in el.dataset) { G.reset(); open = null; $('modal').hidden = true; render(); }
@@ -489,7 +532,7 @@
   function nextTown() { const all = ['home'].concat(Object.keys(D.TOWNS).filter(k => G.state.towns[k])); return all[(all.indexOf(TOWN) + 1) % all.length]; }
   /* switch to another settlement: the same page with its pictures (the game itself is saved, so nothing is lost) */
   function goTown(town) { G.save(); const q = new URLSearchParams(location.search); if (town === 'home') q.delete('town'); else q.set('town', town); q.delete('view'); location.href = location.pathname + (q.toString() ? '?' + q : ''); }
-  window.VillageGame = { G, t, num, icon, clock, dur, toast, render, goTown, costRow, TOWN, uimg, unitChips, ARTV, drawList, drawArmy, welcomeBox, reportBox, ago, agoEl, unitStats, short, snd, pname, esc, many, bringBtn, lackText, tbHtml, get lang() { return lang; } };   // shared with region.js
+  window.VillageGame = { G, t, num, icon, clock, dur, toast, render, goTown, costRow, TOWN, uimg, unitChips, ARTV, drawList, drawArmy, welcomeBox, reportBox, ago, agoEl, unitStats, short, snd, pname, esc, many, bringBtn, lackText, tbHtml, ducWord, coin, ducWhy, rewardHtml, stepLabel, stepGo, goStep, finBtn, queueHtml, left, get lang() { return lang; } };   // shared with region.js
   fit(); render();
   const a = G.away; if (a) awayBox(a);
   setInterval(tick, 500);

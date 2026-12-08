@@ -61,37 +61,39 @@
     $('hhead').innerHTML = '<b>' + esc(v.h.name) + '</b><span>' + t('land_' + v.h.land) + ' · ' + built + ' / ' + D.HAM.slots + ' ' + t('hamSlots') + '</span>' + (v.tb ? '<span class="htb" title="' + t('tbHow') + '">' + V.tbHtml(v.tb) + '</span>' : '') +
       '<span>⚔ ' + num(men) + ' · ' + t('armyDef') + ' ' + num(G.defenceAt(id)) + (v.wall ? ' · ' + t('wall') + ' ' + v.wall : '') + (v.loy < 100 ? ' · <i class="bad">' + t('loyalty') + ' ' + v.loy + '</i>' : '') + '</span>' +
       (inc ? '<span class="bad">' + t(inc.noble ? 'incNoble' : 'incRaid') + ' · <i data-until="' + inc.at + '">' + clock(inc.at - now) + '</i></span>' : '') +
-      '<div class="hacts"><button class="mini" data-realm>' + t('pan') + '</button><button class="mini" data-hrename>' + t('hamRename') + '</button><button class="mini" data-rsend="' + id + '">' + t('sendRes') + '</button><button class="mini" data-rsend data-rto="' + id + '">' + t('bringT') + '</button><button class="mini" data-rmove="' + id + '">' + t('moveArmy') + '</button>' + (inc ? '<button class="mini alarm" data-hhelp>' + t('findHelp') + '</button>' : '') + '</div>';
+      (v.job ? '<span class="hjob">' + icon('hammer') + t(v.job.b) + ' ' + v.job.to + ' · <i data-until="' + v.job.endAt + '">' + clock(v.job.endAt - now) + '</i>' + (v.queue.length ? ' · ' + t('queueMore', { n: v.queue.length }) : '') + '</span>' : '') +
+      '<div class="hacts"><button class="mini" data-realm>' + t('pan') + '</button><button class="mini" data-hrename>' + t('hamRename') + (G.hamRenamePrice(id) ? ' ' + V.coin(G.hamRenamePrice(id)) : '') + '</button><button class="mini" data-look="' + id + '">' + t('hamLook') + '</button><button class="mini" data-rsend="' + id + '">' + t('sendRes') + '</button><button class="mini" data-rsend data-rto="' + id + '">' + t('bringT') + '</button><button class="mini" data-rmove="' + id + '">' + t('moveArmy') + '</button>' + (inc ? '<button class="mini alarm" data-hhelp>' + t('findHelp') + '</button>' : '') + '</div>';
     $('hback').textContent = t(backPan ? 'backPan' : back ? 'backMap' : 'backHome');
   }
   const costLine = c => '<div class="cost">' + V.costRow(c, G.state) + '</div>';
   /* under a cost this village cannot pay: what is short, and the button that fetches it from the nearest settlements */
   const lack = (cost, n = 1) => { const res = G.hamView(id).res, need = {}; for (const k of Object.keys(cost)) if (res[k] < cost[k] * n) need[k] = Math.ceil(cost[k] * n - res[k]); const c = { why: 'lacking', at: id, need }; return Object.keys(need).length ? '<p class="why">' + V.lackText(c) + '</p>' + V.bringBtn(c) : ''; };
   function unitCard(i, x, u) {
-    const U = D.UNITS[u], max = G.hamMaxRecruit(id, i, u), locked = x.lv < U.need, key = i + u;
+    const U = D.UNITS[u], max = G.hamMaxRecruit(id, i, u), need = G.hamNeed(x.b, u), locked = x.lv < need, key = i + u;
     const n = qty[key] = Math.max(1, Math.min(qty[key] || 1, Math.max(1, max))), secs = G.hamUnitSecs(u, x.lv);
     return '<div class="ucard' + (locked ? ' locked' : '') + '">' + V.uimg(u) + '<div class="uinfo"><b>' + t('u_' + u) + ' <em>×' + G.state.army[u] + '</em></b><span>' + V.unitStats(u) + '</span>' +
       '<span>' + Object.keys(U.cost).map(r => icon(r) + U.cost[r]).join(' ') + ' · ◷ ' + dur(secs) + '</span></div>' +
-      (locked ? '<p class="why">' + t('needLevelB', { n: U.need }) + '</p>' :
+      (locked ? '<p class="why">' + t('needLevelB', { n: need }) + '</p>' :
         '<div class="uqty"><button class="step" data-hq="' + key + ':-1">−</button><input class="cnt" type="number" inputmode="numeric" min="1" max="' + Math.max(1, max) + '" value="' + n + '" data-hqin="' + key + '"><button class="step" data-hq="' + key + ':1">+</button>' +
         '<button class="step wide" data-hqmax="' + key + ':' + max + '">' + t('maxBtn') + ' ' + max + '</button></div>' +
-        '<button class="mini rec" data-hrec="' + u + '"' + (max >= n ? '' : ' disabled') + '><b>' + t('recruit') + ' ' + n + '×</b><small>' + Object.keys(U.cost).map(r => icon(r) + num(U.cost[r] * n)).join(' ') + ' · ◷ ' + dur(secs * n) + '</small></button>' + lack(U.cost, n)) + '</div>';
+        '<button class="mini rec" data-hrec="' + u + '"' + (max >= n ? '' : ' disabled') + '><b>' + t(U.ship ? 'buildShip' : 'recruit') + ' ' + n + '×</b><small>' + Object.keys(U.cost).map(r => icon(r) + num(U.cost[r] * n)).join(' ') + ' · ◷ ' + dur(secs * n) + '</small></button>' + lack(U.cost, n)) + '</div>';
   }
   function drawPanel() {
     const el = $('hpanel');
     if (sel === null) { el.hidden = true; return; }
-    const v = G.hamView(id), x = v.slots[sel], now = Date.now(), job = v.job, mine = job && job.slot === sel;
+    const v = G.hamView(id), x = v.slots[sel], now = Date.now(), job = v.job, mine = job && job.slot === sel, full = !!job && v.queue.length >= v.queueMax - 1, waits = v.queue.find(q => q.slot === sel);   // full: no room left in the village's queue
     const prog = j => '<div class="prog"><i data-from="' + j.startAt + '" data-to="' + j.endAt + '"></i><b>' + t(j.b) + ' · ' + t('level') + ' ' + j.to + ' · <span data-until="' + j.endAt + '">' + clock(j.endAt - now) + '</span></b></div>';
     let html = '<button class="x" data-hshut aria-label="close">✕</button>';
     if (!x) {
-      html += '<h2>' + t(mine ? job.b : 'hamPick') + '</h2>';
+      html += '<h2>' + t(mine ? job.b : waits ? waits.b : 'hamPick') + '</h2>';
       if (mine) html += prog(job);
+      else if (waits) html += '<p class="desc">' + t('queueWait') + '</p>';
       else {
-        if (job) html += '<p class="why">' + t('hamBusy') + ' · <span data-until="' + job.endAt + '">' + clock(job.endAt - now) + '</span></p>';
+        if (full) html += '<p class="why">' + t(v.queueMax > 2 ? 'queueFullV' : 'queueFull', { n: v.queueMax, m: G.econ.vipQueue }) + '</p>';
         for (const o of v.options) {
-          const ok = !job && Object.keys(o.cost).every(k => v.res[k] >= o.cost[k]);
+          const ok = !full && Object.keys(o.cost).every(k => v.res[k] >= o.cost[k]);
           html += '<div class="ucard hopt"><img class="uimg" src="' + pic(o.b, 1) + '" alt=""><div class="uinfo"><b>' + t(o.b) + '</b><span>' + t('hd_' + o.b) + '</span><span>' + Object.keys(o.cost).map(r => '<i class="' + (v.res[r] < o.cost[r] ? 'bad' : '') + '">' + icon(r) + num(o.cost[r]) + '</i>').join(' ') + ' · ◷ ' + dur(o.secs) + '</span></div>' +
-            '<button class="mini rec" data-hbuild="' + o.b + '"' + (ok ? '' : ' disabled') + '><b>' + t('hamBuildB') + '</b></button>' + (job ? '' : lack(o.cost)) + '</div>';
+            '<button class="mini rec" data-hbuild="' + o.b + '"' + (ok ? '' : ' disabled') + '><b>' + t(job ? 'queueAdd' : 'hamBuildB') + '</b></button>' + (full ? '' : lack(o.cost)) + '</div>';
         }
       }
     } else {
@@ -99,28 +101,29 @@
       html += '<h2>' + t(x.b) + '</h2><p class="tags"><span class="cat">' + esc(v.h.name) + '</span><span>' + t('level') + ' ' + x.lv + ' · ' + t('upTo') + ' ' + D.HAM.max + '</span></p><p class="desc">' + t('hd_' + x.b) + '</p>';
       const land = k => v.tb && v.tb[k] ? '<p class="desc more">' + t('tbIn', { n: (v.tb[k] > 0 ? '+' : '−') + Math.abs(Math.round(v.tb[k] * 100)) }) + '</p>' : '';   // the figures already hold what the land gives
       if (B.makes) html += '<div class="stats"><div class="stat"><span>' + icon(B.makes) + ' ' + t('perHour') + '</span><b>' + num(x.out) + (x.next ? ' → ' + num(x.outNext) : '') + '</b></div></div>' + land(B.makes);
-      if (x.b === 'hfarm') html += '<div class="stats"><div class="stat"><span>' + icon('food') + ' ' + t('feeds') + '</span><b>' + num(x.feeds) + '</b></div></div>' + land('food');
+      if (x.feeds) html += '<div class="stats"><div class="stat"><span>' + icon('food') + ' ' + t('feeds') + '</span><b>' + num(x.feeds) + '</b></div>' + (x.cart ? '<div class="stat"><span>' + icon('speed') + ' ' + t('fx_cartFast') + '</span><b>+' + x.cart + ' %</b></div>' : '') + '</div>' + land('food');
       if (x.b === 'hstore') html += '<div class="stats"><div class="stat"><span>' + icon('wood') + t('storage') + '</span><b>' + num(v.cap) + '</b></div><div class="stat"><span>' + icon('stone') + t('fx_hide') + '</span><b>' + num(v.hidden) + '</b></div></div>';
       if (x.b === 'hwall') html += '<div class="stats"><div class="stat"><span>' + icon('stone') + t('fx_wall') + '</span><b>+' + 5 * v.wall + ' %</b></div><div class="stat"><span>' + t('armyDef') + '</span><b>' + num(G.defenceAt(id)) + '</b></div></div>';
       if (mine) html += prog(job);
-      else if (x.next) {
-        const big = Object.keys(x.next.cost).some(k => x.next.cost[k] > v.cap), ok = !job && !big && Object.keys(x.next.cost).every(k => v.res[k] >= x.next.cost[k]);
-        html += '<h3><span>' + t('costUp') + '</span></h3>' + costLine(x.next.cost) + '<p class="time">◷ ' + dur(x.next.secs) + '</p><button class="go" data-hup' + (ok ? '' : ' disabled') + '>' + t('hamUp') + ' → ' + (x.lv + 1) + '</button>' + (big ? '<p class="why">' + t('hamNeedStore') + '</p>' : job ? '' : lack(x.next.cost)) +
-          (job ? '<p class="why">' + t('hamBusy') + ' · <span data-until="' + job.endAt + '">' + clock(job.endAt - now) + '</span></p>' : '');
+      if (x.next) {   // with a construction running the next level goes into the queue
+        const big = Object.keys(x.next.cost).some(k => x.next.cost[k] > v.cap), ok = !full && !big && Object.keys(x.next.cost).every(k => v.res[k] >= x.next.cost[k]);
+        html += '<h3><span>' + t('costUp') + '</span></h3>' + costLine(x.next.cost) + '<p class="time">◷ ' + dur(x.next.secs) + '</p><button class="go' + (job ? ' two' : '') + '" data-hup' + (ok ? '' : ' disabled') + '>' + (job ? t('queueAdd') + ' · ' + t('queueLv', { n: x.next.to }) : t('hamUp') + ' → ' + x.next.to) + '</button>' +
+          (big ? '<p class="why">' + t('hamNeedStore') + '</p>' : full ? '<p class="why">' + t(v.queueMax > 2 ? 'queueFullV' : 'queueFull', { n: v.queueMax, m: G.econ.vipQueue }) + '</p>' + (v.queueMax > 2 ? '' : '<button class="mini wide vipb" data-vip>' + icon('vip') + ' ' + t('vip') + '</button>') : lack(x.next.cost));
       }
       if (B.trains) {
         html += '<h3><span>' + t('units') + '</span></h3>' + B.trains.map(u => unitCard(sel, x, u)).join('');
         if (x.train.length) {
           const by = {}; for (const q of x.train) by[q.type] = (by[q.type] || 0) + 1;
           const last = x.train[x.train.length - 1];
-          html += '<h3><span>' + t('training') + '</span></h3><p class="desc">' + Object.keys(by).map(u => by[u] + '× ' + t('u_' + u)).join(', ') + ' · ' + t('allIn') + ' <span data-until="' + last.endAt + '">' + clock(last.endAt - now) + '</span></p>';
+          html += '<h3><span>' + t('training') + '</span></h3><p class="desc">' + Object.keys(by).map(u => by[u] + '× ' + t('u_' + u)).join(', ') + ' · ' + t('allIn') + ' <span data-until="' + last.endAt + '">' + clock(last.endAt - now) + '</span></p><div class="finrow">' + V.finBtn('train', id, sel) + '</div>';
         }
       }
-      html += '<button class="mini wide raze" data-hraze>' + t('hamRaze') + '</button>';
+      html += V.queueHtml(id) + '<button class="mini wide raze" data-hraze>' + t('hamRaze') + '</button>';
     }
+    if (!x) html += V.queueHtml(id);
     const top = el.scrollTop; el.innerHTML = html; el.hidden = false; el.scrollTop = top;
   }
-  const sign = () => { const v = G.hamView(id), s = G.state; return v ? JSON.stringify([v.h.slots, v.job && v.job.endAt, sel, Math.floor(v.res.wood / 50), Math.floor(v.res.stone / 50), Math.floor(v.res.silver / 50), Math.floor(s.people), v.army, v.loy, v.tb, G.incomingAt(id).length, G.places().length]) : ''; };
+  const sign = () => { const v = G.hamView(id), s = G.state; return v ? JSON.stringify([v.h.slots, v.job && v.job.endAt, v.queue, v.queueMax, v.h.land, v.h.name, G.duc, G.finishInfo('build', id).price, G.finishInfo('build', id).free, sel !== null && v.slots[sel] && v.slots[sel].train.length ? G.finishInfo('train', id, sel).price : 0, sel, Math.floor(v.res.wood / 50), Math.floor(v.res.stone / 50), Math.floor(v.res.silver / 50), Math.floor(s.people), v.army, v.loy, v.tb, G.incomingAt(id).length, G.places().length]) : ''; };
   function refresh(force) {
     if (root.hidden) return;
     if (!G.hamView(id)) { close(); return; }
@@ -160,13 +163,12 @@
     if ('hhelp' in d) { const x = G.incomingAt(id)[0]; if (x && window.VillageRealm) window.VillageRealm.support(x); return; }
     if ('hshut' in d) sel = null;
     else if (d.hslot !== undefined) sel = Number(d.hslot);
-    else if (d.hbuild) { if (say(G.hamBuild(id, sel, d.hbuild))) snd('build'); }
-    else if ('hup' in d) { if (say(G.hamBuild(id, sel))) snd('build'); }
+    else if (d.hbuild || 'hup' in d) { const r = G.hamBuild(id, sel, d.hbuild); if (say(r)) { snd('build'); if (r.queued) toast(t('queued')); } }
     else if ('hraze' in d) { if (confirm(t('hamRazeSure'))) say(G.hamRaze(id, sel)); }
     else if (d.hq) { const [k, s] = d.hq.split(':'); qty[k] = Math.max(1, (qty[k] || 1) + Number(s)); }
     else if (d.hqmax) { const [k, m] = d.hqmax.split(':'); qty[k] = Math.max(1, Number(m)); }
     else if (d.hrec) { const r = G.hamRecruit(id, sel, d.hrec, qty[sel + d.hrec] || 1); if (say(r)) { toast(t('recruit') + ' ' + r.n + '× ' + t('u_' + d.hrec)); snd('drum'); } }
-    else if ('hrename' in d) { const n = prompt(t('hamRename'), G.hamView(id).h.name); if (n) G.hamRename(id, n); }
+    else if ('hrename' in d) { const n = prompt(t('hamRename'), G.hamView(id).h.name); if (n && n.trim() && n.trim() !== G.hamView(id).h.name) say(G.hamRename(id, n)); }
     V.render(); refresh(true);
   });
   window.addEventListener('resize', () => { if (!root.hidden) fit(); });
@@ -184,6 +186,8 @@
       panX = (root.clientWidth - W * scale) / 2; panY = (root.clientHeight - H * scale) / 2; move(0, 0);
       refresh(true);
     },
-    list: () => window.VillagePan && window.VillagePan.open(), refresh: () => refresh(true)
+    list: () => window.VillagePan && window.VillagePan.open(), refresh: () => refresh(true),
+    /* the village got a new look: swap the painting under the plots */
+    reload() { const v = id && G.hamView(id); if (!v) return; sharp = ''; $('hbg').src = 'art/ham/' + v.h.land + '.jpg' + V.ARTV; fit(); refresh(true); }
   };
 })();

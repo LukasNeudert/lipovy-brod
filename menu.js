@@ -8,7 +8,7 @@
   const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const snd = n => { if (window.VillageSound) window.VillageSound.play(n); };
   const head = (title, back = true) => '<button class="x" data-shut aria-label="close">✕</button>' + (back ? '<button class="back" data-menu aria-label="menu">‹ ' + t('menu') + '</button>' : '') + '<h2>' + title + '</h2>';
-  const put = html => { $('sheet').innerHTML = html; $('modal').hidden = false; $('sheet').scrollTop = 0; };
+  const put = (html, keep) => { const top = $('sheet').scrollTop; $('sheet').innerHTML = html; $('modal').hidden = false; $('sheet').scrollTop = keep ? top : 0; };
   const botName = id => { const b = D.BOTS.find(x => x.id === id); return b ? b.who + ' (' + b.town + ')' : '?'; };
   const ago = at => { const m = Math.max(0, Math.round((Date.now() - at) / 60000)); return m < 1 ? t('justNow') : m < 60 ? m + ' min' : m < 1440 ? Math.floor(m / 60) + ' h' : Math.floor(m / 1440) + ' d'; };
   const gains = g => Object.keys(g || {}).filter(k => g[k] > 0).map(k => '<span>' + icon(k) + num(g[k]) + '</span>').join(' ');
@@ -26,6 +26,8 @@
       tile('farm', 'art/units/lcav.jpg', t('farmH'), t('mFarmSub')) +
       tile('moves', 'art/units/scout.jpg', t('moves'), t('mMovesSub', { a: num(G.moves().out), b: num(G.moves().back) }), G.incoming().length || '') +
       tile('realm', 'art/events/estate.jpg', t('pan'), V.many() ? t('mRealmSub', { n: G.places().length }) : t('hamCount', { n: G.hamInfo().list.length, m: G.hamInfo().max })) +
+      tile('tasks', 'art/items/medal.jpg', t('tasksT'), t('mTasksSub'), G.claimable() || '') +
+      tile('crown', 'art/items/vip-card.jpg', t('duc'), G.vip ? t('vipShort') + ' · ' + V.left(G.vipUntil - Date.now()) : num(G.duc) + ' · ' + t('mVipSub')) +
       tile('log', 'art/events/e_pilgrims.jpg', t('messages'), t('mLogSub'), unread || '') +
       tile('items', 'art/events/daily.jpg', t('inventory'), t('mItemsSub'), items || '') +
       tile('tribe', 'art/units/hcav.jpg', t('tribe'), T ? esc(T.name) + ' · ' + t('level') + ' ' + T.level : t('mTribeSub')) +
@@ -36,11 +38,11 @@
   /* ---------- profile ---------- */
   function profile() {
     const p = G.profile(), st = p.stats, row = (label, value) => '<div class="stat"><span>' + label + '</span><b>' + value + '</b></div>';
-    put(head(t('profile')) + '<div class="phead"><img src="art/ui/crest.png" alt=""><div><b>' + (p.name ? esc(p.name) : t('noName')) + '</b><span>' + t(p.title) + '</span></div><button class="mini" data-rename>' + t('rename') + '</button></div>' +
+    put(head(t('profile')) + '<div class="phead"><img src="art/ui/crest.png" alt=""><div><b>' + (p.name ? esc(p.name) : t('noName')) + '</b><span>' + t(p.title) + '</span>' + (G.vip ? '<span class="vbadge" data-vip>' + icon('vip') + t('vip') + ' · ' + V.left(G.vipUntil - Date.now()) + '</span>' : '') + '</div><button class="mini" data-rename>' + t('rename') + '</button></div>' +
       '<div class="stats">' + row(t('points'), num(p.points)) + row(t('rankIn'), p.rank + '. ' + t('ofN', { n: p.of })) + row(t('daysPlayed'), p.days) + row(t('settlements'), p.towns) + row(t('fortsHeld'), p.forts + ' / ' + D.REGION.filter(n => n.kind === 'fort').length) + row(t('research'), p.tech + ' / 60') + '</div>' +
       '<h3><span>' + t('army') + '</span></h3><div class="stats">' + row(t('soldiers'), num(p.army)) + row(t('armyAtt'), num(p.attack)) + row(t('armyDef'), num(p.defence)) + row(t('trainedAll'), num(st.trained || 0)) + '</div>' +
       '<h3><span>' + t('deeds') + '</span></h3><div class="stats">' + row(t('raidsMade'), num(st.raids || 0)) + row(t('raidsWon'), num(st.wins || 0)) + row(t('lootAll'), num(st.loot || 0)) + row(t('defendedAll'), num(st.defended || 0)) + row(t('plunderedAll'), num(st.plundered || 0)) + row(t('builtAll'), num(st.built || 0)) + '</div>' +
-      '<h3><span>' + t('badges') + '</span></h3><div class="feats">' + G.feats().map(f => '<div class="feat' + (f.claimed ? ' got' : f.done ? ' ready' : '') + '"><img src="art/items/medal.jpg' + V.ARTV + '" alt=""><div><b>' + t('ft_' + f.key, { n: num(f.n) }) + '</b><span>' + num(Math.min(f.have, f.n)) + ' / ' + num(f.n) + ' · ' + (f.reward.item ? t(f.reward.item) : gains(f.reward)) + '</span></div>' + (f.claimed ? '<small>✓</small>' : '<button class="mini" data-feat="' + f.id + '"' + (f.done ? '' : ' disabled') + '>' + t('dailyTake') + '</button>') + '</div>').join('') + '</div>' +
+      '<h3><span>' + t('badges') + '</span></h3><div class="feats">' + G.feats().map(f => '<div class="feat' + (f.claimed ? ' got' : f.done ? ' ready' : '') + '"><img src="art/items/medal.jpg' + V.ARTV + '" alt=""><div><b>' + t('ft_' + f.key, { n: num(f.n) }) + '</b><span>' + num(Math.min(f.have, f.n)) + ' / ' + num(f.n) + ' · ' + (f.reward.item ? t(f.reward.item) : gains(f.reward)) + ' ' + V.coin(f.duc, '+') + '</span></div>' + (f.claimed ? '<small>✓</small>' : '<button class="mini" data-feat="' + f.id + '"' + (f.done ? '' : ' disabled') + '>' + t('dailyTake') + '</button>') + '</div>').join('') + '</div>' +
       '<h3><span>' + t('titles') + '</span></h3><p class="desc">' + D.TITLES.map(x => '<span class="' + (p.points >= x[0] ? 'got' : 'not') + '">' + t(x[1]) + ' (' + num(x[0]) + ')</span>').join(' · ') + '</p>');
   }
 
@@ -79,12 +81,18 @@
   }
 
   /* ---------- inventory ---------- */
-  function items() {
-    const s = G.state, info = G.tribeInfo(), ids = Object.keys(D.ITEMS);
+  function items(keep) {
+    const s = G.state, info = G.tribeInfo(), ids = Object.keys(D.ITEMS), tools = ids.filter(id => !D.ITEMS[id].pack), packs = ids.filter(id => D.ITEMS[id].pack);
+    const pack = id => {   // what it holds right now (it grows with the realm's output), whether it fits here, and its price
+      const p = G.packInfo(id), n = p.n;
+      return '<div class="unit irow prow' + (n ? ' have' : '') + '"><img class="uimg sm" src="' + D.ITEMS[id].pic + V.ARTV + '" alt=""><div><b>' + t(id) + ' <em>×' + n + '</em></b><span>' + Object.keys(p.gain).map(k => icon(k) + num(p.gain[k])).join(' ') + ' · ' + t('packHours', { h: Math.round(p.hours * 10) / 10 }) + (p.lost && n ? ' · <i class="bad">' + t('packLost', { n: num(p.lost) }) + '</i>' : '') + '</span></div>' +
+        '<button class="mini" data-use="' + id + '"' + (n ? '' : ' disabled') + '>' + t('packOpen') + '</button><button class="mini buy' + (G.duc >= p.price ? '' : ' off') + '" data-buy="' + id + '" aria-label="' + t('packBuy') + '">' + V.coin(p.price) + '</button></div>';
+    };
     put(head(t('inventory')) + '<p class="desc">' + t('itemsSub') + '</p>' +
       (info.truce ? '<p class="verdict win">' + t('truceOn') + ' <span data-until="' + (Date.now() + info.truce) + '">' + clock(info.truce) + '</span></p>' : '') + (info.horn ? '<p class="verdict win">' + t('hornReady') + '</p>' : '') +
-      ids.map(id => { const n = s.items[id] || 0; return '<div class="unit irow' + (n ? '' : ' none') + '"><img class="uimg sm" src="' + D.ITEMS[id].pic + V.ARTV + '" alt=""><div><b>' + t(id) + ' <em>×' + n + '</em></b><span>' + t('d' + id) + '</span></div><button class="mini" data-use="' + id + '"' + (n ? '' : ' disabled') + '>' + t('use') + '</button></div>'; }).join('') +
-      '<p class="desc more">' + t('itemsHow') + '</p>');
+      '<h3><span>' + t('tools') + '</span></h3>' + tools.map(id => { const n = s.items[id] || 0; return '<div class="unit irow' + (n ? '' : ' none') + '"><img class="uimg sm" src="' + D.ITEMS[id].pic + V.ARTV + '" alt=""><div><b>' + t(id) + ' <em>×' + n + '</em></b><span>' + t('d' + id) + '</span></div><button class="mini" data-use="' + id + '"' + (n ? '' : ' disabled') + '>' + t('use') + '</button></div>'; }).join('') +
+      '<p class="desc more">' + t('itemsHow') + '</p>' +
+      '<h3><span>' + t('packs') + '</span></h3><p class="desc">' + t('packSub', { b: V.pname(G.cur) }) + ' ' + t('ducBal') + ' ' + V.coin(G.duc) + '.</p>' + packs.map(pack).join(''), keep);
   }
 
   /* ---------- tribe ---------- */
@@ -125,7 +133,7 @@
   let current = null;
 
   document.addEventListener('click', e => {
-    const el = e.target.closest('[data-menu],[data-go],[data-rename],[data-logi],[data-use],[data-totem],[data-set-totem],[data-found-tribe],[data-donate],[data-leave-tribe],[data-feat],[data-hero-cls],[data-hero-lead],[data-hero-skill],[data-hero-equip],[data-hero-sell]');
+    const el = e.target.closest('[data-menu],[data-go],[data-rename],[data-logi],[data-use],[data-buy],[data-totem],[data-set-totem],[data-found-tribe],[data-donate],[data-leave-tribe],[data-feat],[data-hero-cls],[data-hero-lead],[data-hero-skill],[data-hero-equip],[data-hero-sell]');
     if (!el) return;
     const d = el.dataset;
     if ('menu' in d) { current = null; menu(); return; }
@@ -135,9 +143,11 @@
       if (d.go === 'army') { V.drawArmy(); return; }
       if (d.go === 'farm' || d.go === 'moves') { document.getElementById('modal').hidden = true; if (window.VillageRaids) window.VillageRaids[d.go](); return; }
       if (d.go === 'welcome') { V.welcomeBox(); return; }
+      if (d.go === 'tasks') { window.VillageCrown.tasks(); return; }
+      if (d.go === 'crown') { window.VillageCrown.ducats(); return; }
       current = d.go; screens[d.go](); return;
     }
-    if (d.feat) { const r = G.claimFeat(d.feat); if (r.ok) { toast(t('claimed')); snd('coin'); } V.render(); profile(); return; }
+    if (d.feat) { const r = G.claimFeat(d.feat); if (r.ok) { toast(t('claimed') + (r.duc ? ' · +' + V.ducWord(r.duc) : '')); snd('coin'); } V.render(); profile(); return; }
     if (d.heroCls) { G.heroClass(d.heroCls); hero(); return; }
     if ('heroLead' in d) { G.heroLead(!G.heroInfo().lead); hero(); return; }
     if (d.heroSkill) { if (G.heroSkill(d.heroSkill).ok) snd('study'); V.render(); hero(); return; }
@@ -145,7 +155,13 @@
     if (d.heroSell !== undefined) { const r = G.heroSell(Number(d.heroSell)); if (r.ok) { toast('+' + num(r.silver) + ' ' + t('silver').toLowerCase()); snd('coin'); } V.render(); hero(); return; }
     if ('rename' in d) { const n = window.prompt(t('renameAsk'), G.state.name || ''); if (n !== null) { G.rename(n); profile(); } return; }
     if (d.logi !== undefined) { const n = G.state.log[Number(d.logi)]; if (n && n.kind === 'ham') { if (G.hamView(n.ham)) { document.getElementById('modal').hidden = true; window.VillageHam.open(n.ham); } } else if (n && n.kind !== 'tribe') V.reportBox(n); return; }
-    if (d.use) { const r = G.useItem(d.use, V.TOWN); if (r.ok) { toast(t(d.use) + ' – ' + t('used')); snd('coin'); } else toast(t(r.why)); V.render(); items(); return; }
+    if (d.use) {
+      let r = G.useItem(d.use, V.TOWN);
+      if (!r.ok && r.why === 'packOver') { if (!window.confirm(t('packOver', { n: num(r.n) }))) return; r = G.useItem(d.use, V.TOWN, true); }   // part would not fit under the roof: ask first
+      if (r.ok) { toast(r.gain ? t('packGot') + ' · ' + Object.keys(r.gain).map(k => '+' + num(r.gain[k]) + ' ' + t(k).toLowerCase()).join(', ') : t(d.use) + ' – ' + t('used')); snd('coin'); } else toast(t(r.why, r));
+      V.render(); if (window.VillageHam) window.VillageHam.refresh(); items(true); return;
+    }
+    if (d.buy) { const r = G.buyItem(d.buy); if (r.ok) { toast(t('packBought') + ': ' + t(d.buy)); snd('coin'); } else toast(t(r.why, r)); V.render(); items(true); return; }
     if (d.totem) { pickTotem = d.totem; const keep = ($('tname') || {}).value; tribe(); if ($('tname')) $('tname').value = keep || ''; return; }
     if (d.setTotem) { const r = G.setTotem(d.setTotem); toast(r.ok ? t('totemSet') : t(r.why)); V.render(); tribe(); return; }
     if ('foundTribe' in d) { const r = G.foundTribe(($('tname') || {}).value, pickTotem); if (r.ok) { toast(t('tribeFounded')); snd('done'); } else toast(t(r.why)); V.render(); tribe(); return; }

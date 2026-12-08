@@ -32,6 +32,7 @@
     }
     html += way(a.id, b.id, secs, now) + '<p class="time' + (carts > a.carts.free ? ' bad' : '') + '">' + icon('carry') + ' ' + t('cartsUse', { n: carts, m: a.carts.free, a: a.carts.all, c: num(load) }) + '</p>' +
       (c && c.ok && c.lost ? '<p class="why">' + t('overWarn', { n: num(c.lost) }) + '</p>' : '') +
+      (back => back.n ? '<button class="mini wide" data-chome="' + a.id + '">' + icon('carry') + ' ' + t('cartsHomeSub', { n: back.n }) + ' · ' + t('cartsHome') + ' ' + V.coin(back.price) + '</button>' : '')(G.cartsBack(a.id)) +
       '<button class="go" data-rl="haul"' + (c && c.ok ? '' : ' disabled') + '>' + t('sendRes') + '</button>' + (c && !c.ok && sum ? '<p class="why">' + t(c.why, c) + '</p>' : '');
     put(html);
   }
@@ -135,7 +136,7 @@
     send(from, to, res) { if (!api.many) return; from = from || (to ? nearest(to) : G.cur); to = to || nearest(from); mode = 'send'; st = { from, to, res: Object.assign({}, res || {}) }; $('sheet').scrollTop = 0; draw(); },
     move(from, to) { if (!api.many) return; from = from || (to ? nearest(to, q => G.settlements().find(p => p.id === q).men > 0) || nearest(to) : G.cur); to = to || nearest(from); mode = 'move'; st = { from, to, units: {}, hero: false }; $('sheet').scrollTop = 0; draw(); },
     /* an announced attack ({ bot, at, target }): who can come to help, and will they make it */
-    support(inc) { if (!inc || !G.has(inc.target)) return; mode = 'help'; st = { inc, pick: {} }; $('sheet').scrollTop = 0; draw(); },
+    support(inc) { if (!inc || !G.has(inc.target)) return; G.mark('help'); mode = 'help'; st = { inc, pick: {} }; $('sheet').scrollTop = 0; draw(); },
     bring(to, need) { if (!api.many || !G.has(to)) return; mode = 'bring'; st = { to, need: need || {} }; $('sheet').scrollTop = 0; draw(); },
     /* the button under a cost that cannot be paid (nothing while there is nowhere to fetch from) */
     bringBtn(c) { return c && c.why === 'lacking' && c.need && c.at && api.many ? '<button class="mini wide bringb" data-bring="' + c.at + '" data-need="' + encodeURIComponent(JSON.stringify(c.need)) + '">' + icon('carry') + ' ' + t('bring') + ' · ' + resLine(c.need) + '</button>' : ''; }

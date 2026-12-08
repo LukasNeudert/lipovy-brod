@@ -320,7 +320,11 @@
       hmine: { cost: { wood: 260, stone: 260 }, secs: 40, makes: 'silver', out: 50 },
       hbarr: { cost: { wood: 400, stone: 300, silver: 200 }, secs: 50, trains: ['spear', 'sword', 'axe', 'archer'] },
       hstable: { cost: { wood: 500, stone: 400, silver: 400 }, secs: 60, trains: ['scout', 'lcav', 'hcav'] },
-      hwall: { cost: { wood: 300, stone: 500 }, secs: 50, one: true }   // walls: each level strengthens the village's defence (one per village)
+      hwall: { cost: { wood: 300, stone: 500 }, secs: 50, one: true },   // walls: each level strengthens the village's defence (one per village)
+      /* the small harbour: only in a village flagged coastal, one per village. It builds the small ships (`needs`: the level a
+         ship asks for here; war galleys stay in the big shipyard), its fishermen feed a few mouths and the village's carts
+         roll `cart` faster per level (goods go along the shore). */
+      hport: { cost: { wood: 600, stone: 350, silver: 250 }, secs: 70, one: true, coast: true, feeds: 5, cart: .03, trains: ['barge', 'cog'], needs: { barge: 1, cog: 5 } }
     }
   };
   const WORLD = { left: 0, right: 0,   // regions of the world from west to east: overview picture, folder of sharp squares, width in map pixels
@@ -376,79 +380,130 @@
   ];
   const MOODS = { def: { spear: 3, sword: 2, archer: 3 }, att: { spear: 1, axe: 4, lcav: 1 }, mix: { spear: 2, sword: 1, axe: 2, archer: 1 } };
 
-  const TASKS = [
-    { id: 't1', kind: 'level', what: 'sawmill', n: 1, reward: { wood: 60, stone: 60 } },
-    { id: 't2', kind: 'level', what: 'quarry', n: 1, reward: { wood: 80, stone: 40 } },
-    { id: 't3', kind: 'level', what: 'houses', n: 1, reward: { wood: 80, stone: 60 } },
-    { id: 't4', kind: 'level', what: 'farm', n: 1, reward: { wood: 60, silver: 40 } },
-    { id: 't5', kind: 'level', what: 'mine', n: 1, reward: { stone: 100, silver: 60 } },
-    { id: 't6', kind: 'level', what: 'sawmill', n: 2, reward: { stone: 120 } },
-    { id: 't7', kind: 'level', what: 'fishery', n: 1, reward: { wood: 100, silver: 40 } },
-    { id: 't8', kind: 'people', n: 12, reward: { silver: 120 } },
-    { id: 't9', kind: 'level', what: 'hall', n: 1, reward: { wood: 200, stone: 200, silver: 100 } },
-    { id: 't10', kind: 'level', what: 'store', n: 1, reward: { stone: 250 } },
-    { id: 't11', kind: 'level', what: 'market', n: 1, reward: { wood: 200, silver: 80 } },
-    { id: 't12', kind: 'level', what: 'smithy', n: 1, reward: { wood: 200, silver: 80 } },
-    { id: 't13', kind: 'level', what: 'tavern', n: 1, reward: { silver: 200 } },
-    { id: 't14', kind: 'level', what: 'mine', n: 3, reward: { wood: 300 } },
-    { id: 't15', kind: 'people', n: 25, reward: { silver: 250 } },
-    { id: 't16', kind: 'level', what: 'hall', n: 2, reward: { wood: 400, stone: 400 } },
-    { id: 't17', kind: 'level', what: 'barracks', n: 1, reward: { silver: 300, wood: 200 } },
-    { id: 't18', kind: 'army', n: 5, reward: { silver: 300 } },
-    { id: 't19', kind: 'level', what: 'lodge', n: 1, reward: { stone: 300 } },
-    { id: 't20', kind: 'level', what: 'windmill', n: 1, reward: { silver: 300 } },
-    { id: 't21', kind: 'level', what: 'hall', n: 3, reward: { wood: 800, stone: 800 } },
-    { id: 't22', kind: 'level', what: 'stables', n: 1, reward: { wood: 600 } },
-    { id: 't23', kind: 'level', what: 'vineyard', n: 1, reward: { stone: 900 } },
-    { id: 't24', kind: 'people', n: 45, reward: { silver: 700 } },
-    { id: 't25', kind: 'level', what: 'houses', n: 6, reward: { wood: 900, stone: 700 } },
-    { id: 't26', kind: 'level', what: 'hall', n: 4, reward: { wood: 1500, stone: 1500, silver: 800 } },
-    { id: 't27', kind: 'level', what: 'castle', n: 1, reward: { silver: 2000 } },
-    { id: 't28', kind: 'army', n: 40, reward: { silver: 2500 } },
-    { id: 't29', kind: 'people', n: 90, reward: { silver: 2500 } },
-    { id: 't30', kind: 'level', what: 'hall', n: 6, reward: { wood: 5000, stone: 5000, silver: 3000 } },
-    { id: 't31', kind: 'level', what: 'castle', n: 5, reward: { wood: 12000, stone: 12000 } },
-    { id: 't32', kind: 'level', what: 'hall', n: 10, reward: { wood: 30000, stone: 30000, silver: 20000 } },
-    /* the realm: strongholds, the harbour, the islands. kinds: forts (hold n strongholds), town (found it), raid (plunder that camp once) */
-    { id: 't33', kind: 'forts', n: 1, reward: { silver: 4000 } },
-    { id: 't34', kind: 'town', what: 'port', n: 1, reward: { wood: 4000, stone: 4000 } },
-    { id: 't35', kind: 'level', what: 'pdock', n: 1, reward: { wood: 1500, silver: 800 } },
-    { id: 't36', kind: 'level', what: 'phouses', n: 1, reward: { stone: 1500, silver: 800 } },
-    { id: 't37', kind: 'level', what: 'ptrade', n: 1, reward: { wood: 2000, stone: 2000 } },
-    { id: 't38', kind: 'level', what: 'phall', n: 2, reward: { wood: 3000, stone: 3000, silver: 1500 } },
-    { id: 't39', kind: 'level', what: 'pyard', n: 1, reward: { silver: 4000 } },
-    { id: 't40', kind: 'raid', what: 'c14', n: 1, reward: { wood: 5000, stone: 5000 } },
-    { id: 't41', kind: 'level', what: 'pware', n: 3, reward: { wood: 6000, stone: 6000 } },
-    { id: 't42', kind: 'forts', n: 3, reward: { silver: 9000 } },
-    { id: 't43', kind: 'level', what: 'plight', n: 1, reward: { silver: 6000 } },
-    { id: 't44', kind: 'level', what: 'phall', n: 5, reward: { wood: 12000, stone: 12000, silver: 8000 } },
-    { id: 't45', kind: 'raid', what: 'c13', n: 1, reward: { silver: 15000 } },
-    { id: 't46', kind: 'level', what: 'pyard', n: 5, reward: { wood: 15000, stone: 10000 } },
-    { id: 't47', kind: 'forts', n: 6, reward: { wood: 20000, stone: 20000, silver: 20000 } },
-    { id: 't48', kind: 'level', what: 'phall', n: 10, reward: { wood: 40000, stone: 40000, silver: 25000 } },
-    { id: 't49', kind: 'raid', what: 'c16', n: 1, reward: { silver: 60000 } },
-    { id: 't50', kind: 'forts', n: 12, reward: { wood: 100000, stone: 100000, silver: 100000 } },
-    /* the mountain town and research */
-    { id: 't51', kind: 'tech', n: 6, reward: { silver: 20000 } },
-    { id: 't52', kind: 'town', what: 'mount', n: 1, reward: { wood: 30000, stone: 30000 } },
-    { id: 't53', kind: 'level', what: 'mmine', n: 1, reward: { wood: 12000, silver: 8000 } },
-    { id: 't54', kind: 'level', what: 'mpasture', n: 1, reward: { stone: 12000, silver: 8000 } },
-    { id: 't55', kind: 'level', what: 'msmelt', n: 1, reward: { wood: 15000, stone: 15000 } },
-    { id: 't56', kind: 'level', what: 'mhall', n: 3, reward: { wood: 30000, stone: 30000, silver: 20000 } },
-    { id: 't57', kind: 'level', what: 'mmonk', n: 1, reward: { silver: 40000 } },
-    { id: 't58', kind: 'level', what: 'mtower', n: 5, reward: { wood: 50000, stone: 80000 } },
-    { id: 't59', kind: 'tech', n: 30, reward: { wood: 120000, stone: 120000, silver: 120000 } },
-    { id: 't60', kind: 'level', what: 'mhall', n: 10, reward: { wood: 200000, stone: 200000, silver: 150000 } },
-    /* the fishing town in the delta */
-    { id: 't61', kind: 'town', what: 'delta', n: 1, reward: { wood: 80000, stone: 60000 } },
-    { id: 't62', kind: 'level', what: 'dfish', n: 1, reward: { wood: 30000, silver: 20000 } },
-    { id: 't63', kind: 'level', what: 'dreed', n: 1, reward: { stone: 30000, silver: 20000 } },
-    { id: 't64', kind: 'level', what: 'dsmoke', n: 1, reward: { wood: 40000, stone: 40000 } },
-    { id: 't65', kind: 'level', what: 'dhall', n: 3, reward: { wood: 80000, stone: 80000, silver: 50000 } },
-    { id: 't66', kind: 'level', what: 'dsalt', n: 3, reward: { silver: 100000 } },
-    { id: 't67', kind: 'level', what: 'dferry', n: 5, reward: { wood: 150000, stone: 150000 } },
-    { id: 't68', kind: 'level', what: 'dhall', n: 10, reward: { wood: 400000, stone: 400000, silver: 300000 } }
+  /* ====== Dukáty (the bonus currency), Královská přízeň (VIP), packages, the building queue ======
+     EVERY price and amount of these systems lives in this one table, so it can be tuned in one place.
+     Dukáty are earned only by playing: there is no purchase anywhere. The aim is that an active player earns roughly
+     30-60 a day (daily reward ~4, three daily tasks 16, weekly goals ~9, defences, finds, guided tasks, badges and
+     first-time achievements the rest) and a casual one 10-20 (daily reward and a daily task or two). */
+  const ECON = {
+    /* ---- income ---- */
+    daily: [2, 2, 3, 3, 4, 4, 10],                  // dukáty with the daily reward, by the day of the streak
+    dailyPack: { 2: 'p_wood_s', 4: 'p_stone_s', 6: 'p_silver_s', 7: 'p_all_m' },   // packages that come with it on those days
+    quest: { n: 3, duc: 4, share: .04, all: { duc: 4, item: 'p_all_s' } },   // daily tasks: how many a day, dukáty each, resources each (share of the storage), the bonus for doing all of them
+    week: { n: 3, duc: 20, item: 'p_all_m' },       // weekly realm goals: how many, dukáty and the package for each
+    first: { ham: 10, fort: 10, conquer: 20, region: 8 },   // first village founded / first stronghold / first conquered village / each new region reached
+    defence: 2, siege: 3,                           // a neighbour's raid held off / a siege of your stronghold held off
+    find: { raid: .08, raidDuc: [1, 3], raidPack: .05, mission: .5, missionDuc: [2, 6] },   // a won manual raid: chance of dukáty (from-to) and of a small package; hero missions: the same for the missions helper
+    feat: [2, 4, 8],                                // badges: the first, second and third badge of one kind
+    migrate: 60,                                    // the most an older save gets at once for guided tasks it had already done
+    /* ---- prices ---- */
+    vip: { 1: 30, 7: 180, 30: 600 },                // Královská přízeň: days -> dukáty (a week = what an active player earns in 4-5 days)
+    finish: { per: 600, min: 1, cap: 30, free: 300 },   // "finish now": 1 dukát per started `per` seconds, at least `min`, at most `cap`; the last `free` seconds of a construction are free for everyone
+    pack: { s: { hours: 1, price: 3 }, m: { hours: 4, price: 10 }, l: { hours: 12, price: 25 }, all: .6, allPrice: 1.6, floor: 400 },   // packages: hours of the realm's own hourly output of that resource (never counted below `floor` an hour); the mixed one gives `all` x the hours of each resource for `allPrice` x the price
+    rename: 5, look: 10, carts: 2, streak: 5, streakDays: 3,   // rename a village (the first time is free), change its look, call empty carts home, keep the daily streak after up to `streakDays` missed days
+    /* ---- what Královská přízeň changes ---- */
+    vipProd: .2, vipCart: .5,                       // output of wood, stone and silver; what a cart carries
+    queue: 2, vipQueue: 5, refund: .7,              // constructions per settlement (running + waiting) without / with VIP; share returned when a STARTED construction is cancelled (a waiting one returns everything)
+    auto: { range: [15, 30, 60, 120], keep: 0 }     // automatic raiding: the reach offered (minutes of infantry on the march) and the default home reserve
+  };
+  /* Daily tasks and weekly realm goals. Each counts a lifetime counter from the moment it was dealt.
+     k = the counter; n = [base, + per village level]; hours = instead: that many hours of the realm's output; need = when it may be dealt
+     (a building that must stand, 'many' = more than one settlement, 'chain' = guided tasks left, 'inc' = an attack is announced). */
+  const QUESTS = {
+    day: [
+      { id: 'q_built', k: 'built', n: [2, .15] }, { id: 'q_made', k: 'made', hours: 4 }, { id: 'q_tasks', k: 'tasks', n: [2, 0], need: 'chain' },
+      { id: 'q_wins', k: 'wins', n: [3, 1], need: 'barracks' }, { id: 'q_loot', k: 'loot', hours: 1.5, need: 'barracks' }, { id: 'q_trained', k: 'trained', n: [5, 3], need: 'barracks' },
+      { id: 'q_scouts', k: 'scouts', n: [1, .2], need: 'stables' }, { id: 'q_carts', k: 'carts', n: [2, .2], need: 'many' }, { id: 'q_events', k: 'events', n: [1, 0], need: 'hall' },
+      { id: 'q_study', k: 'studied', n: [1, 0], need: 'smithy' }, { id: 'q_def', k: 'defended', n: [1, 0], need: 'inc' }
+    ],
+    week: [
+      { id: 'q_built', k: 'built', n: [10, 1] }, { id: 'q_made', k: 'made', hours: 60 }, { id: 'q_tasks', k: 'tasks', n: [6, 0], need: 'chain' },
+      { id: 'q_wins', k: 'wins', n: [25, 6], need: 'barracks' }, { id: 'q_loot', k: 'loot', hours: 20, need: 'barracks' }, { id: 'q_trained', k: 'trained', n: [40, 12], need: 'barracks' },
+      { id: 'q_hauled', k: 'hauled', hours: 10, need: 'many' }, { id: 'q_def', k: 'defended', n: [2, 0], need: 'barracks' }, { id: 'q_study', k: 'studied', n: [3, 0], need: 'smithy' },
+      { id: 'q_quests', k: 'quests', n: [9, 0] }
+    ]
+  };
+
+  /* The guided tasks. Several chains run side by side (a chain opens when its `need` is met), each is worked through in order;
+     the settlement screen always shows one next step: a finished one waiting to be collected, otherwise the open step with the
+     lowest `at` (roughly the village level it belongs to).
+     step: id, at, kind, what, n, reward (resources into the settlement being looked at), and optionally duc (dukáty), item (a
+     package or another item), go (where a tap leads: a building, 'region', 'farm', 'moves', 'pan', 'vip', 'hero', 'items').
+     kinds: level (building `what` at level n), people, army, forts (held), tech (research levels), town (founded), raid (camp
+     `what` beaten once), stat (lifetime counter `what` >= n), did (the player has done `what` once: see `mark` in engine.js),
+     units (owns n of unit `what`), hams (small villages), hamn (buildings standing in one small village), hamb (building
+     `what` at level n in a small village), regions (regions of the world reached, the home one included).
+     A text `tk_<id>` names a step that the kind cannot name by itself; `th_<id>` tells how to do it. */
+  const st = (id, at, kind, what, n, reward, more) => Object.assign({ id, at, kind, what, n, reward: reward || {} }, more || {});
+  const CHAINS = [
+    { id: 'start', steps: [
+      st('t1', 0, 'level', 'sawmill', 1, { wood: 60, stone: 60 }), st('t2', 0, 'level', 'quarry', 1, { wood: 80, stone: 40 }), st('t3', 0, 'level', 'houses', 1, { wood: 80, stone: 60 }),
+      st('t4', 0, 'level', 'farm', 1, { wood: 60, silver: 40 }), st('t5', 0, 'level', 'mine', 1, { stone: 100, silver: 60 }),
+      st('g_queue', 0, 'did', 'queue', 1, { wood: 120, stone: 100 }, { duc: 3, go: 'list' }),
+      st('t6', 0, 'level', 'sawmill', 2, { stone: 120 }), st('t7', 0, 'level', 'fishery', 1, { wood: 100, silver: 40 }), st('t8', 0, 'people', null, 12, { silver: 120 }),
+      st('t9', 1, 'level', 'hall', 1, { wood: 200, stone: 200, silver: 100 }, { duc: 5 }), st('t10', 1, 'level', 'store', 1, { stone: 250 }), st('t11', 1, 'level', 'market', 1, { wood: 200, silver: 80 }),
+      st('t12', 1, 'level', 'smithy', 1, { wood: 200, silver: 80 }), st('t13', 1, 'level', 'tavern', 1, { silver: 200 }), st('t14', 1, 'level', 'mine', 3, { wood: 300 }), st('t15', 1, 'people', null, 25, { silver: 250 }),
+      st('t16', 2, 'level', 'hall', 2, { wood: 400, stone: 400 }, { duc: 8, item: 'p_all_s' }), st('t20', 2, 'level', 'windmill', 1, { silver: 300 }),
+      st('t21', 3, 'level', 'hall', 3, { wood: 800, stone: 800 }, { duc: 8 }), st('t23', 3, 'level', 'vineyard', 1, { stone: 900 }), st('t24', 3, 'people', null, 45, { silver: 700 }), st('t25', 3, 'level', 'houses', 6, { wood: 900, stone: 700 }),
+      st('t26', 4, 'level', 'hall', 4, { wood: 1500, stone: 1500, silver: 800 }, { duc: 10, item: 'p_all_s' }), st('t29', 5, 'people', null, 90, { silver: 2500 }),
+      st('t30', 6, 'level', 'hall', 6, { wood: 5000, stone: 5000, silver: 3000 }, { duc: 10, item: 'p_all_m' }), st('t51', 7, 'tech', null, 6, { silver: 20000 }, { duc: 5 }),
+      st('t32', 10, 'level', 'hall', 10, { wood: 30000, stone: 30000, silver: 20000 }, { duc: 15, item: 'p_all_l' }), st('t59', 14, 'tech', null, 30, { wood: 120000, stone: 120000, silver: 120000 }, { duc: 15 })
+    ] },
+    /* soldiers, the first raids, the raid helper, scouting, the movement overview, Královská přízeň */
+    { id: 'war', need: { hall: 2 }, steps: [
+      st('t17', 2, 'level', 'barracks', 1, { wood: 500, stone: 300, silver: 200 }), st('t18', 2, 'army', null, 15, { wood: 400, stone: 300, silver: 300 }),
+      st('g_raid', 2, 'stat', 'wins', 1, { wood: 600, stone: 400, silver: 300 }, { duc: 6, go: 'region' }),
+      st('g_tpl', 2, 'did', 'tpl', 1, { silver: 200 }, { go: 'farm' }), st('g_send', 2, 'did', 'farmSend', 1, { wood: 300, silver: 200 }, { go: 'farm' }),
+      st('g_rep', 2, 'did', 'repeat', 1, { wood: 400, stone: 400 }, { duc: 5, go: 'farm' }), st('g_moves', 2, 'did', 'moves', 1, { silver: 300 }, { go: 'moves' }),
+      st('t19', 2, 'level', 'lodge', 1, { stone: 300 }), st('t22', 3, 'level', 'stables', 1, { wood: 600 }),
+      st('g_scout', 3, 'stat', 'scouts', 1, { silver: 500 }, { duc: 4, go: 'region' }),
+      st('g_vip', 3, 'did', 'vip', 1, { wood: 500, stone: 500, silver: 300 }, { item: 'p_all_s', go: 'vip' }), st('g_auto', 3, 'did', 'auto', 1, { silver: 600 }, { duc: 3, go: 'farm' }),
+      st('t27', 4, 'level', 'castle', 1, { silver: 2000 }), st('t28', 4, 'army', null, 40, { silver: 2500 }),
+      st('g_def', 6, 'stat', 'defended', 1, { wood: 1500, stone: 1500 }, { duc: 3, go: 'moves' }),
+      st('t31', 6, 'level', 'castle', 5, { wood: 12000, stone: 12000 }), st('g_w100', 8, 'stat', 'wins', 100, { silver: 20000 }, { duc: 10, go: 'farm' })
+    ] },
+    /* the first village, building in it, carts, moving soldiers, walls, support */
+    { id: 'realm', need: { hall: 4 }, steps: [
+      st('g_noble', 4, 'units', 'noble', 1, { silver: 2000 }, { go: 'hall' }), st('g_spot', 4, 'did', 'spot', 1, { wood: 1000, stone: 1000 }, { go: 'region' }),
+      st('g_ham', 4, 'hams', null, 1, { wood: 2000, stone: 2000, silver: 1000 }, { item: 'p_all_m', go: 'region' }), st('g_hamn', 4, 'hamn', null, 2, { wood: 1500, stone: 1500 }, { go: 'pan' }),
+      st('g_haul', 4, 'did', 'haul', 1, { silver: 1500 }, { duc: 3, go: 'pan' }), st('g_shift', 4, 'did', 'shift', 1, { silver: 1500 }, { duc: 3, go: 'pan' }),
+      st('g_hwall', 5, 'hamb', 'hwall', 1, { stone: 3000 }, { go: 'pan' }), st('g_ham3', 6, 'hams', null, 3, { wood: 8000, stone: 8000, silver: 5000 }, { duc: 8, go: 'region' }),
+      st('g_help', 9, 'did', 'help', 1, { silver: 4000 }, { duc: 5, go: 'moves' })
+    ] },
+    /* strongholds, a neighbour's village, new regions */
+    { id: 'conq', need: { hall: 5 }, steps: [
+      st('t33', 5, 'forts', null, 1, { silver: 4000 }, { go: 'region' }), st('g_conq', 6, 'stat', 'conquered', 1, { wood: 8000, stone: 8000, silver: 6000 }, { item: 'p_all_m', go: 'region' }),
+      st('g_reg', 6, 'regions', null, 2, { silver: 6000 }, { go: 'region' }), st('t42', 7, 'forts', null, 3, { silver: 9000 }, { duc: 5, go: 'region' }),
+      st('g_reg4', 9, 'regions', null, 4, { wood: 15000, stone: 15000 }, { go: 'region' }), st('t47', 10, 'forts', null, 6, { wood: 20000, stone: 20000, silver: 20000 }, { duc: 10, go: 'region' }),
+      st('t50', 14, 'forts', null, 12, { wood: 100000, stone: 100000, silver: 100000 }, { duc: 20, go: 'region' })
+    ] },
+    /* the harbour, ships and the sea */
+    { id: 'sea', need: { hall: 8 }, steps: [
+      st('t34', 8, 'town', 'port', 1, { wood: 4000, stone: 4000 }, { duc: 5, go: 'region' }), st('t35', 8, 'level', 'pdock', 1, { wood: 1500, silver: 800 }), st('t36', 8, 'level', 'phouses', 1, { stone: 1500, silver: 800 }),
+      st('t37', 8, 'level', 'ptrade', 1, { wood: 2000, stone: 2000 }), st('t38', 8, 'level', 'phall', 2, { wood: 3000, stone: 3000, silver: 1500 }), st('t39', 8, 'level', 'pyard', 1, { silver: 4000 }),
+      st('g_barge', 8, 'units', 'barge', 1, { wood: 2000 }, { go: 'pyard' }), st('g_sea', 9, 'stat', 'seaWins', 1, { wood: 5000, stone: 5000 }, { duc: 5, go: 'region' }),
+      st('t41', 9, 'level', 'pware', 3, { wood: 6000, stone: 6000 }), st('t43', 9, 'level', 'plight', 1, { silver: 6000 }), st('t44', 10, 'level', 'phall', 5, { wood: 12000, stone: 12000, silver: 8000 }, { duc: 5 }),
+      st('t45', 11, 'raid', 'c13', 1, { silver: 15000 }), st('t46', 11, 'level', 'pyard', 5, { wood: 15000, stone: 10000 }), st('t48', 12, 'level', 'phall', 10, { wood: 40000, stone: 40000, silver: 25000 }, { duc: 10 }),
+      st('t49', 13, 'raid', 'c16', 1, { silver: 60000 }), st('g_hport', 13, 'hamb', 'hport', 1, { wood: 10000, stone: 10000 }, { duc: 5, go: 'pan' })
+    ] },
+    { id: 'mount', need: { hall: 13 }, steps: [
+      st('t52', 13, 'town', 'mount', 1, { wood: 30000, stone: 30000 }, { duc: 5, go: 'region' }), st('t53', 13, 'level', 'mmine', 1, { wood: 12000, silver: 8000 }), st('t54', 13, 'level', 'mpasture', 1, { stone: 12000, silver: 8000 }),
+      st('t55', 13, 'level', 'msmelt', 1, { wood: 15000, stone: 15000 }), st('t56', 14, 'level', 'mhall', 3, { wood: 30000, stone: 30000, silver: 20000 }), st('t57', 14, 'level', 'mmonk', 1, { silver: 40000 }),
+      st('t58', 15, 'level', 'mtower', 5, { wood: 50000, stone: 80000 }), st('t60', 16, 'level', 'mhall', 10, { wood: 200000, stone: 200000, silver: 150000 }, { duc: 10 })
+    ] },
+    { id: 'delta', need: { hall: 14 }, steps: [
+      st('t61', 14, 'town', 'delta', 1, { wood: 80000, stone: 60000 }, { duc: 5, go: 'region' }), st('t62', 14, 'level', 'dfish', 1, { wood: 30000, silver: 20000 }), st('t63', 14, 'level', 'dreed', 1, { stone: 30000, silver: 20000 }),
+      st('t64', 14, 'level', 'dsmoke', 1, { wood: 40000, stone: 40000 }), st('t65', 15, 'level', 'dhall', 3, { wood: 80000, stone: 80000, silver: 50000 }), st('t66', 15, 'level', 'dsalt', 3, { silver: 100000 }),
+      st('t67', 16, 'level', 'dferry', 5, { wood: 150000, stone: 150000 }), st('t68', 17, 'level', 'dhall', 10, { wood: 400000, stone: 400000, silver: 300000 }, { duc: 10 })
+    ] },
+    /* the hero's missions: this chain stays closed until the missions exist (the missions helper sets FEATURES.missions and
+       calls G.mark('mission') when the first one is sent, G.mark('missionWon') when one succeeds) */
+    { id: 'hero', need: { feature: 'missions' }, steps: [
+      st('g_mis', 3, 'did', 'mission', 1, { silver: 1000 }, { duc: 5, go: 'hero' }), st('g_mis2', 4, 'did', 'missionWon', 1, { silver: 3000 }, { duc: 5, item: 'p_all_s', go: 'hero' })
+    ] }
   ];
+  const FEATURES = { missions: false };   // parts of the game that later helpers switch on
+  const TASKS = CHAINS.reduce((a, c) => a.concat(c.steps), []);   // every guided step in one list
   /* Things that happen in the village now and then. gain: hours of your own output of that resource, given at once;
      boost: prod = all output x mult, grow = settlers arrive x mult, for `mins`; people: settlers who join if there is room. */
   const EVENTS = [
@@ -481,6 +536,8 @@
     i_truce: { pic: 'art/items/i_truce.jpg' },      // no raids or sieges against you for eight hours
     i_horn: { pic: 'art/items/i_horn.jpg' }            // the next attack you send fights 20 % harder
   };
+  /* Resource packages ("zásilky"): opened into the settlement being looked at; sizes and prices are in ECON.pack */
+  for (const res of ['wood', 'stone', 'silver', 'all']) for (const size of ['s', 'm', 'l']) ITEMS['p_' + res + '_' + size] = { pic: 'art/items/pack-' + res + '.jpg', pack: { res, size } };
   /* A tribe's totem: the one bonus all its members share. It starts at 8 % and gains 1 % with each tribe level. */
   const TOTEMS = ['wood', 'stone', 'silver', 'war', 'guard', 'trade'];
   /* three tribes the neighbours have founded themselves (for the tribe ranking) */
@@ -491,7 +548,7 @@
      GEAR values = the bonus of quality 1, 2, 3 (weapon: attack, armour: defence, charm: loot carried home). */
   const HEROES = ['knight', 'huntress', 'steward'];
   const GEAR = { weapon: [.04, .08, .14], armour: [.04, .08, .14], charm: [.1, .2, .35] };
-  /* Badges: [id, what is counted, how many, reward]. Counted: lifetime stats, or towns / forts / tech / hero level / tribe. */
+  /* Badges: [id, what is counted, how many, reward] (every badge also pays dukáty: ECON.feat). Counted: lifetime stats, or towns / forts / tech / hero level / tribe. */
   const FEATS = [
     ['f_build1', 'built', 10, { silver: 300 }], ['f_build2', 'built', 60, { silver: 4000 }], ['f_build3', 'built', 200, { item: 'i_builders' }],
     ['f_train1', 'trained', 50, { silver: 500 }], ['f_train2', 'trained', 500, { item: 'i_drill' }], ['f_train3', 'trained', 3000, { silver: 30000 }],
@@ -878,6 +935,162 @@
     mRealmSub: '{n} settlements · everything on one screen', realm: 'Estate'
   });
 
+  /* Dukáty, Královská přízeň, packages, the building queue, the tasks sheet, the small harbour */
+  Object.assign(TEXT.cs, {
+    packLost: 'nevejde se {n}', dayN: 'den {n}', hamRazeBusy: 'Na téhle parcele se staví nebo čeká stavba – nejdřív ji zruš', packBuyFor: 'Koupit',
+    autoTplL: 'Oddíl', sendAllS: '{k} všude', cartsHomeS: 'Domů',
+    duc: 'Dukáty', duc1: 'dukát', duc2: 'dukáty', duc5: 'dukátů', ducLog: 'Účet dukátů', ducNone: 'Zatím tu není žádný pohyb.', ducLack: 'Chybí ti dukáty: máš {n}, potřebuješ {m}',
+    ducSub: 'Dukáty se nedají koupit za peníze. Získáš je jen hraním – a utratíš, za co chceš.',
+    ducHow: 'Kde je získáš', ducHowL: 'denní odměna a série dní · denní úkoly a týdenní cíle · průvodce a odznaky · první vesnice, první tvrz, první dobytá vesnice, každý nový kraj · ubráněný nájezd · vzácný nález z výpravy, kterou pošleš sám',
+    ducUse: 'Za co je utratíš', ducUseL: 'Královská přízeň · okamžité dokončení stavby, výzkumu nebo výcviku · zásilky surovin · přejmenování a nový vzhled vesnice · přivolání povozů · zachování série denní odměny',
+    ducBal: 'Máš', ducLast: 'Posledních {n} pohybů',
+    dl_daily: 'Denní odměna', dl_task: 'Úkol', dl_quest: 'Denní úkol', dl_questAll: 'Všechny denní úkoly', dl_week: 'Týdenní cíl', dl_feat: 'Odznak', dl_ham: 'První založená vesnice', dl_fort: 'První dobytá tvrz', dl_conquer: 'První dobytá vesnice',
+    dl_region: 'Nový kraj', dl_defence: 'Ubráněný nájezd', dl_siege: 'Ubráněná tvrz', dl_raid: 'Nález z výpravy', dl_mission: 'Nález z mise hrdiny', dl_old: 'Dříve splněné úkoly', dl_vip: 'Královská přízeň', dl_finish: 'Dokončeno ihned', dl_buy: 'Koupená zásilka',
+    dl_rename: 'Přejmenování vesnice', dl_look: 'Nový vzhled vesnice', dl_carts: 'Povozy přivolány domů', dl_streak: 'Zachovaná série dní', dl_gift: 'Dar',
+    vip: 'Královská přízeň', vipShort: 'Přízeň', vipOn: 'Přízeň platí ještě', vipOff: 'Královskou přízeň teď nemáš', vipSub: 'Král drží nad tvým panstvím ochrannou ruku. Přízeň se získává za dukáty z hraní – nikdy za peníze. Čas se sčítá.',
+    vipD1: '1 den', vipD7: '7 dní', vipD30: '30 dní', vipGet: 'Získat', vipMore: 'Prodloužit', vipBought: 'Královská přízeň: +{n}', vipPerks: 'Co přízeň dává', vipNow: 'platí', vipWould: 'dala by ti',
+    vp_prod: 'Výroba +{p} % ve všech osadách', vp_prodN: '+{w} dřeva, +{s} kamene a +{g} stříbra za hodinu',
+    vp_auto: 'Automatické nájezdy', vp_autoN: 'Vybraný oddíl jezdí sám z každé osady na poražené tábory v dosahu – i když je hra zavřená. Teď v dosahu: {n} táborů.', vp_autoOn: 'zapnuto, jezdí na {n} táborů', vp_autoOff: 'vypnuto – zapneš je v pomocníkovi rabování',
+    vp_queue: 'Delší stavební fronta', vp_queueN: '{a} staveb za sebou v každé osadě místo {b}', vp_cart: 'Povozy uvezou o polovinu víc', vp_cartN: '{a} místo {b} na vůz · všechny povozy panství dohromady {n}',
+    vp_tpl: 'Třetí oddíl v pomocníkovi rabování', vp_tplN: 'oddíl C vedle A a B', needVip: 'Jen s Královskou přízní', vipEnd: 'Královská přízeň skončila',
+    finNow: 'Dokončit ihned', finFree: 'Dokončit zdarma', finDone: 'Dokončeno', finNone: 'Není co dokončit', finFreeSub: 'posledních 5 minut stavby je zdarma',
+    queueT: 'Stavební fronta', queueAdd: 'Zařadit do fronty', queueLv: 'úroveň {n}', queueFull: 'Fronta je plná ({n}). S Královskou přízní se do ní vejde {m} staveb.', queueFullV: 'Fronta je plná ({n})', queueWait: 'čeká ve frontě', queueRun: 'staví se',
+    qCancel: 'Zrušit', qCancelSure: 'Zrušit rozestavěnou stavbu? Vrátí se {p} % surovin.', qCancelled: 'Zrušeno, suroviny se vrátily', queued: 'Zařazeno do fronty', queueMore: '+{n} ve frontě', queueHint: 'Zařazená stavba se zaplatí hned a začne sama, až na ni přijde řada. Dokud čeká, zrušíš ji bez ztráty.', queueEmpty: 'Fronta je prázdná',
+    needQueueLv: 'Budova na cílovou úroveň ještě nedosáhne', hamBusy: 'Fronta vesnice je plná', busy: 'Stavební fronta je plná',
+    tools: 'Předměty', packs: 'Zásilky', packOpen: 'Otevřít', packBuy: 'Koupit', packSub: 'Zásilku otevřeš, kdy chceš – do osady, ve které právě jsi ({b}). Jejich velikost roste s výrobou tvého panství. Přicházejí za úkoly a odměny; koupit jdou za dukáty.',
+    packOver: 'Do skladu se nevejde {n}. Otevřít i tak?', packGot: 'Zásilka otevřena', packNow: 'teď', packHours: '{h} h výroby', packBought: 'Koupeno', noItem: 'Tenhle předmět nemáš',
+    pk_wood: 'dřeva', pk_stone: 'kamene', pk_silver: 'stříbra', pk_all: 'surovin', pz_s: 'Malá zásilka', pz_m: 'Zásilka', pz_l: 'Velká zásilka',
+    hamRenameFree: 'Přejmenovat (poprvé zdarma)', hamLook: 'Vzhled', hamLookT: 'Vzhled vesnice', hamLookSub: 'Vyber krajinu, do které se vesnice přestaví. Budovy, zásoby i bonusy krajiny zůstanou.', hamLookNow: 'nynější', hamLookDone: 'Vesnice má nový vzhled',
+    cartsHome: 'Zavolat povozy domů', cartsHomeSub: '{n} prázdných povozů je na cestě zpět', cartsBack: 'Povozy jsou doma', cartsNone: 'Žádné prázdné povozy nejsou na cestě',
+    dailyKeep: 'Zachovat sérii · den {n}', dailyMissed: 'Vynechal jsi den, série by začala znovu od začátku. Za dukáty v ní můžeš pokračovat.', dailyFrom1: 'Vyzvednout (den 1)',
+    tasksT: 'Úkoly', tabGuide: 'Průvodce', tabDay: 'Denní', tabWeek: 'Týdenní', chLocked: 'Otevře se: {b}', chDone: 'Vše splněno', chStep: '{n} z {m}', show: 'Ukázat', taskNext: 'Další krok', taskGot: 'Odměna',
+    ch_start: 'Osada', ch_war: 'Vojsko a nájezdy', ch_realm: 'Vesnice a panství', ch_conq: 'Výboje', ch_sea: 'Přístav a moře', ch_mount: 'Horské město', ch_delta: 'Rybářské město', ch_hero: 'Hrdina',
+    dayLeft: 'Nové úkoly za', weekLeft: 'Nové cíle za', questAll: 'Bonus za všechny dnešní úkoly', questSub: 'Tři úkoly na každý den. Počítá se od chvíle, kdy přišly.', weekSub: 'Větší cíle pro celé panství. Na každý je celý týden.', questNone: 'Dnes už nic dalšího.',
+    q_built: 'Dokonči {n} staveb', q_made: 'Vyrob v osadách {n} surovin', q_tasks: 'Splň {n} úkoly z průvodce', q_wins: 'Vyhraj {n} výprav', q_loot: 'Přivez domů {n} kořisti', q_trained: 'Vycvič {n} vojáků', q_scouts: 'Vyšli zvědy {n}×',
+    q_carts: 'Pošli {n} transportů povozy', q_events: 'Využij {n} událost', q_study: 'Dokonči {n} výzkum', q_def: 'Ubraň {n} nájezd', q_hauled: 'Převez povozy {n} surovin', q_quests: 'Splň {n} denních úkolů',
+    tk_g_queue: 'Zařaď druhou stavbu do fronty', th_g_queue: 'Dej stavět jednu budovu a hned vyber další: zaplatí se a začne sama, až ta první skončí.',
+    tk_g_raid: 'Vyplen první tábor', th_g_raid: 'Otevři Mapu kraje, klepni na nejbližší tábor a pošli na něj všechny vojáky: čím větší přesila, tím menší ztráty. Tlačítko útoku předem ukáže, jak boj dopadne.',
+    tk_g_tpl: 'Nastav oddíl A v pomocníkovi rabování', th_g_tpl: 'Menu → Pomocník rabování → u oddílu A klepni na Upravit a zvol, kolik vojáků v něm jezdí.',
+    tk_g_send: 'Pošli oddíl A z pomocníka', th_g_send: 'V pomocníkovi rabování klepni u tábora na tlačítko A, nebo nahoře na „Poslat A všude“.',
+    tk_g_rep: 'Zapni u tábora opakování ↻', th_g_rep: 'Tlačítko ↻ u tábora: oddíl se tam vydá znovu pokaždé, když se vrátí – i když je hra zavřená. Po ztrátách se zastaví.',
+    tk_g_moves: 'Otevři Přehled pohybů', th_g_moves: 'Menu → Přehled pohybů: všechny výpravy na cestě, návraty i útoky, které jdou na tebe.',
+    tk_g_scout: 'Pošli zvěda na průzkum', th_g_scout: 'Ve stájích vycvič zvěda. Na mapě pak u tábora zvol Průzkum: uvidíš posádku, zásoby i to, jak rychle rostou.',
+    tk_g_vip: 'Vyzkoušej Královskou přízeň', th_g_vip: 'Za dukáty z úkolů si vezmi přízeň na 1 den: výroba +20 %, delší fronta, větší povozy a automatické nájezdy.',
+    tk_g_auto: 'Zapni automatické nájezdy', th_g_auto: 'V pomocníkovi rabování zapni přepínač Automatické nájezdy a nastav, kolik vojáků má zůstat doma.',
+    tk_g_def: 'Ubraň osadu před nájezdem', th_g_def: 'Nájezd je ohlášen předem. Měj doma vojáky a hradby – nebo si pošli posily z jiné osady.',
+    tk_g_w100: 'Vyhraj 100 výprav',
+    tk_g_noble: 'Vycvič šlechtice', th_g_noble: 'Šlechtic se cvičí v Kapli a radnici (od úrovně 4). Povede osadníky na místo, které vybereš.',
+    tk_g_spot: 'Prohlédni si místo pro vesnici', th_g_spot: 'Na Mapě kraje klepni na volnou zem. Uvidíš, co místo dává: les dřevo, skály kámen, voda jídlo a rychlé povozy – a jak je daleko.',
+    tk_g_ham: 'Založ první vesnici', th_g_ham: 'Na vybraném místě potvrď založení. Blízko domova se snáz brání a zásobuje, daleko otevírá nové tábory.',
+    tk_g_hamn: 'Postav ve vesnici dvě budovy', th_g_hamn: 'Vesnice má osm parcel a vlastní sklad. Začni skladem a tím, co zdejší krajina zvýhodňuje.',
+    tk_g_haul: 'Pošli povozy do jiné osady', th_g_haul: 'Panství nebo vesnice → Poslat suroviny. Každá osada má svůj sklad; povozy mezi nimi vozí, co je třeba.',
+    tk_g_shift: 'Přesuň vojáky mezi osadami', th_g_shift: 'Panství nebo vesnice → Přesunout vojsko. Posádka chrání jen osadu, ve které stojí.',
+    tk_g_hwall: 'Postav ve vesnici hradby', th_g_hwall: 'Hradby násobí obranu posádky. Vesnici bez hradeb a vojska nájezdník vybere.',
+    tk_g_ham3: 'Měj tři vesnice',
+    tk_g_help: 'Najdi podporu pro napadenou osadu', th_g_help: 'Až bude na některou osadu ohlášen útok: Přehled pohybů → Útoky na tebe → Najít podporu. Uvidíš, kdo stihne dorazit včas.',
+    tk_g_conq: 'Získej sousedovu vesnici', th_g_conq: 'Pošli s vojskem šlechtice na sousedovu vesnici. Každá vyhraná bitva sníží její věrnost; na nule je tvoje.',
+    tk_g_reg: 'Doraz do nového kraje', th_g_reg: 'Svět má osmnáct krajů. Kraj je tvůj „dosažený“, když v něm založíš vesnici nebo tam dorazí tvoje výprava či zvěd.',
+    tk_g_reg4: 'Doraz do čtyř krajů',
+    tk_g_barge: 'Postav převozní loď', th_g_barge: 'Lodě staví loděnice v přístavu – a malé lodě i přístaviště ve vesnici u moře.',
+    tk_g_sea: 'Vyplen tábor za mořem', th_g_sea: 'Na mapě vyber cíl za vodou. Vypluješ jen z osady, kde kotví lodě; vojáků smí být nejvýš tolik, kolik lodě pojmou.',
+    tk_g_hport: 'Postav přístaviště ve vesnici u moře', th_g_hport: 'Vesnice založená na pobřeží (značka lodi u bonusů krajiny) může mít malé přístaviště a stavět vlastní lodě.',
+    tk_g_mis: 'Vyšli hrdinu na první misi', tk_g_mis2: 'Vrať se z mise s úspěchem',
+    hport: 'Přístaviště', hd_hport: 'Malý přístav pro vesnici u moře: staví převozní lodě (od úrovně 5 i kogy), rybáři přidají trochu jídla a zboží se vozí podél břehu, takže zdejší povozy jsou rychlejší. Válečné galéry staví jen velká loděnice.',
+    hamCoastOnly: 'Přístaviště lze postavit jen ve vesnici na pobřeží', hamOne: 'Tahle budova může stát ve vesnici jen jednou', fx_cartFast: 'Povozy rychlejší',
+    needShips: 'Po moři – postav loděnici v přístavu nebo přístaviště ve vesnici u moře', needFleet: 'Přes moře potřebuješ lodě – postav je v loděnici nebo v přístavišti',
+    needFleetHere: 'Odsud lodě nevyplují. Kotví v přístavu a v pobřežních vesnicích – přesuň vojsko k nim, nebo si lodě postav v přístavišti zdejší vesnice u moře.',
+    tbCoast: 'pobřeží: přístaviště a lodě', tbCoastT: 'Pobřežní vesnice: může mít přístaviště, stavět malé lodě a vyplouvat přes moře',
+    d_pyard: 'Staví lodě, které vozí vojsko přes moře. Vyšší úroveň odemyká větší lodě a zrychluje stavbu i plavbu. Malé lodě postaví i přístaviště ve vesnici u moře; válečné galéry jen tady.',
+    ud_barge: 'Malá loď s plachtou a vesly. Převeze 25 vojáků přes moře a odveze trochu kořisti. Staví ji loděnice i vesnické přístaviště.',
+    autoT: 'Automatické nájezdy', autoSub: 'Oddíl {k} jezdí sám z každé osady na poražené tábory do {n} min pochodu, kdykoli je vojsko doma.', autoOn: 'Zapnuto', autoOff: 'Vypnuto', autoKeep: 'Doma nechat', autoKeepOf: 'vojáků v osadě {b}',
+    autoRange: 'Dosah', autoMin: '{n} min', autoRules: 'Nejede tam, kde poslední výprava prohrála. Po ztrátách cíl opustí. Nikdy nevezme vojáky pod domácí zálohu.', autoCount: 'Teď jezdí na {n} táborů.', autoStarted: 'Automatické nájezdy zapnuty', autoStopped: 'Automatické nájezdy vypnuty',
+    autoNeed: 'Automatické nájezdy patří ke Královské přízni.', sendAllC: 'Poslat C všude',
+    firstT: 'Poprvé', gotDuc: '+{n}', regionNew: 'Nový kraj: {b}', t_units: 'Měj jednotku: {b}', taskTap: 'Klepni a vyzvedni odměnu',
+    rg0: 'Lipový kraj', rg1: 'Východní marka', rg2: 'Dálný východ', rg3: 'Severní hvozdy', rg4: 'Východní stepi', rg5: 'Jižní nížina', rg6: 'Západní vrchy', rg7: 'Severozápadní pomezí', rg8: 'Jihozápadní pobřeží', rg9: 'Jihovýchodní zátoky',
+    rg10: 'Severovýchodní hory', rg11: 'Jižní souostroví', rg12: 'Ledový sever', rg13: 'Jižní moře', rg14: 'Sněžné pláně', rg15: 'Nejzazší východ', rg16: 'Severní výspa', rg17: 'Jižní výspa',
+    mTasksSub: 'průvodce, denní a týdenní', mVipSub: 'dukáty, účet a přízeň', mItemsSub: 'předměty a zásilky', itemsSub: 'Předměty a zásilky dostáváš za denní odměny, úkoly, odznaky a někdy je přiveze vojsko z výpravy.',
+    tip2: 'Úkol vlevo dole ti vždy poradí další krok. Všechny úkoly – průvodce, denní i týdenní – najdeš pod značkou ☰ vedle něj.',
+    tip4: 'Za úkoly dostáváš i dukáty: za ně je Královská přízeň, zásilky surovin nebo okamžité dokončení stavby. Koupit za peníze se nedají.'
+  });
+  Object.assign(TEXT.en, {
+    packLost: '{n} will not fit', dayN: 'day {n}', hamRazeBusy: 'Something is being built or queued on this plot – cancel it first', packBuyFor: 'Buy',
+    autoTplL: 'Party', sendAllS: '{k} everywhere', cartsHomeS: 'Home',
+    duc: 'Ducats', duc1: 'ducat', duc2: 'ducats', duc5: 'ducats', ducLog: 'Ducat ledger', ducNone: 'Nothing here yet.', ducLack: 'Not enough ducats: you have {n}, you need {m}',
+    ducSub: 'Ducats cannot be bought with money. You earn them only by playing – and spend them on what you like.',
+    ducHow: 'Where they come from', ducHowL: 'the daily reward and its streak · daily tasks and weekly goals · the guide and badges · your first village, first stronghold, first conquered village, every new region · a raid held off · a rare find on a raid you send yourself',
+    ducUse: 'What they buy', ducUseL: 'Royal Favour · finishing a construction, research or training at once · resource packages · renaming a village and giving it a new look · calling carts home · keeping the daily streak',
+    ducBal: 'You have', ducLast: 'The last {n} entries',
+    dl_daily: 'Daily reward', dl_task: 'Task', dl_quest: 'Daily task', dl_questAll: 'All daily tasks', dl_week: 'Weekly goal', dl_feat: 'Badge', dl_ham: 'First village founded', dl_fort: 'First stronghold taken', dl_conquer: 'First village conquered',
+    dl_region: 'New region', dl_defence: 'Raid held off', dl_siege: 'Stronghold held', dl_raid: 'Found on a raid', dl_mission: 'Found on a hero mission', dl_old: 'Tasks done earlier', dl_vip: 'Royal Favour', dl_finish: 'Finished at once', dl_buy: 'Package bought',
+    dl_rename: 'Village renamed', dl_look: 'New village look', dl_carts: 'Carts called home', dl_streak: 'Streak kept', dl_gift: 'Gift',
+    vip: 'Royal Favour', vipShort: 'Favour', vipOn: 'Favour lasts another', vipOff: 'You do not have the Royal Favour now', vipSub: 'The king holds his hand over your realm. The Favour is paid in ducats earned by playing – never with money. Time adds up.',
+    vipD1: '1 day', vipD7: '7 days', vipD30: '30 days', vipGet: 'Get', vipMore: 'Extend', vipBought: 'Royal Favour: +{n}', vipPerks: 'What the Favour gives', vipNow: 'active', vipWould: 'it would give you',
+    vp_prod: 'Output +{p} % in every settlement', vp_prodN: '+{w} wood, +{s} stone and +{g} silver an hour',
+    vp_auto: 'Automatic raiding', vp_autoN: 'The chosen party rides by itself from every settlement to the beaten camps in reach – even while the game is closed. In reach now: {n} camps.', vp_autoOn: 'on, riding to {n} camps', vp_autoOff: 'off – switch it on in the raid helper',
+    vp_queue: 'A longer building queue', vp_queueN: '{a} constructions in a row in every settlement instead of {b}', vp_cart: 'Carts carry half as much again', vp_cartN: '{a} instead of {b} a cart · all the carts of the realm together {n}',
+    vp_tpl: 'A third party in the raid helper', vp_tplN: 'party C beside A and B', needVip: 'Only with the Royal Favour', vipEnd: 'The Royal Favour has ended',
+    finNow: 'Finish now', finFree: 'Finish for free', finDone: 'Finished', finNone: 'Nothing to finish', finFreeSub: 'the last 5 minutes of a construction are free',
+    queueT: 'Building queue', queueAdd: 'Add to the queue', queueLv: 'level {n}', queueFull: 'The queue is full ({n}). The Royal Favour makes room for {m} constructions.', queueFullV: 'The queue is full ({n})', queueWait: 'waiting', queueRun: 'building',
+    qCancel: 'Cancel', qCancelSure: 'Cancel the construction already started? {p} % of the resources come back.', qCancelled: 'Cancelled, the resources are back', queued: 'Added to the queue', queueMore: '+{n} queued', queueHint: 'A queued construction is paid at once and starts by itself when its turn comes. While it waits you can cancel it without loss.', queueEmpty: 'The queue is empty',
+    needQueueLv: 'The building cannot reach that level yet', hamBusy: 'The village queue is full', busy: 'The building queue is full',
+    tools: 'Items', packs: 'Packages', packOpen: 'Open', packBuy: 'Buy', packSub: 'Open a package whenever you like – into the settlement you are in ({b}). Their size grows with your realm\'s output. They come from tasks and rewards; ducats buy more.',
+    packOver: '{n} will not fit under the roof. Open anyway?', packGot: 'Package opened', packNow: 'now', packHours: '{h} h of output', packBought: 'Bought', noItem: 'You do not have this item',
+    pk_wood: 'of wood', pk_stone: 'of stone', pk_silver: 'of silver', pk_all: 'of resources', pz_s: 'Small package', pz_m: 'Package', pz_l: 'Large package',
+    hamRenameFree: 'Rename (free the first time)', hamLook: 'Look', hamLookT: 'The village\'s look', hamLookSub: 'Choose the landscape the village is rebuilt into. Buildings, stock and the land\'s bonuses stay.', hamLookNow: 'current', hamLookDone: 'The village has a new look',
+    cartsHome: 'Call the carts home', cartsHomeSub: '{n} empty carts are on their way back', cartsBack: 'The carts are home', cartsNone: 'No empty carts are on the road',
+    dailyKeep: 'Keep the streak · day {n}', dailyMissed: 'You missed a day, so the streak would start again. Ducats let you carry on with it.', dailyFrom1: 'Collect (day 1)',
+    tasksT: 'Tasks', tabGuide: 'Guide', tabDay: 'Daily', tabWeek: 'Weekly', chLocked: 'Opens with: {b}', chDone: 'All done', chStep: '{n} of {m}', show: 'Show', taskNext: 'Next step', taskGot: 'Reward',
+    ch_start: 'The village', ch_war: 'Army and raids', ch_realm: 'Villages and the estate', ch_conq: 'Conquest', ch_sea: 'Harbour and sea', ch_mount: 'The mountain town', ch_delta: 'The fishing town', ch_hero: 'The hero',
+    dayLeft: 'New tasks in', weekLeft: 'New goals in', questAll: 'Bonus for all of today\'s tasks', questSub: 'Three tasks every day. They count from the moment they arrive.', weekSub: 'Bigger goals for the whole realm. Each has the whole week.', questNone: 'Nothing more today.',
+    q_built: 'Finish {n} constructions', q_made: 'Produce {n} resources in your settlements', q_tasks: 'Complete {n} guide tasks', q_wins: 'Win {n} raids', q_loot: 'Bring home {n} loot', q_trained: 'Train {n} soldiers', q_scouts: 'Send scouts {n}×',
+    q_carts: 'Send {n} cart transports', q_events: 'Take {n} event', q_study: 'Finish {n} research', q_def: 'Hold off {n} raid', q_hauled: 'Carry {n} resources by cart', q_quests: 'Complete {n} daily tasks',
+    tk_g_queue: 'Queue a second construction', th_g_queue: 'Start one building and pick another right away: it is paid now and starts by itself when the first is done.',
+    tk_g_raid: 'Plunder your first camp', th_g_raid: 'Open the Region map, tap the nearest camp and send all your soldiers: the bigger your edge, the fewer fall. The attack button shows beforehand how the fight will go.',
+    tk_g_tpl: 'Set up party A in the raid helper', th_g_tpl: 'Menu → Raid helper → tap Edit on party A and choose how many soldiers ride in it.',
+    tk_g_send: 'Send party A from the helper', th_g_send: 'In the raid helper tap the A button next to a camp, or "Send A everywhere" at the top.',
+    tk_g_rep: 'Switch on repeat ↻ for a camp', th_g_rep: 'The ↻ button next to a camp: the party sets out again every time it comes home – even while the game is closed. It stops after losses.',
+    tk_g_moves: 'Open the Movements overview', th_g_moves: 'Menu → Movements: every party on the road, every return and every attack coming at you.',
+    tk_g_scout: 'Send a scout', th_g_scout: 'Train a scout in the stables. On the map choose Scout at a camp: you see its garrison, its stock and how fast it grows.',
+    tk_g_vip: 'Try the Royal Favour', th_g_vip: 'Spend the ducats from your tasks on one day of Favour: output +20 %, a longer queue, bigger carts and automatic raiding.',
+    tk_g_auto: 'Switch on automatic raiding', th_g_auto: 'In the raid helper turn on the Automatic raiding switch and set how many soldiers stay at home.',
+    tk_g_def: 'Hold off a raid', th_g_def: 'A raid is announced ahead. Keep soldiers and walls at home – or send help from another settlement.',
+    tk_g_w100: 'Win 100 raids',
+    tk_g_noble: 'Train a nobleman', th_g_noble: 'A nobleman is trained in the Chapel and town hall (from level 4). He leads settlers to the spot you choose.',
+    tk_g_spot: 'Look at a spot for a village', th_g_spot: 'Tap free land on the Region map. You see what the spot gives: forest wood, rock stone, water food and fast carts – and how far it is.',
+    tk_g_ham: 'Found your first village', th_g_ham: 'Confirm the founding on the chosen spot. Near home it is easier to defend and supply; far away it opens new camps.',
+    tk_g_hamn: 'Build two buildings in a village', th_g_hamn: 'A village has eight plots and its own storage. Start with a storehouse and with what the land there favours.',
+    tk_g_haul: 'Send carts to another settlement', th_g_haul: 'Estate or a village → Send resources. Every settlement has its own storage; carts carry what is needed between them.',
+    tk_g_shift: 'Move soldiers between settlements', th_g_shift: 'Estate or a village → Move troops. A garrison protects only the settlement it stands in.',
+    tk_g_hwall: 'Build walls in a village', th_g_hwall: 'Walls multiply the garrison\'s defence. A village without walls and soldiers is emptied by any raider.',
+    tk_g_ham3: 'Have three villages',
+    tk_g_help: 'Find support for an attacked settlement', th_g_help: 'When an attack on a settlement is announced: Movements → Attacks on you → Find support. You see who can arrive in time.',
+    tk_g_conq: 'Win a neighbour\'s village', th_g_conq: 'Send a nobleman with your army against a neighbour\'s village. Every won battle lowers its loyalty; at zero it is yours.',
+    tk_g_reg: 'Reach a new region', th_g_reg: 'The world has eighteen regions. A region counts as reached when you found a village there or your party or scout arrives there.',
+    tk_g_reg4: 'Reach four regions',
+    tk_g_barge: 'Build a ferry boat', th_g_barge: 'Ships are built by the shipyard in the harbour – and small ones by the landing in a village by the sea.',
+    tk_g_sea: 'Plunder a camp across the sea', th_g_sea: 'Pick a target across the water on the map. You sail only from a settlement where ships lie; no more soldiers than the ships can hold.',
+    tk_g_hport: 'Build a landing in a village by the sea', th_g_hport: 'A village founded on the coast (the ship mark among the land\'s bonuses) may have a small landing and build its own ships.',
+    tk_g_mis: 'Send the hero on a first mission', tk_g_mis2: 'Come back from a mission with success',
+    hport: 'Landing', hd_hport: 'A small harbour for a village by the sea: it builds ferry boats (cogs too from level 5), its fishermen add a little food, and goods travel along the shore, so this village\'s carts are faster. War galleys are built only in the big shipyard.',
+    hamCoastOnly: 'A landing can be built only in a village on the coast', hamOne: 'This building can stand only once in a village', fx_cartFast: 'Carts faster',
+    needShips: 'Across the sea – build a shipyard in the harbour or a landing in a village by the sea', needFleet: 'You need ships to cross the sea – build them in the shipyard or in a landing',
+    needFleetHere: 'No ships sail from here. They lie in the harbour and in coastal villages – move your troops to them, or build ships in this village\'s landing if it stands by the sea.',
+    tbCoast: 'coast: a landing and ships', tbCoastT: 'A coastal village: it may have a landing, build small ships and sail across the sea',
+    d_pyard: 'Builds the ships that carry your army across the sea. Higher levels unlock bigger ships and speed up building and sailing. Small ships are also built by a landing in a village by the sea; war galleys only here.',
+    ud_barge: 'A small boat with a sail and oars. Takes 25 soldiers across the sea and brings back a little loot. Built by the shipyard and by a village landing.',
+    autoT: 'Automatic raiding', autoSub: 'Party {k} rides by itself from every settlement to the beaten camps within {n} min of marching, whenever the troops are home.', autoOn: 'On', autoOff: 'Off', autoKeep: 'Keep at home', autoKeepOf: 'soldiers in {b}',
+    autoRange: 'Reach', autoMin: '{n} min', autoRules: 'It never rides where the last raid was lost. After losses it drops the target. It never takes soldiers below the home reserve.', autoCount: 'Riding to {n} camps now.', autoStarted: 'Automatic raiding is on', autoStopped: 'Automatic raiding is off',
+    autoNeed: 'Automatic raiding belongs to the Royal Favour.', sendAllC: 'Send C everywhere',
+    firstT: 'A first', gotDuc: '+{n}', regionNew: 'New region: {b}', t_units: 'Have the unit: {b}', taskTap: 'Tap to collect the reward',
+    rg0: 'Linden country', rg1: 'Eastern march', rg2: 'Far east', rg3: 'Northern woods', rg4: 'Eastern steppes', rg5: 'Southern lowland', rg6: 'Western hills', rg7: 'North-western border', rg8: 'South-western coast', rg9: 'South-eastern bays',
+    rg10: 'North-eastern mountains', rg11: 'Southern isles', rg12: 'Icy north', rg13: 'Southern sea', rg14: 'Snow plains', rg15: 'Farthest east', rg16: 'Northern outpost', rg17: 'Southern outpost',
+    mTasksSub: 'guide, daily and weekly', mVipSub: 'ducats, ledger and Favour', mItemsSub: 'items and packages', itemsSub: 'Items and packages come from daily rewards, tasks, badges and sometimes the army brings one home from a raid.',
+    tip2: 'The task in the bottom left always suggests the next step. All tasks – the guide, daily and weekly – are under the ☰ mark beside it.',
+    tip4: 'Tasks also pay ducats: they buy the Royal Favour, resource packages or finishing a construction at once. Money cannot buy them.'
+  });
+  /* the twelve packages are named from their size and their content */
+  for (const id of Object.keys(ITEMS)) if (ITEMS[id].pack) for (const l of ['cs', 'en']) TEXT[l][id] = TEXT[l]['pz_' + ITEMS[id].pack.size] + ' ' + TEXT[l]['pk_' + ITEMS[id].pack.res];
+
   for (const n of WILD) { TEXT.cs[n.id] = n.name[0]; TEXT.en[n.id] = n.name[1]; }   // the small camps are named like every other place
-  window.VillageData = Object.freeze({ WILD, BUILDINGS, ORDER, RES, TASKS, TEXT, UNITS, SPEED, REGION, HOME, BOTS, MOODS, REGION_SIZE, TOWNS, HAM, WORLD, EVENTS, DAILY, RESEARCH, ITEMS, TOTEMS, TRIBES, TITLES, CATS, HEROES, GEAR, FEATS });
+  window.VillageData = Object.freeze({ WILD, BUILDINGS, ORDER, RES, TASKS, TEXT, UNITS, SPEED, REGION, HOME, BOTS, MOODS, REGION_SIZE, TOWNS, HAM, WORLD, EVENTS, DAILY, RESEARCH, ITEMS, TOTEMS, TRIBES, TITLES, CATS, HEROES, GEAR, FEATS, ECON, QUESTS, CHAINS, FEATURES });
 })();

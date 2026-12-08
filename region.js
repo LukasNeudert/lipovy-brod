@@ -43,7 +43,7 @@
   const $ = id => document.getElementById(id);
   const pos = (x, y) => 'left:' + ((x + OX) / WW * 100) + '%;top:' + ((y + OY) / HH * 100) + '%';
   const glyph = { camp: '<path d="M3 20 12 4l9 16zM12 4v16"/>', fort: '<path d="M4 21V9h3V6h3v3h4V6h3v3h3v12zM10 21v-5h4v5"/>', site: '<path d="M6 22V3M6 4h12l-3 4 3 4H6"/>', home: '<path d="M3 12 12 4l9 8M6 10v10h12V10"/>' };
-  const svg = k => '<img class="rico" src="art/ui/m-' + k + '.png?v=90" alt="">';   // painted map icons (camp, fort, site, bot, home)
+  const svg = k => '<img class="rico" src="art/ui/m-' + k + '.png?v=91" alt="">';   // painted map icons (camp, fort, site, bot, home)
 
   function fit() {
     const vw = root.clientWidth, vh = root.clientHeight;
@@ -83,7 +83,7 @@
           if (shown.has(key)) continue;
           const tw = Math.min(TILE, R.w - c * TILE), th = Math.min(TILE, R.h - r * TILE), im = new Image(); im.draggable = false; im.alt = ''; im.decoding = 'async';
           im.style.cssText = 'left:' + ((R.x + OX + c * TILE) / WW * 100) + '%;top:' + ((R.y + OY + r * TILE) / HH * 100) + '%;width:' + (tw / WW * 100 + .01) + '%;height:' + (th / HH * 100 + .01) + '%';
-          im.src = R.dir + '/t-' + c + '-' + r + '.jpg?v=90';
+          im.src = R.dir + '/t-' + c + '-' + r + '.jpg?v=91';
           $('rtiles').appendChild(im); shown.set(key, im);
         }
       });
@@ -177,7 +177,7 @@
     for (const n of D.WILD) {
       if (n.x < wildBox[0] || n.x > wildBox[2] || n.y < wildBox[1] || n.y > wildBox[3]) continue;
       const last = (G.state.region.nodes[n.id] || {}).last;
-      html += '<button class="rnode wild' + (node === n.id ? ' on' : '') + (by.has(n.id) ? ' busy' : '') + (last ? (last.win ? ' won' : ' lost') : '') + '" data-rnode="' + n.id + '" style="' + pos(n.x, n.y) + '"><img class="rico" src="art/ui/m-camp.png?v=90" alt=""><b>' + t(n.id) + '</b></button>';
+      html += '<button class="rnode wild' + (node === n.id ? ' on' : '') + (by.has(n.id) ? ' busy' : '') + (last ? (last.win ? ' won' : ' lost') : '') + '" data-rnode="' + n.id + '" style="' + pos(n.x, n.y) + '"><img class="rico" src="art/ui/m-camp.png?v=91" alt=""><b>' + t(n.id) + '</b></button>';
     }
     $('rwild').innerHTML = html;
   }
@@ -197,7 +197,7 @@
      forest / rock / snow / water / field / sand. Returns the shares within the near radius (and `sea`: the share of water in
      the wide circle), or null while a picture it needs is still loading. The bonuses themselves are the engine's (G.terrain). ---- */
   const LC = 16;
-  function imgOf(R) { if (!R.img) { const im = new Image(); im.alt = ''; im.draggable = false; im.src = R.lo + '?v=90'; R.img = im; } return R.img; }
+  function imgOf(R) { if (!R.img) { const im = new Image(); im.alt = ''; im.draggable = false; im.src = R.lo + '?v=91'; R.img = im; } return R.img; }
   function landData(R) {
     if (R.ld) return R.ld;
     const im = imgOf(R); if (!im.complete || !im.naturalWidth) return null;
@@ -241,6 +241,7 @@
     if (spot.fog) html += '<p class="why">' + t('hamFog') + '</p>';
     else if (spot.water) html += '<p class="why">' + t('hamWater') + '</p>';
     else {
+      G.mark('spot');   // the player has looked at what a spot gives (a guided task asks for it)
       const info = G.spotInfo(spot.x, spot.y), sh = spot.sh = landAt(spot.x, spot.y), tb = sh ? G.terrain(sh) : null, hints = [];
       /* the look that fits the land is offered first; the player may pick any other */
       if (sh && !spot.auto) { spot.auto = 1; look = sh.sand >= .3 ? 'desert' : sh.snow >= .3 ? 'snow' : tb.coast && spot.y > 2700 ? 'tropic' : sh.water >= .08 && !tb.coast ? 'river' : sh.forest >= .22 ? 'forest' : sh.rock >= .45 ? 'rock' : tb.coast ? 'coast' : 'plain'; }
@@ -271,7 +272,7 @@
     if (bot) html += '<div class="stats"><div class="stat"><span>' + t('loyalty') + '</span><b>' + info.loy + ' / 100</b></div></div>';
     if (n.far) html += '<p class="desc">' + t('wildCamp') + '</p>';
     if (bot && bn.shieldUntil > now) html += '<p class="why">' + t('shield') + ' <span data-until="' + bn.shieldUntil + '">' + clock(bn.shieldUntil - now) + '</span></p>';
-    if (n.sea && s.lv.pyard < 1) html += '<p class="why">' + t('needShips') + '</p>';
+    if (n.sea && !G.canSail()) html += '<p class="why">' + t('needShips') + '</p>';
     const town = n.kind === 'site' ? Object.keys(D.TOWNS).find(k => D.TOWNS[k].site === n.id) : null;
     if (town && s.towns[town]) html += '<p class="verdict win">' + t('yourTown') + '</p><button class="go" data-rtown="' + town + '">' + t('enterTown') + '</button><div class="acts2"><button class="mini" data-rsend data-rto="' + town + '">' + t('sendRes') + '</button><button class="mini" data-rmove data-rto="' + town + '">' + t('moveArmy') + '</button></div>';
     else if (town) { const c = G.canFound(town); html += '<p class="desc">' + t(D.TOWNS[town].sub) + '</p><h3><span>' + t('cost') + '</span></h3><div class="cost">' + V.costRow(D.TOWNS[town].cost, s) + '</div><button class="go" data-rfound="' + town + '"' + (c.ok ? '' : ' disabled') + '>' + t('foundTown') + '</button>' + (c.ok ? '' : '<p class="why">' + t(c.why, c) + '</p>'); }
