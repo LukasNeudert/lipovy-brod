@@ -14,7 +14,8 @@
     return { v: 1, at: time, res: { wood: 220, stone: 160, silver: 60 }, people: 4, growAt: time,
       lv: Object.fromEntries(D.ORDER.map(id => [id, 0])), job: null, task: 0, created: time, lang: null,
       army: Object.fromEntries(Object.keys(D.UNITS).map(u => [u, 0])), train: [], region: { nodes: {}, marches: [] }, towns: {}, jobs: {},
-      tech: Object.fromEntries(Object.keys(D.RESEARCH).map(id => [id, 0])), study: null, daily: { day: 0, streak: 0 } };
+      tech: Object.fromEntries(Object.keys(D.RESEARCH).map(id => [id, 0])), study: null, daily: { day: 0, streak: 0 },
+      stats: {}, log: [], items: {}, tribe: null, name: '' };
   }
 
   function create(options = {}) {
@@ -35,6 +36,10 @@
     if (!state.towns) state.towns = {};   // settlements founded besides the village
     if (!state.jobs) state.jobs = {};     // their build queues (the village keeps state.job)
     if (!state.daily) state.daily = { day: 0, streak: 0 };
+    if (!state.stats) state.stats = {};   // lifetime counters for the profile
+    if (!Array.isArray(state.log)) state.log = [];   // the last reports and messages
+    if (!state.items) state.items = {};   // the inventory
+    if (state.tribe === undefined) state.tribe = null;
     if (!state.tech) state.tech = {};   // research levels; state.study = the one being studied
     for (const id of Object.keys(D.RESEARCH)) if (!Number.isFinite(state.tech[id])) state.tech[id] = 0;   // daily reward: last day collected and the streak
     const news = [];   // things that happened since the screen last asked (raid results)
@@ -62,7 +67,10 @@
     const storage = (hall, depot, ware = 0) => Math.round(600 * steps(hall + 1, 1.6, 1.28) * (1 + .5 * depot + .25 * ware) / 50) * 50;
     const hidden = (hall, depot) => Math.round(storage(hall, depot) * Math.min(.5, .03 * depot));
     const levelCap = hall => 2 + hall * 2;
-    const tradeRate = level => Math.min(.9, .5 + .02 * level);
+    const totem = kind => state.tribe && state.tribe.totem === kind ? 1 + .08 + .01 * state.tribe.level : 1;   // the tribe's shared bonus
+    const ally = id => !!state.tribe && state.tribe.members.includes(id);
+    const stat = (k, n = 1) => { state.stats[k] = (state.stats[k] || 0) + n; };
+    const tradeRate = level => Math.min(.95, .5 + .02 * level + (totem('trade') > 1 ? totem('trade') - 1 : 0));
     const tier = level => level >= 20 ? 5 : level >= 10 ? 4 : level >= 6 ? 3 : level >= 3 ? 2 : level >= 1 ? 1 : 0;   // which picture a building shows
     const unlocked = id => (townOf(id) === 'home' || !!state.towns[townOf(id)]) && (state.lv[id] > 0 || hallOf(id) >= (D.BUILDINGS[id].needHall || 0));
     const count = army => Object.values(army).reduce((a, b) => a + b, 0);
@@ -70,7 +78,7 @@
     /* ---- battle rules (own model): attack splits into infantry and cavalry; the defender's units answer each part
        with the matching defence value; walls multiply defence, rams knock part of that bonus down ---- */
     const arms = () => 1 + .03 * state.lv.smithy;
-    const attB = () => arms() * tech('r_blades'), defB = () => arms() * tech('r_armour') * (1 + .04 * state.lv.mtower);   // the watchtower in the mountains warns the whole realm
+    const attB = () => arms() * tech('r_blades') * totem('war'), defB = () => arms() * tech('r_armour') * (1 + .04 * state.lv.mtower) * totem('guard');   // the watchtower in the mountains warns the whole realm
     function attackOf(army, bonus = 1) {
       let inf = 0, cav = 0, rams = 0;
       for (const u of Object.keys(army)) { const U = D.UNITS[u], n = army[u] || 0; if (!U) continue; if (U.kind === 'cav') cav += n * U.att; else inf += n * U.att; if (U.ram) rams += n; }
@@ -124,6 +132,7 @@
         const at = m.nextAttack;
         m.nextAttack = Math.max(at, time - 3600000) + (6 + (seed * 7 % 5)) * 3600000;
         m.revenge = false;
+        if (ally(b.id) || at < (state.truceUntil || 0)) continue;   // tribe mates do not raid you; a truce holds everyone off
         if (!revenge && at - (state.lastRaidAt || 0) < 5 * 3600000) continue;   // the neighbours do not queue up: at most one ordinary raid in five hours
         if (state.lv.hall < 2 || done >= 2) continue;                     // beginner protection; never a pile of raids at once
         done++; state.lastRaidAt = at;
@@ -137,7 +146,7 @@
           const open = D.RES.map(k => Math.max(0, Math.min(state.res[k] - safe, state.res[k] * .2))), all = open.reduce((x, y) => x + y, 0) || 1, part = Math.min(1, carry / all);
           D.RES.forEach((k, i) => { r.loot[k] = Math.floor(open[i] * part); state.res[k] -= r.loot[k]; });
         }
-        news.push(r);
+        stat(r.win ? 'defended' : 'plundered'); r.at = at; tell(r);
       }
     }
     const mem = id => state.region.nodes[id] || (state.region.nodes[id] = {});
@@ -157,11 +166,12 @@
       if (state.nextSiegeAt > time || options.demo) return;
       state.nextSiegeAt = time + (9 + Math.random() * 8) * 3600000;
       if (!mine.length) return;
-      const n = mine[Math.floor(Math.random() * mine.length)], b = nearBot(n, x => x.mood !== 'def'), bot = botNow(b.id, time), party = {};
+      if (time < (state.truceUntil || 0)) return;
+      const n = mine[Math.floor(Math.random() * mine.length)], b = nearBot(n, x => x.mood !== 'def' && !ally(x.id)), bot = botNow(b.id, time), party = {};
       for (const u of Object.keys(bot.guard)) party[u] = Math.max(1, Math.round(bot.guard[u] * .4));
       const fight = battle(party, state.army, n.wall, 1, defB());   // your army rides out to hold the walls
       if (fight.win) { const m = mem(n.id); m.held = false; m.lostTo = b.id; }
-      news.push({ kind: 'siege', node: n.id, bot: b.id, win: !fight.win, attack: fight.attack, defence: fight.defence, lost: {}, loot: {} });
+      tell({ kind: 'siege', at: time, node: n.id, bot: b.id, win: !fight.win, attack: fight.attack, defence: fight.defence, lost: {}, loot: {} });
     }
     /* a raided camp is empty at first and fills up again; its garrison returns with it (never below a fifth) */
     function campNow(id, time = now()) {
@@ -174,7 +184,7 @@
     }
     const travelSecs = (id, sent) => Math.max(5, Math.round(place(id).secs * Math.max(.4, ...Object.keys(sent).filter(u => sent[u] > 0).map(u => D.SPEED[u])) / (place(id).sea ? 1 + .05 * state.lv.pyard : 1) / tech('r_boots')));   // a better shipyard sails faster
     function forecast(id, sent) {
-      const n = place(id), here = campNow(id), b = battle(sent, here.guard, here.wall !== undefined ? here.wall : n.wall, attB());
+      const n = place(id), here = campNow(id), b = battle(sent, here.guard, here.wall !== undefined ? here.wall : n.wall, attB() * (state.horn ? 1.2 : 1));
       return Object.assign(b, { label: !b.win ? 'f_bad' : b.attLoss < .12 ? 'f_sure' : b.attLoss < .4 ? 'f_good' : 'f_even' });
     }
     function marchStep(time) {
@@ -183,7 +193,7 @@
         const n = place(m.node), r = { node: m.node, kind: m.kind, loot: {}, lost: {} };
         if (m.kind === 'scout') { mem(m.node).intelUntil = m.arriveAt + 2 * 3600000; m.left = Object.assign({}, m.sent); r.scout = true; }
         else {
-          const here = campNow(m.node, m.arriveAt), b = battle(m.sent, here.guard, here.wall !== undefined ? here.wall : n.wall, attB());
+          const here = campNow(m.node, m.arriveAt), b = battle(m.sent, here.guard, here.wall !== undefined ? here.wall : n.wall, attB() * (m.bonus || 1));
           let carry = 0; m.left = {};
           for (const u of Object.keys(m.sent)) { const dead = Math.min(m.sent[u], Math.round(m.sent[u] * b.attLoss)); if (dead) r.lost[u] = dead; m.left[u] = m.sent[u] - dead; carry += m.left[u] * D.UNITS[u].carry * tech('r_carts'); }
           Object.assign(r, { win: b.win, attack: b.attack, defence: b.defence });
@@ -204,7 +214,9 @@
         const cap = status().cap * 1.5;
         for (const u of Object.keys(m.left)) state.army[u] += m.left[u];
         for (const k of Object.keys(m.result.loot)) state.res[k] = Math.max(state.res[k], Math.min(cap, state.res[k] + m.result.loot[k]));
-        news.push(m.result); state.region.marches.splice(i, 1);
+        const res = m.result; res.at = time;
+        if (!res.scout) { stat('raids'); stat(res.win ? 'wins' : 'losses'); stat('loot', Object.values(res.loot).reduce((a, b) => a + b, 0)); if (res.captured) stat('forts'); if (res.win && Math.random() < .14) { res.item = Math.random() < .6 ? 'i_chest' : 'i_horn'; addItem(res.item); } }
+        tell(res); state.region.marches.splice(i, 1);
       }
     }
     const boostAt = (kind, at) => state.boost && state.boost.kind === kind && state.boost.until > at ? state.boost.mult : 1;   // an event's bonus still running at that moment
@@ -214,7 +226,7 @@
       const rate = { wood: 0, stone: 0, silver: 0 };
       for (const id of D.ORDER) { const m = D.BUILDINGS[id].makes; if (m) rate[m] += output(id, lv[id]) * eff * (id === 'ptrade' ? 1 + .05 * lv.plight : 1); }   // the lighthouse brings more merchant ships
       for (const n of D.REGION) if (n.kind === 'fort' && (state.region.nodes[n.id] || {}).held) for (const k of Object.keys(n.bonus)) rate[k] *= 1 + n.bonus[k];   // strongholds you hold
-      for (const k of D.RES) rate[k] *= tech('r_tools');
+      for (const k of D.RES) rate[k] *= tech('r_tools') * totem(k);
       rate.silver += folk * (TAX + lv.tavern);
       for (const k of D.RES) rate[k] *= boostAt('prod', at);
       const food = feeds(lv.farm, lv.fishery, lv.windmill, lv.pdock, lv.mpasture), army = soldiers();
@@ -263,7 +275,7 @@
       for (const [town, job] of due) {   // every settlement builds on its own
         const at = Math.max(from, job.endAt);
         run(from, at); from = at;
-        state.lv[job.id] = job.to; finished.push({ id: job.id, level: job.to });
+        state.lv[job.id] = job.to; finished.push({ id: job.id, level: job.to }); stat('built');
         if (town === 'home') state.job = null; else delete state.jobs[town];
       }
       if (state.boost && state.boost.until > from && state.boost.until < time) { run(from, state.boost.until); from = state.boost.until; }   // the bonus ended in between
@@ -272,6 +284,10 @@
       state.at = time;
       eventStep(time);
       siegeStep(time);
+      if (state.tribe && !options.demo) {   // tribe mates send a little help now and then
+        if (!state.tribe.nextGift) state.tribe.nextGift = time + 4 * 3600000;
+        if (state.tribe.nextGift <= time) { state.tribe.nextGift = time + (6 + Math.random() * 6) * 3600000; const who = state.tribe.members[Math.floor(Math.random() * state.tribe.members.length)], k = D.RES[Math.floor(Math.random() * 3)], n = Math.round(status().cap * .05 / 10) * 10; give({ [k]: n }); tell({ kind: 'tribe', what: 'gift', who: [who], res: k, n }); }
+      }
       while (state.train.length && state.train[0].endAt <= time) state.army[state.train.shift().type]++;
       marchStep(time);
       botRaids(time);
@@ -325,6 +341,9 @@
       const cap = status().cap, share = D.DAILY[streak - 1], round = v => Math.max(100 + 50 * streak, Math.round(v / 10) * 10);   // never a trifle, even for a brand-new village
       return { available: last !== today && !options.demo, streak, reward: { wood: round(cap * share), stone: round(cap * share), silver: round(cap * share * .7) } };
     }
+    const addItem = (id, n = 1) => { state.items[id] = (state.items[id] || 0) + n; };
+    /* everything worth remembering goes to the screen (news) and into the log the player can re-read */
+    const tell = r => { r.at = r.at || now(); news.push(r); state.log.unshift(JSON.parse(JSON.stringify(r))); if (state.log.length > 40) state.log.length = 40; };
     const give = gain => { const cap = status().cap * 1.5; for (const k of Object.keys(gain)) state.res[k] = Math.max(state.res[k], Math.min(cap, state.res[k] + gain[k])); };
 
     const started = now(), gap = started - state.at, before = Object.assign({}, state.res), peopleBefore = state.people;
@@ -363,7 +382,7 @@
         if (!e) return { ok: false };
         if (Object.keys(e.pay).some(k => state.res[k] < e.pay[k])) return { ok: false, why: 'lacking' };
         for (const k of Object.keys(e.pay)) state.res[k] -= e.pay[k];
-        give(e.gain);
+        give(e.gain); stat('events'); if (Math.random() < .2) { e.item = 'i_harvest'; addItem(e.item); }
         if (e.people) state.people += e.people;
         if (e.boost) state.boost = { kind: e.boost.kind, mult: e.boost.mult, until: now() + e.boost.mins * 60000, id: e.id };
         state.event = null; state.nextEventAt = now() + (2 + 2 * Math.random()) * 3600000;
@@ -375,6 +394,7 @@
         const d = dailyInfo();
         if (!d.available) return { ok: false };
         give(d.reward); state.daily = { day: dayOf(now()), streak: d.streak };
+        const gift = { 3: 'i_chest', 5: 'i_harvest', 6: 'i_drill', 7: 'i_builders' }[d.streak]; if (gift) addItem(gift); if (d.streak === 7) addItem('i_truce');
         save();
         return { ok: true, reward: d.reward, streak: d.streak };
       },
@@ -413,7 +433,8 @@
         if (!t || !t.done) return { ok: false };
         const cap = status().cap;
         for (const k of Object.keys(t.reward)) state.res[k] = Math.max(state.res[k], Math.min(cap * 1.5, state.res[k] + t.reward[k]));
-        state.task++; save();
+        state.task++; if (state.task % 4 === 0) { const all = Object.keys(D.ITEMS); addItem(all[state.task / 4 % all.length]); }
+        save();
         return { ok: true, reward: t.reward };
       },
       /* market: swap one tenth of the storage of one resource for another at the market's rate */
@@ -452,6 +473,7 @@
         for (const k of Object.keys(U.cost)) state.res[k] -= U.cost[k] * n;
         state.people -= n;   // villagers become soldiers: the same mouths to feed
         for (let i = 0; i < n; i++) { at += each; state.train.push({ type: u, endAt: at }); }
+        stat('trained', n);
         save();
         return { ok: true, n };
       },
@@ -467,14 +489,78 @@
         else if (attackOf(party).total <= 0) return { ok: false, why: 'pickSome' };
         if (kind !== 'scout' && n.kind === 'fort' && mem(id).held) return { ok: false, why: 'pickSome' };
         if (kind !== 'scout' && n.kind === 'bot' && botNow(id).shieldUntil > now()) return { ok: false, why: 'shield' };
+        if (kind !== 'scout' && ally(id)) return { ok: false, why: 'allyNo' };
         const t = travelSecs(id, party) * 1000;
         for (const u of Object.keys(party)) state.army[u] -= party[u];
-        state.region.marches.push({ node: id, kind, sent: party, startAt: now(), arriveAt: now() + t, backAt: now() + 2 * t });
+        const march = { node: id, kind, sent: party, startAt: now(), arriveAt: now() + t, backAt: now() + 2 * t };
+        if (kind !== 'scout' && state.horn) { march.bonus = 1.2; state.horn = false; }   // the war horn was sounded for this attack
+        state.region.marches.push(march);
         save();
         return { ok: true };
       },
       setLang(l) { state.lang = l; save(); },
       welcomed() { state.welcomed = true; save(); },
+      /* ---- profile ---- */
+      rename(name) { state.name = String(name || '').trim().slice(0, 18); save(); },
+      profile() {
+        const points = myPoints(), rows = ranking(), title = D.TITLES.filter(x => points >= x[0]).pop()[1];
+        return { name: state.name, points, title, rank: rows.findIndex(r => r.me) + 1, of: rows.length, days: Math.max(1, Math.ceil((now() - state.created) / 86400000)), towns: 1 + Object.keys(state.towns).length,
+          forts: FORTS.filter(n => (state.region.nodes[n.id] || {}).held).length, stats: Object.assign({}, state.stats), tech: Object.values(state.tech).reduce((a, b) => a + b, 0), army: soldiers(), attack: powerOf(state.army), defence: homeDefence() };
+      },
+      seenLog() { state.logSeen = now(); save(); },
+      get unread() { return state.log.filter(x => x.at > (state.logSeen || 0)).length; },
+      /* ---- inventory ---- */
+      useItem(id, town = 'home') {
+        sync();
+        if (!(state.items[id] > 0)) return { ok: false, why: 'noItem' };
+        if (id === 'i_chest') { const cap = status().cap; give({ wood: Math.round(cap * .2), stone: Math.round(cap * .2), silver: Math.round(cap * .2) }); }
+        else if (id === 'i_harvest') state.boost = { kind: 'prod', mult: 1.3, until: now() + 3600000, id: 'e_harvest' };
+        else if (id === 'i_builders') { const job = jobOf(town); if (!job) return { ok: false, why: 'noJob' }; job.endAt = now(); }
+        else if (id === 'i_drill') { if (!state.train.length) return { ok: false, why: 'noTraining' }; for (const x of state.train) x.endAt = now(); }
+        else if (id === 'i_truce') state.truceUntil = Math.max(now(), state.truceUntil || 0) + 8 * 3600000;
+        else if (id === 'i_horn') { if (state.horn) return { ok: false, why: 'hornOn' }; state.horn = true; }
+        state.items[id]--; sync(); save();
+        return { ok: true };
+      },
+      /* ---- tribe: found one, pick its totem, feed its treasury to raise its level; neighbours join as it grows ---- */
+      tribeInfo() {
+        const T = state.tribe;
+        const mine = T ? { id: 'me', name: T.name, me: true, members: T.members.length + 1, points: myPoints() + T.members.reduce((a, id) => a + botNow(id).points, 0) } : null;
+        const others = D.TRIBES.map(x => { const m = x.members.filter(id => !ally(id)); return { id: x.id, name: x.name, members: m.length, points: m.reduce((a, id) => a + botNow(id).points, 0) }; });
+        return { tribe: T, cost: { silver: 3000 }, needHall: 4, bonus: T ? Math.round((totem(T.totem) - 1) * 100) : 8, next: T ? T.level * T.level * 6000 : 0, rank: (mine ? others.concat([mine]) : others).sort((a, b) => b.points - a.points),
+          truce: Math.max(0, (state.truceUntil || 0) - now()), horn: !!state.horn };
+      },
+      foundTribe(name, tot) {
+        sync();
+        if (state.tribe) return { ok: false, why: 'busy' };
+        if (state.lv.hall < 4) return { ok: false, why: 'tribeNeed' };
+        if (state.res.silver < 3000) return { ok: false, why: 'lacking' };
+        if (!D.TOTEMS.includes(tot)) return { ok: false, why: 'pickSome' };
+        state.res.silver -= 3000;
+        const near = D.BOTS.filter(b => b.mood !== 'att').sort((a, b) => Math.hypot(a.x - D.HOME.x, a.y - D.HOME.y) - Math.hypot(b.x - D.HOME.x, b.y - D.HOME.y)).slice(0, 3).map(b => b.id);
+        state.tribe = { name: String(name || '').trim().slice(0, 22) || 'Lipový kmen', totem: tot, level: 1, xp: 0, members: near, at: now() };
+        tell({ kind: 'tribe', what: 'founded', who: near });
+        save();
+        return { ok: true };
+      },
+      setTotem(tot) { if (!state.tribe || !D.TOTEMS.includes(tot) || state.res.silver < 2000) return { ok: false, why: 'lacking' }; state.res.silver -= 2000; state.tribe.totem = tot; save(); return { ok: true }; },
+      donate(k) {
+        sync();
+        const T = state.tribe, lot = api.tradeLot();
+        if (!T) return { ok: false, why: 'busy' };
+        if (T.level >= 10) return { ok: false, why: 'maxed' };
+        if (state.res[k] < lot) return { ok: false, why: 'lacking' };
+        state.res[k] -= lot; T.xp += lot; stat('donated', lot);
+        let up = false;
+        while (T.level < 10 && T.xp >= T.level * T.level * 6000) {   // each level needs more; a new neighbour joins with it
+          T.xp -= T.level * T.level * 6000; T.level++; up = true;
+          const next = D.BOTS.filter(b => !T.members.includes(b.id)).sort((a, b) => Math.hypot(a.x - D.HOME.x, a.y - D.HOME.y) - Math.hypot(b.x - D.HOME.x, b.y - D.HOME.y))[0];
+          if (next && T.members.length < 12) { T.members.push(next.id); mem(next.id).revenge = false; tell({ kind: 'tribe', what: 'joined', who: [next.id], level: T.level }); }
+        }
+        save();
+        return { ok: true, up, level: T.level };
+      },
+      leaveTribe() { state.tribe = null; save(); return { ok: true }; },
       reset() { state = fresh(now()); save(); }
     };
     return api;

@@ -62,20 +62,22 @@
 
   /* ----- white water: spray rising from falls and the weir, and bright flecks tumbling down ----- */
   const spray = [];
+  const builtOver = (x, y) => Object.keys(world.shown).some(id => { const t = world.shown[id], b = t && ART[id] && ART[id][t]; return b && x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h && covered(id + '-' + t, b, x, y); });
   function falls(dt) {
     if (!foamCells.length || calm) return;
     for (let k = 0; k < 5; k++) {
       if (spray.length > 420) break;
-      const i = pick(foamCells), x = (i % mw) * CELL + rnd(0, CELL), y = Math.floor(i / mw) * CELL + rnd(0, CELL), mist = Math.random() < .4;
-      spray.push(mist ? { x, y, vx: rnd(-4, 4), vy: rnd(-12, -5), r: rnd(3, 6), t: 0, life: rnd(.9, 1.7), mist } : { x, y, vx: rnd(-3, 3), vy: rnd(22, 46), r: rnd(1, 2), t: 0, life: rnd(.35, .7) });
+      const i = pick(foamCells), x = (i % mw) * CELL + rnd(0, CELL), y = Math.floor(i / mw) * CELL + rnd(0, CELL), mist = Math.random() < .25;
+      if (builtOver(x, y)) continue;   // a building now stands on that stretch of water
+      spray.push(mist ? { x, y, vx: rnd(-4, 4), vy: rnd(-10, -4), r: rnd(1.5, 3), t: 0, life: rnd(.7, 1.2), mist } : { x, y, vx: rnd(-3, 3), vy: rnd(22, 46), r: rnd(1, 2), t: 0, life: rnd(.35, .7) });
     }
     for (let i = spray.length - 1; i >= 0; i--) {
       const p = spray[i]; p.t += dt;
       if (p.t > p.life) { spray.splice(i, 1); continue; }
       p.x += p.vx * dt; p.y += p.vy * dt;
-      const k = p.t / p.life, a = Math.sin(k * Math.PI) * (p.mist ? .2 : .75);
+      const k = p.t / p.life, a = Math.sin(k * Math.PI) * (p.mist ? .1 : .6);
       c.fillStyle = 'rgba(255,255,255,' + a.toFixed(3) + ')';
-      c.beginPath(); c.arc(p.x, p.y, p.mist ? p.r + k * 7 : p.r, 0, 7); c.fill();
+      c.beginPath(); c.arc(p.x, p.y, p.mist ? p.r + k * 2.5 : p.r, 0, 7); c.fill();   // fine spray only: big soft puffs read as bubbles
     }
   }
 

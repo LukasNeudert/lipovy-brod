@@ -29,7 +29,7 @@ if cmd == ['cut']:
             if not os.path.exists(src): continue
             box, changed, total = imgtool.diff(RAW + '/base.jpg', src)
             if not box: print(name, 'NO CHANGE FOUND'); continue
-            x, y, w, h = imgtool.cutout(src, '%s/%s' % (SRC, name), [tuple(c) for c in imgtool.LAST_BLOB], RAW + '/base.jpg')
+            x, y, w, h = imgtool.cutout(src, '%s/%s' % (SRC, name), [tuple(c) for c in imgtool.LAST_BLOB], RAW + '/base.jpg', wide=2)
             os.replace('%s/%s-m.png' % (SRC, name), '%s/%s-m.png' % (OUT, name))
             art.setdefault(b, {})[tier] = {'x': x, 'y': y, 'w': w, 'h': h}; shapes[name] = [x, y, w, h]
             print(name, x, y, w, h, 'changed', changed)

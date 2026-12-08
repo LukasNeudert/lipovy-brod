@@ -16,7 +16,7 @@
   const $ = id => document.getElementById(id);
   let lang = G.state.lang || ((navigator.language || 'en').toLowerCase().startsWith('cs') ? 'cs' : 'en');
   let open = null, toastTimer = 0, sig = '', scale = 1, zoom = innerHeight > innerWidth ? 1 : window.TOWN !== 'home' ? 1.15 : 1.5, panX = 0,   /* a phone held upright already sees the map large */ panY = 0, drag = null;
-  const ARTV = '?v=52', touches = new Map();   // ARTV: bump when pictures change so browsers fetch the new ones
+  const ARTV = '?v=55', touches = new Map();   // ARTV: bump when pictures change so browsers fetch the new ones
   let lastBuildings = '';
   let viewed = false;
   const shown = {};   // which picture each plot showed last time, so only a newly finished building fades in
@@ -51,6 +51,7 @@
     const vw = $('stage').clientWidth, vh = $('stage').clientHeight;
     scale = Math.max(vw / W, vh / H) * zoom;
     const map = $('map');
+    map.classList.toggle('far', scale < .42);   // zoomed far out: chips shrink to their level number
     map.style.width = W * scale + 'px'; map.style.height = H * scale + 'px';
     if (panX === 0 && panY === 0) {
       const v = (new URLSearchParams(location.search).get('view') || '').split(',').map(Number);   // ?view=x,y,zoom opens the map at a given spot
@@ -272,7 +273,15 @@
     if (!open) { el.hidden = true; return; }
     const s = G.state, id = open, lv = s.lv[id], max = lv >= G.maxLevel(id), to = Math.min(G.maxLevel(id), lv + 1), chk = G.check(id), job_ = townJob(), job = job_ && job_.id === id ? job_ : null;
     const thumb = (level, label) => { const tr = artTier(id, level); return '<figure>' + (tr ? '<img src="' + DIR1 + id + '-' + tr + '.jpg' + ARTV + '" alt="">' : '<div class="plot">' + t('empty') + '</div>') + '<figcaption>' + label + '</figcaption></figure>'; };
-    let html = '<button class="x" data-close aria-label="close">✕</button><h2>' + t(id) + '</h2><p class="desc">' + t('d_' + id) + '</p>' +
+    /* the building's card: what it belongs to, what it does, what it gives right now */
+    const B = D.BUILDINGS[id], town = G.townOf(id), show = r => (r.plus ? '+' : '') + num(r.value) + (r.unit === 'h' ? ' ' + t('perHour') : r.unit === '%' ? ' %' : '');
+    const nowRows = G.effects(id, Math.max(1, lv)).map(r => '<div class="stat"><span>' + icon(r.icon) + t(r.key) + '</span><b>' + show(r) + '</b></div>').join('');
+    const hallUnlocks = id === HALL ? MINE.filter(b => (D.BUILDINGS[b].needHall || 0) === lv + 1).map(b => t(b)) : [];
+    const extra = [unitsOf(id).length ? t('unlocksU') + ': ' + unitsOf(id).map(u => t('u_' + u)).join(', ') : '', id === 'market' ? t('alsoDoes') + ': ' + t('doTrade') : '', id === 'smithy' ? t('alsoDoes') + ': ' + t('doStudy') : '', id === 'pyard' ? t('alsoDoes') + ': ' + t('doSea') : '',
+      hallUnlocks.length ? t('unlocksB') + ': ' + hallUnlocks.join(', ') : ''].filter(Boolean);
+    let html = '<button class="x" data-close aria-label="close">✕</button><h2>' + t(id) + '</h2><p class="tags"><span class="cat">' + t(B.cat) + '</span><span>' + t(town === 'home' ? 'village' : D.TOWNS[town].name) + '</span><span>' + (lv ? t('level') + ' ' + lv + ' · ' : '') + t('maxLv', { n: B.max }) + '</span></p>' +
+      '<p class="desc">' + t('d_' + id) + '</p><h3><span>' + t(lv ? 'nowGives' : 'willGive') + '</span></h3><div class="stats now">' + nowRows + '</div>' + extra.map(x => '<p class="desc more">' + x + '</p>').join('') +
+      (max ? '' : '<h3><span>' + t('afterUp', { n: to }) + '</span></h3>') +
       '<div class="tiers">' + thumb(lv, lv ? t('level') + ' ' + lv : t('notBuilt')) + (max ? '' : '<span>➜</span>' + thumb(to, t('level') + ' ' + to)) + '</div>';
     if (!max) {
       const c = G.cost(id, to);
@@ -290,7 +299,7 @@
     const s = G.state;
     $('sheet').innerHTML = '<button class="x" data-shut aria-label="close">✕</button><h2>' + t('buildings') + '</h2>' + MINE.filter(id => G.unlocked(id)).map(id => {
       const tr = artTier(id, s.lv[id]);
-      return '<button class="item" data-open="' + id + '">' + (tr ? '<img src="' + DIR1 + id + '-' + tr + '.jpg' + ARTV + '" alt="">' : ART[id] && ART[id][1] ? '<img class="ghost" src="' + DIR1 + id + '-1.jpg' + ARTV + '" alt="">' : '<div class="plot"></div>') + '<div><b>' + t(id) + '</b><span>' + (s.lv[id] ? t('level') + ' ' + s.lv[id] : t('notBuilt')) + '</span></div>' + (G.check(id).ok ? '<em>▲</em>' : '') + '</button>';
+      return '<button class="item" data-open="' + id + '">' + (tr ? '<img src="' + DIR1 + id + '-' + tr + '.jpg' + ARTV + '" alt="">' : ART[id] && ART[id][1] ? '<img class="ghost" src="' + DIR1 + id + '-1.jpg' + ARTV + '" alt="">' : '<div class="plot"></div>') + '<div><b>' + t(id) + '</b><span>' + (s.lv[id] ? t('level') + ' ' + s.lv[id] : t('notBuilt')) + ' · ' + t(D.BUILDINGS[id].cat) + '</span>' + (s.lv[id] ? (r => r ? '<span class="gives">' + icon(r.icon) + t(r.key) + ' ' + (r.plus ? '+' : '') + num(r.value) + (r.unit === 'h' ? ' ' + t('perHour') : r.unit === '%' ? ' %' : '') + '</span>' : '')(G.effects(id, s.lv[id])[0]) : '') + '</div>' + (G.check(id).ok ? '<em>▲</em>' : '') + '</button>';
     }).join('') + '<div class="menu"><button data-army>' + t('army') + '</button></div><div class="menu"><button data-lang>' + t('lang') + '</button><button data-sound>' + t(window.VillageSound && window.VillageSound.on ? 'soundOn' : 'soundOff') + '</button><button data-reset>' + t('reset') + '</button></div>';
     $('modal').hidden = false;
   }
@@ -329,6 +338,7 @@
       if (!n.captured) html += '<h3><span>' + t('loot') + '</span></h3><div class="cost gains">' + (loot.length ? loot.map(k => '<span>' + icon(k) + '+' + num(n.loot[k]) + '</span>').join('') : t('nothing')) + '</div>';
       html += '<h3><span>' + t('losses') + '</span></h3><p class="desc">' + (lost.length ? unitChips(n.lost) : t('noLoss')) + '</p>';
     }
+    if (n.item) html += '<p class="verdict win">' + t('found') + ': ' + t(n.item) + '</p>';
     $('sheet').innerHTML = html + '<button class="go" data-shut>' + t('ok') + '</button>';
     $('modal').hidden = false; render();
     if (window.VillageRegion) window.VillageRegion.refresh();
@@ -342,20 +352,23 @@
   }
 
   /* ---------- loop ---------- */
-  const sign = () => { const s = G.state; return [lang, open, JSON.stringify(s.army), s.train.length, s.region.marches.length, open ? Object.keys(D.UNITS).map(k => G.canRecruit(k).ok ? 1 : 0).join('') + G.powerOf(s.army) + (open === 'market' ? D.RES.map(k => s.res[k] >= G.tradeLot() ? 1 : 0).join('') : '') : '', JSON.stringify(s.lv), JSON.stringify(s.tech), s.study && s.study.id, open === 'smithy' ? Object.keys(D.RESEARCH).map(id => G.techInfo(id).ok ? 1 : 0).join('') : '', s.job && s.job.id, JSON.stringify(s.jobs), JSON.stringify(s.towns), s.task, D.ORDER.map(id => G.check(id).ok ? 1 : 0).join('')].join('|'); };
-  function render() { hud(); drawMap(); drawPanel(); sig = sign(); $('listBtn').textContent = t('buildings'); $('regionBtn').textContent = t('region'); document.documentElement.lang = lang; }
+  const sign = () => { const s = G.state; return [lang, open, JSON.stringify(s.army), s.train.length, s.region.marches.length, open ? Object.keys(D.UNITS).map(k => G.canRecruit(k).ok ? 1 : 0).join('') + G.powerOf(s.army) + (open === 'market' ? D.RES.map(k => s.res[k] >= G.tradeLot() ? 1 : 0).join('') : '') : '', JSON.stringify(s.lv), window.VillageMenu ? window.VillageMenu.badge() : 0, JSON.stringify(s.tech), s.study && s.study.id, open === 'smithy' ? Object.keys(D.RESEARCH).map(id => G.techInfo(id).ok ? 1 : 0).join('') : '', s.job && s.job.id, JSON.stringify(s.jobs), JSON.stringify(s.towns), s.task, D.ORDER.map(id => G.check(id).ok ? 1 : 0).join('')].join('|'); };
+  function render() { hud(); drawMap(); drawPanel(); sig = sign(); $('listBtn').innerHTML = t('menu') + (window.VillageMenu && window.VillageMenu.badge() ? '<em>' + window.VillageMenu.badge() + '</em>' : ''); $('regionBtn').textContent = t('region'); document.documentElement.lang = lang; }
   function tick() {
     if (document.hidden) return;
     const finished = G.sync();
     for (const f of finished) toast(t('done', { b: t(f.id), l: t('level') + ' ' + f.level }));
     if (finished.length) snd('done');
-    for (const n of G.news()) { reportBox(n); snd(n.kind === 'defence' || n.kind === 'siege' ? 'horn' : 'drum'); }
+    for (const n of G.news()) {
+      if (n.kind === 'tribe') { if (window.VillageMenu) toast(window.VillageMenu.line(n)); snd('coin'); continue; }   // tribe news is a short note, not a full report
+      reportBox(n); snd(n.kind === 'defence' || n.kind === 'siege' ? 'horn' : 'drum');
+    }
     if (!demo && !G.state.welcomed && $('modal').hidden) { if (G.state.task === 0 && G.state.lv.hall === 0) welcomeBox(); else G.welcomed(); }
     else if (!dailySeen && $('modal').hidden && G.dailyInfo().available) dailyBox();   // once a day, after any other message has been closed
     hud();
     const now = Date.now();
     document.querySelectorAll('[data-until]').forEach(el => { el.textContent = clock(Number(el.dataset.until) - now); });
-    document.querySelectorAll('.prog i').forEach(el => { const a = Number(el.dataset.from), b = Number(el.dataset.to); el.style.width = Math.min(100, (now - a) / (b - a) * 100) + '%'; });
+    document.querySelectorAll('.prog i[data-from]').forEach(el => { const a = Number(el.dataset.from), b = Number(el.dataset.to); el.style.width = Math.min(100, (now - a) / (b - a) * 100) + '%'; });
     if (sign() !== sig) render();
     else if (open) { const s = G.state, c = G.cost(open, Math.min(G.maxLevel(open), s.lv[open] + 1)), row = document.querySelector('#panel .cost'); if (row && !townJob()) row.innerHTML = costRow(c, s); }
   }
@@ -383,14 +396,14 @@
     if (drag && drag.moved > 6) return;
     const el = e.target.closest('[data-open],[data-close],[data-up],[data-shut],[data-lang],[data-reset],[data-wipe],[data-rec],[data-region],[data-trade],[data-daily],[data-event],[data-study],[data-sound],[data-qstep],[data-qmax],[data-army],[data-welcome],[data-unit],#task,#listBtn,#testBtn,#townBtn,#eventBtn');
     if (!el) { if (e.target === $('modal')) $('modal').hidden = true; return; }
-    if (el.id === 'listBtn') { drawList(); return; }
+    if (el.id === 'listBtn') { if (window.VillageMenu) window.VillageMenu.open(); else drawList(); return; }
     if (el.id === 'testBtn') { drawTest(); return; }
     if (el.id === 'eventBtn') { eventBox(); return; }
     if ('welcome' in el.dataset) { G.welcomed(); $('modal').hidden = true; return; }
     if ('sound' in el.dataset) { if (window.VillageSound) window.VillageSound.toggle(); drawList(); return; }
     if (el.dataset.study) { const r = G.research(el.dataset.study); if (!r.ok) toast(t(r.why, r)); else snd('study'); render(); return; }
     if ('daily' in el.dataset) { const r = G.claimDaily(); $('modal').hidden = true; if (r.ok) { toast(t('claimed')); snd('coin'); } render(); return; }
-    if ('event' in el.dataset) { const r = G.takeEvent(); if (!r.ok && r.why) { toast(t(r.why)); return; } $('modal').hidden = true; if (r.ok) { toast(t(r.event.id)); snd('coin'); } render(); return; }
+    if ('event' in el.dataset) { const r = G.takeEvent(); if (!r.ok && r.why) { toast(t(r.why)); return; } $('modal').hidden = true; if (r.ok) { toast(t(r.event.id) + (r.event.item ? ' · ' + t('found') + ': ' + t(r.event.item) : '')); snd('coin'); } render(); return; }
     if (el.id === 'townBtn') { goTown(nextTown()); return; }
     if (el.dataset.rec) { const u = el.dataset.rec, r = G.recruit(u, qty[u] || 1); if (!r.ok) toast(t(r.why, r)); else { snd('drum'); toast(r.n + '× ' + t('u_' + u) + ' – ' + t('training').toLowerCase()); qty[u] = 1; } render(); return; }
     if (el.dataset.qstep) { const [u, d] = el.dataset.qstep.split(':'); qty[u] = Math.max(1, Math.min(Math.max(1, G.maxRecruit(u)), (qty[u] || 1) + Number(d))); drawPanel(); return; }
@@ -424,7 +437,7 @@
   function nextTown() { const all = ['home'].concat(Object.keys(D.TOWNS).filter(k => G.state.towns[k])); return all[(all.indexOf(TOWN) + 1) % all.length]; }
   /* switch to another settlement: the same page with its pictures (the game itself is saved, so nothing is lost) */
   function goTown(town) { G.save(); const q = new URLSearchParams(location.search); if (town === 'home') q.delete('town'); else q.set('town', town); q.delete('view'); location.href = location.pathname + (q.toString() ? '?' + q : ''); }
-  window.VillageGame = { G, t, num, icon, clock, dur, toast, render, goTown, costRow, TOWN, uimg, unitChips, ARTV };   // shared with region.js
+  window.VillageGame = { G, t, num, icon, clock, dur, toast, render, goTown, costRow, TOWN, uimg, unitChips, ARTV, drawList, drawArmy, welcomeBox, reportBox };   // shared with region.js
   fit(); render();
   const a = G.away; if (a) awayBox(a);
   setInterval(tick, 500);

@@ -16,6 +16,10 @@ W2, H2, SQ = 9216, 6144, 1024
 
 
 def piece(x, y):
+    fix = 'art/raw/up/rgfix/n-%d-%d.jpg' % (x, y)   # windows repainted later (the horizon band in the north-west) win over the first set
+    if os.path.exists(ROOT + '/' + fix):
+        w, h, rows = imgtool.load(ROOT + '/' + fix); assert (w, h) == (TW, TH), (x, y, w, h)
+        return match(rows, imgtool.load('%s/art/src/rg2/n-%d-%d.jpg' % (ROOT, x, y))[2])
     if x >= 1536 and y >= 1024: up, src = 'art/raw/up/rg/r-%d-%d.jpg' % (x - 1536, y - 1024), 'art/src/rg/r-%d-%d.jpg' % (x - 1536, y - 1024)
     else: up, src = 'art/raw/up/rg2/r-%d-%d.jpg' % (x, y), 'art/src/rg2/r-%d-%d.jpg' % (x, y)
     w, h, rows = imgtool.load(ROOT + '/' + up)

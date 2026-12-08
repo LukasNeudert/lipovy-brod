@@ -157,7 +157,7 @@ def _fill_holes(solid, cw, ch, cell=4):
     return res
 
 
-def cutout(src, out, blob, base, block=16, grow=1, thr=52, pad=0, prev=None, prev_cells=None):
+def cutout(src, out, blob, base, block=16, grow=1, thr=52, pad=0, prev=None, prev_cells=None, wide=0):
     """Save the changed region of `src` as <out>.jpg and its exact shape as <out>-m.png.
     The shape is found pixel by pixel (where `src` really differs from the empty landscape `base`), inside the
     rough block area `blob`, then closed and given a soft 4-pixel edge. Only the building itself is opaque, so
@@ -177,6 +177,13 @@ def cutout(src, out, blob, base, block=16, grow=1, thr=52, pad=0, prev=None, pre
     part = [rows[y][x0 * 3:x1 * 3] for y in range(y0, y1)]
     save(out + '.jpg', cw, ch, sharpen(cw, ch, part), 90)
     full = (1 << cw) - 1
+    if wide:   # look for the building's own pixels a few blocks further out too (trees and fences at its feet), still inside the crop
+        more = set(cells)
+        for (cx, cy) in list(cells):
+            for dx in range(-wide, wide + 1):
+                for dy in range(-wide, wide + 1):
+                    more.add((cx + dx, cy + dy))
+        cells = more
     # With `prev` (the stage before, painted on the same landscape): the whole scene was repainted, so "differs from
     # the empty landscape" would also catch drifted grass and bushes. The building is then: where the previous stage
     # stood (prev differs from the empty landscape, inside prev_cells) plus where this stage differs from the previous.
@@ -200,6 +207,7 @@ def cutout(src, out, blob, base, block=16, grow=1, thr=52, pad=0, prev=None, pre
         bits.append(v)
     core = _dilate(_erode(bits, 1, full), 1, full)          # drop single-pixel noise
     solid = _erode(_dilate(core, 8, full), 6, full)         # close gaps inside the building, keep a 2 px margin
+    if wide: solid = _fill_holes(_erode(_dilate(solid, 12, full), 11, full), cw, ch)   # generous outline: nothing of the building may show the landscape through
     if prev: solid = _fill_holes(_erode(_dilate(solid, 10, full), 10, full), cw, ch)   # later stages: close wider gaps and fill what is enclosed
     if pad: solid = _dilate(solid, pad, full)             # extra margin for a picture whose upscale came back slightly larger
     soft1 = _dilate(solid, 2, full); soft2 = _dilate(soft1, 2, full)

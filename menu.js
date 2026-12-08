@@ -1,0 +1,127 @@
+/* The main menu and what hangs off it: profile, messages, inventory, tribe, ranking, settings.
+   Only screens here; every rule lives in engine.js. Opened with the Menu button (the old "Buildings" button). */
+(() => {
+  'use strict';
+  const V = window.VillageGame, D = window.VillageData;
+  if (!V) return;
+  const { G, t, num, icon, clock, toast } = V, $ = id => document.getElementById(id);
+  const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const snd = n => { if (window.VillageSound) window.VillageSound.play(n); };
+  const head = (title, back = true) => '<button class="x" data-shut aria-label="close">✕</button>' + (back ? '<button class="back" data-menu aria-label="menu">‹ ' + t('menu') + '</button>' : '') + '<h2>' + title + '</h2>';
+  const put = html => { $('sheet').innerHTML = html; $('modal').hidden = false; $('sheet').scrollTop = 0; };
+  const botName = id => { const b = D.BOTS.find(x => x.id === id); return b ? b.who + ' (' + b.town + ')' : '?'; };
+  const ago = at => { const m = Math.max(0, Math.round((Date.now() - at) / 60000)); return m < 1 ? t('justNow') : m < 60 ? m + ' min' : m < 1440 ? Math.floor(m / 60) + ' h' : Math.floor(m / 1440) + ' d'; };
+  const gains = g => Object.keys(g || {}).filter(k => g[k] > 0).map(k => '<span>' + icon(k) + num(g[k]) + '</span>').join(' ');
+
+  /* ---------- the menu itself ---------- */
+  function menu() {
+    const items = Object.values(G.state.items).reduce((a, b) => a + b, 0), unread = G.unread, T = G.state.tribe;
+    const tile = (go, pic, title, sub, badge) => '<button class="mtile" data-go="' + go + '"><img src="' + pic + V.ARTV + '" alt=""><b>' + title + '</b><span>' + sub + '</span>' + (badge ? '<em>' + badge + '</em>' : '') + '</button>';
+    const p = G.profile();
+    put(head(t('menu'), false) + '<div class="mgrid">' +
+      tile('profile', 'art/ui/m-home.png', t('profile'), t(p.title) + ' · ' + num(p.points) + ' ' + t('points')) +
+      tile('buildings', 'art/tech/r_masonry.jpg', t('buildings'), t('mBuildSub')) +
+      tile('army', 'art/units/sword.jpg', t('army'), num(p.army) + ' · ' + t('armyAtt').toLowerCase() + ' ' + num(p.attack)) +
+      tile('log', 'art/events/e_pilgrims.jpg', t('messages'), t('mLogSub'), unread || '') +
+      tile('items', 'art/events/daily.jpg', t('inventory'), t('mItemsSub'), items || '') +
+      tile('tribe', 'art/units/hcav.jpg', t('tribe'), T ? esc(T.name) + ' · ' + t('level') + ' ' + T.level : t('mTribeSub')) +
+      tile('rank', 'art/ui/m-fort.png', t('rank'), p.rank + '. ' + t('ofN', { n: p.of })) +
+      tile('settings', 'art/tech/r_tools.jpg', t('settings'), t('mSetSub')) + '</div>');
+  }
+
+  /* ---------- profile ---------- */
+  function profile() {
+    const p = G.profile(), st = p.stats, row = (label, value) => '<div class="stat"><span>' + label + '</span><b>' + value + '</b></div>';
+    put(head(t('profile')) + '<div class="phead"><img src="art/ui/crest.png" alt=""><div><b>' + (p.name ? esc(p.name) : t('noName')) + '</b><span>' + t(p.title) + '</span></div><button class="mini" data-rename>' + t('rename') + '</button></div>' +
+      '<div class="stats">' + row(t('points'), num(p.points)) + row(t('rankIn'), p.rank + '. ' + t('ofN', { n: p.of })) + row(t('daysPlayed'), p.days) + row(t('settlements'), p.towns) + row(t('fortsHeld'), p.forts + ' / 12') + row(t('research'), p.tech + ' / 60') + '</div>' +
+      '<h3><span>' + t('army') + '</span></h3><div class="stats">' + row(t('soldiers'), num(p.army)) + row(t('armyAtt'), num(p.attack)) + row(t('armyDef'), num(p.defence)) + row(t('trainedAll'), num(st.trained || 0)) + '</div>' +
+      '<h3><span>' + t('deeds') + '</span></h3><div class="stats">' + row(t('raidsMade'), num(st.raids || 0)) + row(t('raidsWon'), num(st.wins || 0)) + row(t('lootAll'), num(st.loot || 0)) + row(t('defendedAll'), num(st.defended || 0)) + row(t('plunderedAll'), num(st.plundered || 0)) + row(t('builtAll'), num(st.built || 0)) + '</div>' +
+      '<h3><span>' + t('titles') + '</span></h3><p class="desc">' + D.TITLES.map(x => '<span class="' + (p.points >= x[0] ? 'got' : 'not') + '">' + t(x[1]) + ' (' + num(x[0]) + ')</span>').join(' · ') + '</p>');
+  }
+
+  /* ---------- messages: every report can be read again ---------- */
+  function logLine(n) {
+    if (n.kind === 'defence') return [n.revenge ? t('revengeT') : t('raided'), botName(n.bot) + ' · ' + t(n.win ? 'heldOff' : 'plundered'), n.win ? 'win' : 'lose', 'art/units/axe.jpg'];
+    if (n.kind === 'siege') return [t('siegeT'), t(n.node) + ' · ' + t(n.win ? 'siegeHeld' : 'siegeLost'), n.win ? 'win' : 'lose', 'art/ui/m-fort.png'];
+    if (n.kind === 'tribe') return [t('tribe'), n.what === 'gift' ? t('tGift', { who: botName(n.who[0]), n: num(n.n), r: t(n.res).toLowerCase() }) : n.what === 'joined' ? t('tJoined', { who: botName(n.who[0]) }) : t('tFounded', { who: n.who.map(botName).join(', ') }), 'win', 'art/units/hcav.jpg'];
+    if (n.scout) return [t('report'), t(n.node) + ' · ' + t('scouted'), 'win', 'art/units/scout.jpg'];
+    const bot = D.BOTS.find(b => b.id === n.node);
+    return [t('report'), (bot ? bot.town : t(n.node)) + ' · ' + (n.captured ? t('captured') : n.win ? t('won') : t('lostFight')) + (gains(n.loot) ? ' · ' + gains(n.loot) : ''), n.win ? 'win' : 'lose', 'art/units/spear.jpg'];
+  }
+  function log() {
+    const list = G.state.log;
+    put(head(t('messages')) + (list.length ? list.map((n, i) => { const [title, text, cls, pic] = logLine(n); return '<button class="mrow ' + cls + (n.at > (G.state.logSeen || 0) ? ' new' : '') + '" data-logi="' + i + '"><img src="' + pic + V.ARTV + '" alt=""><div><b>' + title + '</b><span>' + text + '</span></div><small>' + ago(n.at) + '</small></button>'; }).join('') : '<p class="desc">' + t('noMessages') + '</p>'));
+    G.seenLog(); V.render();
+  }
+
+  /* ---------- inventory ---------- */
+  function items() {
+    const s = G.state, info = G.tribeInfo(), ids = Object.keys(D.ITEMS);
+    put(head(t('inventory')) + '<p class="desc">' + t('itemsSub') + '</p>' +
+      (info.truce ? '<p class="verdict win">' + t('truceOn') + ' <span data-until="' + (Date.now() + info.truce) + '">' + clock(info.truce) + '</span></p>' : '') + (info.horn ? '<p class="verdict win">' + t('hornReady') + '</p>' : '') +
+      ids.map(id => { const n = s.items[id] || 0; return '<div class="unit irow' + (n ? '' : ' none') + '"><img class="uimg sm" src="' + D.ITEMS[id].pic + V.ARTV + '" alt=""><div><b>' + t(id) + ' <em>×' + n + '</em></b><span>' + t('d' + id) + '</span></div><button class="mini" data-use="' + id + '"' + (n ? '' : ' disabled') + '>' + t('use') + '</button></div>'; }).join('') +
+      '<p class="desc more">' + t('itemsHow') + '</p>');
+  }
+
+  /* ---------- tribe ---------- */
+  let pickTotem = 'wood';
+  const totemRow = (cur, attr) => '<div class="totems">' + D.TOTEMS.map(k => '<button class="' + (k === cur ? 'on' : '') + '" ' + attr + '="' + k + '"><b>' + t('to_' + k) + '</b><span>' + t('tod_' + k) + '</span></button>').join('') + '</div>';
+  function tribe() {
+    const info = G.tribeInfo(), T = info.tribe, s = G.state;
+    let html = head(t('tribe'));
+    if (!T) {
+      const ok = s.lv.hall >= info.needHall && s.res.silver >= info.cost.silver;
+      html += '<img class="banner" src="art/events/e_feast.jpg' + V.ARTV + '" alt=""><p class="desc">' + t('tribeWhy') + '</p><h3><span>' + t('tribeName') + '</span></h3><input class="tname" id="tname" maxlength="22" placeholder="' + t('tribeNamePh') + '">' +
+        '<h3><span>' + t('totem') + '</span></h3>' + totemRow(pickTotem, 'data-totem') + '<h3><span>' + t('cost') + '</span></h3><div class="cost">' + V.costRow(info.cost, s) + '</div>' +
+        '<button class="go" data-found-tribe' + (ok ? '' : ' disabled') + '>' + t('foundTribe') + '</button>' + (s.lv.hall < info.needHall ? '<p class="why">' + t('tribeNeed') + '</p>' : '');
+    } else {
+      const lot = G.tradeLot();
+      html += '<div class="phead"><img src="art/ui/crest.png" alt=""><div><b>' + esc(T.name) + '</b><span>' + t('level') + ' ' + T.level + ' · ' + (T.members.length + 1) + ' ' + t('membersN') + '</span></div></div>' +
+        '<div class="stats"><div class="stat"><span>' + t('totem') + '</span><b>' + t('to_' + T.totem) + '</b></div><div class="stat"><span>' + t('tribeBonus') + '</span><b>+' + info.bonus + ' % ' + t('tod_' + T.totem) + '</b></div></div>' +
+        (T.level < 10 ? '<h3><span>' + t('treasury') + '</span></h3><div class="prog still"><i style="width:' + Math.min(100, T.xp / info.next * 100) + '%"></i><b>' + num(T.xp) + ' / ' + num(info.next) + '</b></div><p class="desc">' + t('donateSub') + '</p><div class="acts3">' +
+          D.RES.map(k => '<button class="mini" data-donate="' + k + '"' + (s.res[k] >= lot ? '' : ' disabled') + '>' + icon(k) + num(lot) + '</button>').join('') + '</div>' : '<p class="verdict win">' + t('tribeMax') + '</p>') +
+        '<h3><span>' + t('members') + '</span></h3><div class="unit"><div><b>' + (s.name ? esc(s.name) : t('you')) + '</b><span>' + t('founder') + ' · ' + t('village') + '</span></div><b>' + num(G.myPoints()) + '</b></div>' +
+        T.members.map(id => { const b = D.BOTS.find(x => x.id === id), bn = G.botNow(id); return '<div class="unit"><div><b>' + b.who + '</b><span>' + b.town + ' · ' + t('hallLv') + ' ' + bn.level + '</span></div><b>' + num(bn.points) + '</b></div>'; }).join('') +
+        '<p class="desc more">' + t('tribePerks') + '</p><h3><span>' + t('changeTotem') + '</span></h3>' + totemRow(T.totem, 'data-set-totem') + '<p class="desc">' + t('changeTotemCost') + '</p>';
+    }
+    html += '<h3><span>' + t('tribeRank') + '</span></h3>' + info.rank.map((r, i) => '<div class="unit' + (r.me ? ' me' : '') + '"><div><b>' + (i + 1) + '. ' + esc(r.name) + '</b><span>' + r.members + ' ' + t('membersN') + '</span></div><b>' + num(r.points) + '</b></div>').join('');
+    if (T) html += '<div class="menu"><button class="danger" data-leave-tribe>' + t('leaveTribe') + '</button></div>';
+    put(html);
+  }
+
+  /* ---------- ranking and settings ---------- */
+  function rank() {
+    const rows = G.ranking();
+    put(head(t('rank')) + rows.map((r, i) => '<div class="unit' + (r.me ? ' me' : '') + '"><div><b>' + (i + 1) + '. ' + (r.me ? (G.state.name ? esc(G.state.name) : t('you')) : r.who) + '</b><span>' + (r.me ? t('village') : r.town) + (!r.me && G.state.tribe && G.state.tribe.members.includes(r.id) ? ' · ' + t('ally') : '') + '</span></div><b>' + num(r.points) + '</b></div>').join(''));
+  }
+  function settings() {
+    put(head(t('settings')) + '<div class="menu col"><button data-lang>' + t('lang') + '</button><button data-sound>' + t(window.VillageSound && window.VillageSound.on ? 'soundOn' : 'soundOff') + '</button><button data-go="welcome">' + t('howTo') + '</button><button class="danger" data-reset>' + t('reset') + '</button></div><p class="desc more">' + t('saveNote') + '</p>');
+  }
+  const screens = { profile, log, items, tribe, rank, settings };
+  let current = null;
+
+  document.addEventListener('click', e => {
+    const el = e.target.closest('[data-menu],[data-go],[data-rename],[data-logi],[data-use],[data-totem],[data-set-totem],[data-found-tribe],[data-donate],[data-leave-tribe]');
+    if (!el) return;
+    const d = el.dataset;
+    if ('menu' in d) { current = null; menu(); return; }
+    if (d.go) {
+      if (d.go === 'buildings') { V.drawList(); return; }
+      if (d.go === 'army') { V.drawArmy(); return; }
+      if (d.go === 'welcome') { V.welcomeBox(); return; }
+      current = d.go; screens[d.go](); return;
+    }
+    if ('rename' in d) { const n = window.prompt(t('renameAsk'), G.state.name || ''); if (n !== null) { G.rename(n); profile(); } return; }
+    if (d.logi !== undefined) { const n = G.state.log[Number(d.logi)]; if (n && n.kind !== 'tribe') V.reportBox(n); return; }
+    if (d.use) { const r = G.useItem(d.use, V.TOWN); if (r.ok) { toast(t(d.use) + ' – ' + t('used')); snd('coin'); } else toast(t(r.why)); V.render(); items(); return; }
+    if (d.totem) { pickTotem = d.totem; const keep = ($('tname') || {}).value; tribe(); if ($('tname')) $('tname').value = keep || ''; return; }
+    if (d.setTotem) { const r = G.setTotem(d.setTotem); toast(r.ok ? t('totemSet') : t(r.why)); V.render(); tribe(); return; }
+    if ('foundTribe' in d) { const r = G.foundTribe(($('tname') || {}).value, pickTotem); if (r.ok) { toast(t('tribeFounded')); snd('done'); } else toast(t(r.why)); V.render(); tribe(); return; }
+    if (d.donate) { const r = G.donate(d.donate); if (r.ok) { snd('coin'); if (r.up) toast(t('tribeUp', { n: r.level })); } else toast(t(r.why)); V.render(); tribe(); return; }
+    if ('leaveTribe' in d) { if (window.confirm(t('leaveAsk'))) { G.leaveTribe(); V.render(); tribe(); } return; }
+  });
+  /* language or sound changed from the settings screen: stay there */
+  document.addEventListener('click', e => { if (current === 'settings' && e.target.closest('[data-lang],[data-sound]')) setTimeout(settings, 0); });
+
+  window.VillageMenu = { line: n => { const [title, text] = logLine(n); return title + ': ' + text.replace(/<[^>]+>/g, ''); }, open: menu, badge: () => G.unread + Object.values(G.state.items).reduce((a, b) => a + b, 0) };
+})();

@@ -50,6 +50,10 @@
     mount: { site: 's6', hall: 'mhall', name: 'mountName', sub: 'foundSubMount', cost: { wood: 20000, stone: 20000, silver: 15000 }, needHall: 13 }
   };
   const RES = ['wood', 'stone', 'silver'];
+  /* what each building is for, shown on its card */
+  const CATS = { cProd: ['sawmill', 'quarry', 'mine', 'mmine', 'msmelt', 'ptrade'], cFood: ['farm', 'fishery', 'windmill', 'pdock', 'mpasture'], cPeople: ['houses', 'phouses', 'mhouses', 'vineyard'],
+    cRule: ['hall', 'phall', 'mhall'], cStore: ['store', 'pware'], cTrade: ['market', 'tavern', 'plight'], cArmy: ['barracks', 'lodge', 'stables', 'castle', 'mtower', 'pyard'], cLore: ['smithy', 'mmonk'] };
+  for (const c of Object.keys(CATS)) for (const id of CATS[c]) BUILDINGS[id].cat = c;
 
   /* Soldiers: recruited from villagers in the building `at` once it reaches level `need`. Each eats like one villager.
      kind: inf (infantry, archers and rams attack as infantry) or cav. att = attack; dInf / dCav = defence against
@@ -229,6 +233,21 @@
     r_boots: { per: .03, cost: { wood: 100, stone: 60, silver: 180 }, secs: 120 },
     r_masonry: { per: .03, cost: { wood: 150, stone: 300, silver: 150 }, secs: 180 }
   };
+  /* Things kept in the inventory and used when the player chooses. pic = a picture already in the game. */
+  const ITEMS = {
+    i_chest: { pic: 'art/events/daily.jpg' },        // a fifth of the storage of every resource
+    i_harvest: { pic: 'art/events/e_harvest.jpg' },  // all output +30 % for an hour
+    i_builders: { pic: 'art/tech/r_masonry.jpg' },   // finishes the construction running in this settlement
+    i_drill: { pic: 'art/units/sword.jpg' },         // finishes all training at once
+    i_truce: { pic: 'art/events/e_offer.jpg' },      // no raids or sieges against you for eight hours
+    i_horn: { pic: 'art/units/hcav.jpg' }            // the next attack you send fights 20 % harder
+  };
+  /* A tribe's totem: the one bonus all its members share. It starts at 8 % and gains 1 % with each tribe level. */
+  const TOTEMS = ['wood', 'stone', 'silver', 'war', 'guard', 'trade'];
+  /* three tribes the neighbours have founded themselves (for the tribe ranking) */
+  const TRIBES = [{ id: 'tr1', name: 'Vlčí smečka', members: ['b1', 'b4', 'b9', 'b15', 'b20', 'b23'] }, { id: 'tr2', name: 'Bratrstvo brodu', members: ['b2', 'b6', 'b12', 'b13', 'b19'] }, { id: 'tr3', name: 'Kupecký spolek', members: ['b3', 'b7', 'b14', 'b16', 'b22'] }];
+  /* the player's title by points */
+  const TITLES = [[0, 'tl_0'], [300, 'tl_1'], [1500, 'tl_2'], [6000, 'tl_3'], [20000, 'tl_4'], [60000, 'tl_5'], [150000, 'tl_6']];
   /* share of the storage each day of the daily-reward streak gives (wood and stone; silver gets 70 % of it) */
   const DAILY = [.08, .1, .12, .15, .18, .22, .4];
 
@@ -283,6 +302,18 @@
       defInf: 'obrana proti pěchotě', defCav: 'obrana proti jízdě', speedL: 'rychlost pochodu', trainTime: 'doba výcviku', where: 'verbuje se', kindInf: 'pěchota', kindCav: 'jízda',
       maxBtn: 'max', allIn: 'vše za', armyView: 'Přehled vojska', inTraining: 've výcviku', awayNow: 'na výpravě', marchOut: 'na cestě tam', marchBack: 'vrací se', marchScout: 'zvědové na cestě', pickAll: 'Vše', pickNone: 'Nic',
       welcome: 'Vítej v Lipovém Brodě', letsGo: 'Jdeme na to', tip1: 'Klepni na prázdnou parcelu a postav budovu. Pila, lom a důl dávají suroviny, i když hru zavřeš.', tip2: 'Úkol vlevo dole ti vždy poradí další krok a přidá odměnu.', tip3: 'Chalupy a statek přivedou lidi. Bez lidí budovy nepracují naplno.', tip4: 'Později postavíš kasárny, vyrazíš na mapu kraje a založíš další osady.',
+      cProd: 'Výroba surovin', cFood: 'Jídlo', cPeople: 'Obyvatelé', cRule: 'Správa osady', cStore: 'Sklady', cTrade: 'Obchod a stříbro', cArmy: 'Vojsko a obrana', cLore: 'Řemeslo a výzkum',
+      nowGives: 'Co teď dává', willGive: 'Co dá po postavení', afterUp: 'Po vylepšení na úroveň {n}', unlocksU: 'Verbuje se tu', unlocksB: 'Další úroveň odemkne', maxLv: 'nejvýš {n}', alsoDoes: 'Navíc', doTrade: 'výměna surovin', doStudy: 'výzkum', doSea: 'plavba na ostrovy',
+      menu: 'Menu', profile: 'Profil', messages: 'Zprávy', inventory: 'Inventář', tribe: 'Kmen', settings: 'Nastavení', mBuildSub: 'seznam a vylepšování', mLogSub: 'hlášení z bojů a novinky', mItemsSub: 'truhly a rozkazy', mTribeSub: 'založ si vlastní', mSetSub: 'jazyk, zvuk, nová hra', ofN: 'z {n}', justNow: 'teď',
+      noName: 'Bezejmenný rychtář', rename: 'Přejmenovat', renameAsk: 'Jak se jmenuješ?', rankIn: 'Místo v kraji', daysPlayed: 'Dní ve hře', settlements: 'Osady', fortsHeld: 'Držené tvrze', soldiers: 'Vojáků', trainedAll: 'Vycvičeno celkem', deeds: 'Činy', raidsMade: 'Výprav', raidsWon: 'Vítězství', lootAll: 'Kořist celkem', defendedAll: 'Odražených útoků', plunderedAll: 'Vyplenění osady', builtAll: 'Dokončených staveb', titles: 'Tituly',
+      tl_0: 'Osadník', tl_1: 'Sedlák', tl_2: 'Rychtář', tl_3: 'Zeman', tl_4: 'Rytíř', tl_5: 'Hrabě', tl_6: 'Kníže',
+      noMessages: 'Zatím žádné zprávy. Hlášení z výprav, přepadení a novinky z kmene najdeš tady.', found: 'Nalezeno', use: 'Použít', used: 'použito', itemsSub: 'Předměty dostáváš za denní odměny, úkoly, události a někdy je přiveze vojsko z výpravy.', itemsHow: 'Stavitelský cech dokončí stavbu v osadě, ve které právě jsi.',
+      i_chest: 'Truhla surovin', di_chest: 'Přidá pětinu skladu dřeva, kamene i stříbra.', i_harvest: 'Požehnaná úroda', di_harvest: 'Hodinu vyrábíš o 30 % víc.', i_builders: 'Stavitelský cech', di_builders: 'Okamžitě dokončí rozestavěnou budovu.', i_drill: 'Výcvikový rozkaz', di_drill: 'Okamžitě dokončí celý výcvik vojska.',
+      i_truce: 'Mírová smlouva', di_truce: 'Osm hodin tě nikdo nepřepadne ani neoblehne tvrz.', i_horn: 'Válečný roh', di_horn: 'Příští útok, který vyšleš, bojuje o 20 % silněji.', noItem: 'Tenhle předmět nemáš', noJob: 'V téhle osadě se nic nestaví', noTraining: 'Nikdo se necvičí', hornOn: 'Roh už zazněl – vyšli útok', truceOn: 'Mír platí ještě', hornReady: 'Válečný roh zazněl: příští útok je o 20 % silnější',
+      tribeWhy: 'Kmen spojí tvou osadu se sousedy. Členové tě nepřepadají, občas pošlou pomoc a všichni sdílíte bonus totemu. Kmen roste tím, že plníš jeho pokladnici.', tribeName: 'Jméno kmene', tribeNamePh: 'třeba Lipový kmen', totem: 'Totem', foundTribe: 'Založit kmen', tribeNeed: 'Kmen jde založit od úrovně osady 5', tribeFounded: 'Kmen založen!', membersN: 'členů', members: 'Členové', founder: 'zakladatel', you: 'Ty', ally: 'spojenec', allyNo: 'Na člena vlastního kmene neútočíš',
+      tribeBonus: 'Bonus kmene', treasury: 'Pokladnice kmene', donateSub: 'Každý příspěvek plní pokladnici. S novou úrovní roste bonus o 1 % a přidá se další soused.', tribeMax: 'Kmen je na nejvyšší úrovni', tribePerks: 'Členové kmene tě nepřepadají ani neobléhají tvé tvrze a občas ti pošlou suroviny.', changeTotem: 'Změnit totem', changeTotemCost: 'Změna stojí 2 000 stříbra.', totemSet: 'Totem změněn', tribeRank: 'Žebříček kmenů', leaveTribe: 'Rozpustit kmen', leaveAsk: 'Opravdu rozpustit kmen? Úroveň kmene se ztratí.', tribeUp: 'Kmen postoupil na úroveň {n}!',
+      to_wood: 'Dub', tod_wood: 'výroba dřeva', to_stone: 'Skála', tod_stone: 'výroba kamene', to_silver: 'Stříbrná žíla', tod_silver: 'výroba stříbra', to_war: 'Vlk', tod_war: 'útok vojska', to_guard: 'Medvěd', tod_guard: 'obrana vojska', to_trade: 'Váhy', tod_trade: 'kurz na tržišti',
+      tGift: '{who} posílá {n} – {r}', tJoined: '{who} vstupuje do kmene', tFounded: 'Kmen založen. Přidali se: {who}', howTo: 'Jak hrát', saveNote: 'Hra se ukládá v tomhle prohlížeči. Až bude registrace, půjde ji přenést mezi zařízeními.',
       soundOn: 'Zvuk: zapnutý', soundOff: 'Zvuk: vypnutý',
       e_offer: 'Nabídka souseda', ed_offer: 'Soused nabízí výhodnou výměnu.', youGive: 'Dáš', youGet: 'Dostaneš', revengeT: 'Odveta!', siegeT: 'Útok na tvrz', siegeHeld: 'Tvrz ubráněna', siegeLost: 'Tvrz padla', holds: 'Drží ji',
       b_prod: 'výroba', b_grow: 'příchod lidí', settlers: 'noví obyvatelé',
@@ -368,6 +399,18 @@
       defInf: 'defence vs infantry', defCav: 'defence vs cavalry', speedL: 'marching speed', trainTime: 'training time', where: 'recruited in', kindInf: 'infantry', kindCav: 'cavalry',
       maxBtn: 'max', allIn: 'all in', armyView: 'Army overview', inTraining: 'in training', awayNow: 'away', marchOut: 'on the way there', marchBack: 'returning', marchScout: 'scouts on the way', pickAll: 'All', pickNone: 'None',
       welcome: 'Welcome to Linden Ford', letsGo: 'Let’s go', tip1: 'Tap an empty plot to build. The sawmill, quarry and mine keep producing even while the game is closed.', tip2: 'The task in the bottom left always suggests the next step and adds a reward.', tip3: 'Cottages and the farm bring people. Without people buildings do not work at full strength.', tip4: 'Later you will build barracks, march across the region map and found more settlements.',
+      cProd: 'Resource production', cFood: 'Food', cPeople: 'Villagers', cRule: 'Administration', cStore: 'Storage', cTrade: 'Trade and silver', cArmy: 'Army and defence', cLore: 'Craft and research',
+      nowGives: 'What it gives now', willGive: 'What it will give', afterUp: 'After the upgrade to level {n}', unlocksU: 'Recruited here', unlocksB: 'Next level unlocks', maxLv: 'up to {n}', alsoDoes: 'Also', doTrade: 'resource exchange', doStudy: 'research', doSea: 'sailing to the islands',
+      menu: 'Menu', profile: 'Profile', messages: 'Messages', inventory: 'Inventory', tribe: 'Tribe', settings: 'Settings', mBuildSub: 'list and upgrades', mLogSub: 'battle reports and news', mItemsSub: 'chests and orders', mTribeSub: 'found your own', mSetSub: 'language, sound, new game', ofN: 'of {n}', justNow: 'now',
+      noName: 'Nameless reeve', rename: 'Rename', renameAsk: 'What is your name?', rankIn: 'Place in the region', daysPlayed: 'Days played', settlements: 'Settlements', fortsHeld: 'Strongholds held', soldiers: 'Soldiers', trainedAll: 'Trained in total', deeds: 'Deeds', raidsMade: 'Raids', raidsWon: 'Victories', lootAll: 'Total loot', defendedAll: 'Attacks repelled', plunderedAll: 'Times plundered', builtAll: 'Buildings finished', titles: 'Titles',
+      tl_0: 'Settler', tl_1: 'Farmer', tl_2: 'Reeve', tl_3: 'Squire', tl_4: 'Knight', tl_5: 'Count', tl_6: 'Prince',
+      noMessages: 'No messages yet. Raid reports, attacks and tribe news will appear here.', found: 'Found', use: 'Use', used: 'used', itemsSub: 'Items come from daily rewards, tasks, events and sometimes the army brings one home from a raid.', itemsHow: 'The builders’ guild finishes the building in the settlement you are in.',
+      i_chest: 'Resource chest', di_chest: 'Adds a fifth of the storage of wood, stone and silver.', i_harvest: 'Blessed harvest', di_harvest: 'For an hour you produce 30 % more.', i_builders: 'Builders’ guild', di_builders: 'Finishes the building under construction at once.', i_drill: 'Drill order', di_drill: 'Finishes all army training at once.',
+      i_truce: 'Peace treaty', di_truce: 'For eight hours nobody raids you or besieges your strongholds.', i_horn: 'War horn', di_horn: 'The next attack you send fights 20 % harder.', noItem: 'You do not have this item', noJob: 'Nothing is being built in this settlement', noTraining: 'Nobody is in training', hornOn: 'The horn has sounded – send an attack', truceOn: 'Peace lasts', hornReady: 'The war horn has sounded: the next attack is 20 % stronger',
+      tribeWhy: 'A tribe joins your village with its neighbours. Members do not raid you, send help now and then, and all share the totem’s bonus. The tribe grows as you fill its treasury.', tribeName: 'Tribe name', tribeNamePh: 'e.g. Linden tribe', totem: 'Totem', foundTribe: 'Found the tribe', tribeNeed: 'A tribe can be founded from village level 5', tribeFounded: 'Tribe founded!', membersN: 'members', members: 'Members', founder: 'founder', you: 'You', ally: 'ally', allyNo: 'You do not attack a member of your own tribe',
+      tribeBonus: 'Tribe bonus', treasury: 'Tribe treasury', donateSub: 'Every gift fills the treasury. Each new level adds 1 % to the bonus and another neighbour joins.', tribeMax: 'The tribe is at its highest level', tribePerks: 'Tribe members do not raid you or besiege your strongholds, and send you resources now and then.', changeTotem: 'Change the totem', changeTotemCost: 'Changing costs 2,000 silver.', totemSet: 'Totem changed', tribeRank: 'Tribe ranking', leaveTribe: 'Disband the tribe', leaveAsk: 'Really disband the tribe? Its level will be lost.', tribeUp: 'The tribe reached level {n}!',
+      to_wood: 'Oak', tod_wood: 'wood output', to_stone: 'Rock', tod_stone: 'stone output', to_silver: 'Silver vein', tod_silver: 'silver output', to_war: 'Wolf', tod_war: 'army attack', to_guard: 'Bear', tod_guard: 'army defence', to_trade: 'Scales', tod_trade: 'market rate',
+      tGift: '{who} sends {n} – {r}', tJoined: '{who} joins the tribe', tFounded: 'Tribe founded. Joined by: {who}', howTo: 'How to play', saveNote: 'The game is saved in this browser. Once registration exists it can be moved between devices.',
       soundOn: 'Sound: on', soundOff: 'Sound: off',
       e_offer: 'A neighbour’s offer', ed_offer: 'A neighbour offers a good swap.', youGive: 'You give', youGet: 'You get', revengeT: 'Revenge!', siegeT: 'Attack on a stronghold', siegeHeld: 'Stronghold held', siegeLost: 'Stronghold lost', holds: 'Held by',
       b_prod: 'output', b_grow: 'settlers', settlers: 'new villagers',
@@ -405,5 +448,5 @@
     }
   };
 
-  window.VillageData = Object.freeze({ BUILDINGS, ORDER, RES, TASKS, TEXT, UNITS, SPEED, REGION, HOME, BOTS, MOODS, REGION_SIZE, TOWNS, EVENTS, DAILY, RESEARCH });
+  window.VillageData = Object.freeze({ BUILDINGS, ORDER, RES, TASKS, TEXT, UNITS, SPEED, REGION, HOME, BOTS, MOODS, REGION_SIZE, TOWNS, EVENTS, DAILY, RESEARCH, ITEMS, TOTEMS, TRIBES, TITLES, CATS });
 })();
