@@ -7,8 +7,9 @@
   const { G, t, num, icon, clock, dur, toast } = V;
   const W = (D.REGION_SIZE || [1536, 1024])[0], H = (D.REGION_SIZE || [1536, 1024])[1];
   /* the world: painted regions side by side, the home one first (D.WORLD.regions: overview picture, folder of sharp squares, width) */
-  const REGS = (D.WORLD.regions || [{ lo: 'art/region-lo.jpg', dir: 'art/rg', w: W }]).map((r, i, all) => Object.assign({ x0: all.slice(0, i).reduce((a, q) => a + q.w, 0) }, r));
-  const OX = 0, WW = REGS.reduce((a, r) => a + r.w, 0);
+  const RAWR = D.WORLD.regions || [{ lo: 'art/region-lo.jpg', dir: 'art/rg', w: W, home: true }];
+  const OX = RAWR.slice(0, Math.max(0, RAWR.findIndex(r => r.home))).reduce((a, r) => a + r.w, 0), WW = RAWR.reduce((a, r) => a + r.w, 0);   // OX: how far west of the home region the world starts
+  const REGS = RAWR.map((r, i, all) => Object.assign({ x0: all.slice(0, i).reduce((a, q) => a + q.w, 0) - OX }, r));   // x0 in map pixels, the home region at 0
   const regAt = x => REGS.find(r => x >= r.x0 && x < r.x0 + r.w) || REGS[0];
   let spot = null, look = 'plain';      // a free place the player tapped; the look picked for the new village
   /* across the sea: take all ships and only as many soldiers as fit aboard, the strongest attackers first */
@@ -59,7 +60,7 @@
     if (root.hidden) return;
     const vw = root.clientWidth, vh = root.clientHeight, sharp = scale * (window.devicePixelRatio || 1) > .55, keep = new Set();
     if (sharp) {
-      const x0 = -panX / scale, x1 = (vw - panX) / scale, r0 = Math.max(0, Math.floor(-panY / scale / TILE)), r1 = Math.min(ROWS - 1, Math.floor((vh - panY) / scale / TILE));
+      const x0 = -panX / scale - OX, x1 = (vw - panX) / scale - OX, r0 = Math.max(0, Math.floor(-panY / scale / TILE)), r1 = Math.min(ROWS - 1, Math.floor((vh - panY) / scale / TILE));
       REGS.forEach((R, ri) => {
         if (x1 < R.x0 || x0 > R.x0 + R.w) return;
         const cols = Math.ceil(R.w / TILE), c0 = Math.max(0, Math.floor((x0 - R.x0) / TILE)), c1 = Math.min(cols - 1, Math.floor((x1 - R.x0) / TILE));
@@ -67,7 +68,7 @@
           const key = ri + ':' + c + '-' + r; keep.add(key);
           if (shown.has(key)) continue;
           const tw = Math.min(TILE, R.w - c * TILE), im = new Image(); im.draggable = false; im.alt = ''; im.decoding = 'async';
-          im.style.cssText = 'left:' + ((R.x0 + c * TILE) / WW * 100) + '%;top:' + (r * TILE / H * 100) + '%;width:' + (tw / WW * 100 + .01) + '%;height:' + (TILE / H * 100 + .03) + '%';
+          im.style.cssText = 'left:' + ((R.x0 + OX + c * TILE) / WW * 100) + '%;top:' + (r * TILE / H * 100) + '%;width:' + (tw / WW * 100 + .01) + '%;height:' + (TILE / H * 100 + .03) + '%';
           im.src = R.dir + '/t-' + c + '-' + r + '.jpg?v=69';
           $('rtiles').appendChild(im); shown.set(key, im);
         }
@@ -243,7 +244,7 @@
   setInterval(() => { if (!root.hidden && !document.hidden) refresh(); }, 500);
 
   window.VillageRegion = {
-    open() { root.hidden = false; if (!$('rlos').firstChild) for (const R of REGS) { const im = new Image(); im.alt = ''; im.draggable = false; im.style.cssText = 'left:' + (R.x0 / WW * 100) + '%;width:' + (R.w / WW * 100 + .01) + '%'; im.src = R.lo + '?v=69'; $('rlos').appendChild(im); R.img = im; }
+    open() { root.hidden = false; if (!$('rlos').firstChild) for (const R of REGS) { const im = new Image(); im.alt = ''; im.draggable = false; im.style.cssText = 'left:' + ((R.x0 + OX) / WW * 100) + '%;width:' + (R.w / WW * 100 + .01) + '%'; im.src = R.lo + '?v=69'; $('rlos').appendChild(im); R.img = im; }
       $('rback').textContent = t('backHome'); $('rrank').textContent = t('rank'); panX = panY = 0; fit(); refresh(true); },
     refresh: () => refresh(true)
   };

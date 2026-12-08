@@ -159,7 +159,7 @@
     }
   };
   const WORLD = { left: 0, right: 0,   // regions of the world from west to east: overview picture, folder of sharp squares, width in map pixels
-    regions: [{ lo: 'art/region-lo.jpg', dir: 'art/rg', w: 4608 }, { lo: 'art/e1/lo.jpg', dir: 'art/e1/t', w: 2880 }] };   // how many mirrored copies of the region lie to the west and east of the home one
+    regions: [{ lo: 'art/region-lo.jpg', dir: 'art/rg', w: 4608, home: true }, { lo: 'art/e1/lo.jpg', dir: 'art/e1/t', w: 2880 }] };   // how many mirrored copies of the region lie to the west and east of the home one
   const REGION_SIZE = [4608, 3072];   // the painted region map (art/region-lo.jpg + the sharp squares in art/rg)
   /* Simulated neighbours (stand-ins for real players until the game runs on a server). Everything about them is
      worked out from the clock: `base` + `rate` say how strong they are and how fast they grow; `mood` decides the
