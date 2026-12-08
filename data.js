@@ -39,20 +39,30 @@
     mhouses: { town: 'mount', cost: { wood: 700, stone: 400 }, secs: 50, beds: 12, max: 20 },
     mpasture: { town: 'mount', cost: { wood: 600, stone: 150 }, secs: 50, feeds: 22, workers: 1, max: 20 },
     mtower: { town: 'mount', cost: { wood: 400, stone: 1200, silver: 400 }, secs: 80, max: 20, needHall: 1 },
-    mmonk: { town: 'mount', cost: { wood: 800, stone: 1000, silver: 900 }, secs: 100, workers: 1, max: 20, needHall: 2 }
+    mmonk: { town: 'mount', cost: { wood: 800, stone: 1000, silver: 900 }, secs: 100, workers: 1, max: 20, needHall: 2 },
+    /* the fishing town in the river delta (fourth settlement, `town: 'delta'`) */
+    dhall: { town: 'delta', cost: { wood: 1400, stone: 1200, silver: 900 }, secs: 110, max: 20 },
+    dfish: { town: 'delta', cost: { wood: 900, stone: 250 }, secs: 60, feeds: 28, workers: 1, max: 20 },
+    dsmoke: { town: 'delta', cost: { wood: 900, stone: 700, silver: 400 }, secs: 80, makes: 'silver', out: 300, workers: 2, max: 20 },
+    dhouses: { town: 'delta', cost: { wood: 1000, stone: 500 }, secs: 60, beds: 14, max: 20 },
+    dreed: { town: 'delta', cost: { wood: 500, stone: 400, silver: 300 }, secs: 70, makes: 'wood', out: 420, workers: 3, max: 20 },
+    dsalt: { town: 'delta', cost: { wood: 800, stone: 1200, silver: 700 }, secs: 100, workers: 1, max: 20, needHall: 1 },
+    dferry: { town: 'delta', cost: { wood: 1500, stone: 900, silver: 900 }, secs: 110, workers: 1, max: 20, needHall: 2 }
   };
   const ORDER = ['sawmill', 'quarry', 'mine', 'houses', 'farm', 'fishery', 'hall', 'store', 'market', 'smithy', 'tavern', 'windmill', 'barracks', 'lodge', 'stables', 'vineyard', 'castle',
     'phall', 'pdock', 'phouses', 'pware', 'ptrade', 'pyard', 'plight',
-    'mhall', 'mmine', 'msmelt', 'mhouses', 'mpasture', 'mtower', 'mmonk'];
+    'mhall', 'mmine', 'msmelt', 'mhouses', 'mpasture', 'mtower', 'mmonk',
+    'dhall', 'dfish', 'dsmoke', 'dhouses', 'dreed', 'dsalt', 'dferry'];
   /* settlements you can found: where on the region map, what it costs, which village level it needs */
   const TOWNS = {   // hall = the building that runs it; name / sub = text keys
     port: { site: 's1', hall: 'phall', name: 'portName', sub: 'foundSub', cost: { wood: 4000, stone: 4000, silver: 2500 }, needHall: 8 },
-    mount: { site: 's6', hall: 'mhall', name: 'mountName', sub: 'foundSubMount', cost: { wood: 20000, stone: 20000, silver: 15000 }, needHall: 13 }
+    mount: { site: 's6', hall: 'mhall', name: 'mountName', sub: 'foundSubMount', cost: { wood: 20000, stone: 20000, silver: 15000 }, needHall: 13 },
+    delta: { site: 's4', hall: 'dhall', name: 'deltaName', sub: 'foundSubDelta', cost: { wood: 60000, stone: 50000, silver: 40000 }, needHall: 14 }
   };
   const RES = ['wood', 'stone', 'silver'];
   /* what each building is for, shown on its card */
-  const CATS = { cProd: ['sawmill', 'quarry', 'mine', 'mmine', 'msmelt', 'ptrade'], cFood: ['farm', 'fishery', 'windmill', 'pdock', 'mpasture'], cPeople: ['houses', 'phouses', 'mhouses', 'vineyard'],
-    cRule: ['hall', 'phall', 'mhall'], cStore: ['store', 'pware'], cTrade: ['market', 'tavern', 'plight'], cArmy: ['barracks', 'lodge', 'stables', 'castle', 'mtower', 'pyard'], cLore: ['smithy', 'mmonk'] };
+  const CATS = { cProd: ['sawmill', 'quarry', 'mine', 'mmine', 'msmelt', 'ptrade', 'dsmoke', 'dreed'], cFood: ['farm', 'fishery', 'windmill', 'pdock', 'mpasture', 'dfish', 'dsalt'], cPeople: ['houses', 'phouses', 'mhouses', 'dhouses', 'vineyard'],
+    cRule: ['hall', 'phall', 'mhall', 'dhall'], cStore: ['store', 'pware'], cTrade: ['market', 'tavern', 'plight'], cArmy: ['barracks', 'lodge', 'stables', 'castle', 'mtower', 'pyard', 'dferry'], cLore: ['smithy', 'mmonk'] };
   for (const c of Object.keys(CATS)) for (const id of CATS[c]) BUILDINGS[id].cat = c;
 
   /* Soldiers: recruited from villagers in the building `at` once it reaches level `need`. Each eats like one villager.
@@ -212,7 +222,16 @@
     { id: 't57', kind: 'level', what: 'mmonk', n: 1, reward: { silver: 40000 } },
     { id: 't58', kind: 'level', what: 'mtower', n: 5, reward: { wood: 50000, stone: 80000 } },
     { id: 't59', kind: 'tech', n: 30, reward: { wood: 120000, stone: 120000, silver: 120000 } },
-    { id: 't60', kind: 'level', what: 'mhall', n: 10, reward: { wood: 200000, stone: 200000, silver: 150000 } }
+    { id: 't60', kind: 'level', what: 'mhall', n: 10, reward: { wood: 200000, stone: 200000, silver: 150000 } },
+    /* the fishing town in the delta */
+    { id: 't61', kind: 'town', what: 'delta', n: 1, reward: { wood: 80000, stone: 60000 } },
+    { id: 't62', kind: 'level', what: 'dfish', n: 1, reward: { wood: 30000, silver: 20000 } },
+    { id: 't63', kind: 'level', what: 'dreed', n: 1, reward: { stone: 30000, silver: 20000 } },
+    { id: 't64', kind: 'level', what: 'dsmoke', n: 1, reward: { wood: 40000, stone: 40000 } },
+    { id: 't65', kind: 'level', what: 'dhall', n: 3, reward: { wood: 80000, stone: 80000, silver: 50000 } },
+    { id: 't66', kind: 'level', what: 'dsalt', n: 3, reward: { silver: 100000 } },
+    { id: 't67', kind: 'level', what: 'dferry', n: 5, reward: { wood: 150000, stone: 150000 } },
+    { id: 't68', kind: 'level', what: 'dhall', n: 10, reward: { wood: 400000, stone: 400000, silver: 300000 } }
   ];
   /* Things that happen in the village now and then. gain: hours of your own output of that resource, given at once;
      boost: prod = all output x mult, grow = settlers arrive x mult, for `mins`; people: settlers who join if there is room. */
@@ -357,7 +376,11 @@
       d_mhall: 'Řídí horské město. Každá úroveň dovolí stavět jeho budovy o dvě úrovně výš a zrychluje stavbu.', d_mmine: 'Ve skále se láme nejlepší kámen v kraji.', d_msmelt: 'Taví rudu z okolních štol na čisté stříbro.',
       d_mhouses: 'Dřevěné chalupy pro horníky a pastevce. Víc lůžek znamená víc lidí.', d_mpasture: 'Ovce, krávy a sýr z horských luk nakrmí další obyvatele i vojáky.', d_mtower: 'Hlídá průsmyky. Kdo chce přepadnout vesnici, je vidět zdaleka: obrana říše roste.', d_mmonk: 'Mniši opisují knihy a radí kovářům. Výzkum v kovárně jde rychleji.',
       mountName: 'Skryté údolí', foundSubMount: 'Třetí osada tvé říše: kámen a stříbro z hor, pastviny, strážní věž a klášter, který urychlí výzkum.', toTown: 'Do osady', foundTown: 'Založit osadu', enterTown: 'Vstoupit do osady', needTownHall: 'Nejdřív zvyš správu této osady', needHomeHall2: 'Správa osady nemůže být výš než radnice ve vesnici',
-      fx_guard: 'Obrana říše', fx_study: 'Rychlost výzkumu',
+      fx_guard: 'Obrana říše', fx_study: 'Rychlost výzkumu', fx_salt: 'Jídlo v celé říši', fx_march: 'Rychlost výprav po souši',
+      dhall: 'Rychta v deltě', dfish: 'Rybí sádky', dsmoke: 'Udírna', dhouses: 'Domky na kůlech', dreed: 'Rákosníci', dsalt: 'Solivar', dferry: 'Přívoz',
+      d_dhall: 'Řídí rybářské město. Každá úroveň dovolí stavět jeho budovy o dvě úrovně výš a zrychluje stavbu.', d_dfish: 'Sádky a jezy v mělčinách dávají ryby po celý rok. Nakrmí další obyvatele i vojáky.', d_dsmoke: 'Uzené ryby se dobře prodávají do celého kraje. Přináší stříbro.',
+      d_dhouses: 'Rákosem kryté domky rybářů. Víc lůžek znamená víc lidí.', d_dreed: 'Řežou rákos a vrbové proutí a plaví klády po řece. Dávají dřevo.', d_dsalt: 'Sůl z mořské vody uchová zásoby. Jídla je v celé říši o 2 % víc za každou úroveň.', d_dferry: 'Převáží vojsko přes ramena řeky. Výpravy po souši jsou o 3 % rychlejší za každou úroveň.',
+      deltaName: 'Rákosí', foundSubDelta: 'Čtvrtá osada tvé říše: ryby a sůl z delty, uzené ryby na prodej, dřevo z rákosin a přívoz, který zrychlí výpravy.',
       phall: 'Přístavní správa', pdock: 'Rybářské molo', phouses: 'Rybářské domky', pware: 'Přístavní sklad', ptrade: 'Obchodní stanice', pyard: 'Loděnice', plight: 'Maják',
       d_phall: 'Řídí přístav. Každá úroveň dovolí stavět ostatní přístavní budovy o dvě úrovně výš a zrychluje stavbu.', d_pdock: 'Rybáři z mola nakrmí další obyvatele i vojáky celé říše.', d_phouses: 'Domky pro rybáře a námořníky. Víc lůžek znamená víc lidí.',
       d_pware: 'Zboží z lodí se skládá tady. Zvětšuje sklady celé říše.', d_ptrade: 'Kupci vykupují zboží z lodí. Přináší stříbro.', d_pyard: 'Staví lodě, které vozí vojsko přes moře na ostrovy. Vyšší úroveň odemyká větší lodě a zrychluje stavbu i plavbu.', d_plight: 'Bezpečně navádí kupecké lodě. Obchodní stanice díky němu vydělá víc.',
@@ -458,7 +481,11 @@
       d_mhall: 'Runs the mountain town. Each level lets its buildings rise two levels higher and speeds up building.', d_mmine: 'The best stone in the region is quarried from this rock.', d_msmelt: 'Smelts ore from the surrounding adits into pure silver.',
       d_mhouses: 'Timber chalets for miners and herdsmen. More beds, more people.', d_mpasture: 'Sheep, cows and cheese from the high meadows feed more villagers and soldiers.', d_mtower: 'Watches the passes. Raiders are seen from afar: the defence of your realm grows.', d_mmonk: 'Monks copy books and advise the smiths. Research in the smithy goes faster.',
       mountName: 'Hidden Valley', foundSubMount: 'The third settlement of your realm: stone and silver from the mountains, pastures, a watchtower and a monastery that speeds up research.', toTown: 'To settlement', foundTown: 'Found the settlement', enterTown: 'Enter the settlement', needTownHall: 'Raise this settlement’s hall first', needHomeHall2: 'A settlement’s hall cannot outrank the village hall',
-      fx_guard: 'Realm defence', fx_study: 'Research speed',
+      fx_guard: 'Realm defence', fx_study: 'Research speed', fx_salt: 'Food across the realm', fx_march: 'Speed of raids over land',
+      dhall: 'Delta Reeve', dfish: 'Fish Pens', dsmoke: 'Smokehouse', dhouses: 'Stilt Cottages', dreed: 'Reed Cutters', dsalt: 'Salt Works', dferry: 'Ferry',
+      d_dhall: 'Runs the fishing town. Each level lets its buildings rise two levels higher and speeds up building.', d_dfish: 'Pens and weirs in the shallows give fish all year round. Feeds more villagers and soldiers.', d_dsmoke: 'Smoked fish sells well all over the land. Brings silver.',
+      d_dhouses: 'Reed-thatched cottages of the fishermen. More beds, more people.', d_dreed: 'They cut reeds and willow and raft logs down the river. Gives wood.', d_dsalt: 'Salt from sea water keeps the stores. 2 % more food across the realm for every level.', d_dferry: 'Carries the army across the river arms. Raids over land are 3 % faster for every level.',
+      deltaName: 'Reedmouth', foundSubDelta: 'The fourth settlement of your realm: fish and salt from the delta, smoked fish for sale, wood from the reed beds and a ferry that speeds up raids.',
       phall: 'Harbour Office', pdock: 'Fishing Jetty', phouses: 'Fishermen’s Cottages', pware: 'Harbour Warehouse', ptrade: 'Trading Post', pyard: 'Shipyard', plight: 'Lighthouse',
       d_phall: 'Runs the harbour. Each level lets the other harbour buildings rise two levels higher and speeds up building.', d_pdock: 'Fishermen from the jetty feed more villagers and soldiers across your realm.', d_phouses: 'Homes for fishermen and sailors. More beds, more people.',
       d_pware: 'Goods from the ships are stacked here. Enlarges the storage of your whole realm.', d_ptrade: 'Merchants buy up goods from the ships. Brings silver.', d_pyard: 'Builds the ships that carry your army across the sea to the islands. Higher levels unlock bigger ships and speed up building and sailing.', d_plight: 'Guides merchant ships in safely. The trading post earns more.',

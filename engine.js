@@ -62,8 +62,9 @@
     const secs = (id, level) => Math.max(3, Math.round(D.BUILDINGS[id].secs * steps(level, 1.7, 1.25) / buildSpeed(hallOf(id)) / tech('r_masonry')));
     const output = (id, level) => level ? Math.round(D.BUILDINGS[id].out * level * steps(level, 1.25, 1.1)) : 0;
     const workers = (id, level) => (D.BUILDINGS[id].workers || 0) * level;
-    const beds = (level, port = 0, mount = 0) => 6 + curve(D.BUILDINGS.houses.beds, level) + curve(D.BUILDINGS.phouses.beds, port) + curve(D.BUILDINGS.mhouses.beds, mount);
-    const feeds = (farm, fishery, mill = 0, dock = 0, pasture = 0) => curve(D.BUILDINGS.mpasture.feeds, pasture) + 8 + Math.round((curve(D.BUILDINGS.farm.feeds, farm) + curve(D.BUILDINGS.fishery.feeds, fishery)) * (1 + .1 * mill)) + curve(D.BUILDINGS.pdock.feeds, dock);
+    const beds = lv => 6 + curve(D.BUILDINGS.houses.beds, lv.houses) + curve(D.BUILDINGS.phouses.beds, lv.phouses) + curve(D.BUILDINGS.mhouses.beds, lv.mhouses) + curve(D.BUILDINGS.dhouses.beds, lv.dhouses);
+    /* food for the whole realm; the delta's salt works make every store of food go further */
+    const feeds = lv => Math.round((curve(D.BUILDINGS.mpasture.feeds, lv.mpasture) + 8 + Math.round((curve(D.BUILDINGS.farm.feeds, lv.farm) + curve(D.BUILDINGS.fishery.feeds, lv.fishery)) * (1 + .1 * lv.windmill)) + curve(D.BUILDINGS.pdock.feeds, lv.pdock) + curve(D.BUILDINGS.dfish.feeds, lv.dfish)) * (1 + .02 * lv.dsalt));
     const storage = (hall, depot, ware = 0) => Math.round(600 * steps(hall + 1, 1.6, 1.28) * (1 + .5 * depot + .25 * ware) / 50) * 50;
     const hidden = (hall, depot) => Math.round(storage(hall, depot) * Math.min(.5, .03 * depot));
     const levelCap = hall => 2 + hall * 2;
@@ -194,7 +195,7 @@
     }
     const movers = (id, sent) => { const all = Object.keys(sent).filter(u => sent[u] > 0), ships = all.filter(u => D.UNITS[u].ship); return place(id).sea && ships.length ? ships : all; };   // across the sea the soldiers ride: only the ships set the pace
     const fleet = sent => { let hold = 0, men = 0; for (const u of Object.keys(sent)) { const U = D.UNITS[u], k = sent[u] || 0; if (!U) continue; if (U.ship) hold += k * U.hold; else men += k; } return { hold, men }; };
-    const travelSecs = (id, sent) => Math.max(5, Math.round(place(id).secs * Math.max(.4, ...movers(id, sent).map(u => D.SPEED[u])) / (place(id).sea ? 1 + .05 * state.lv.pyard : 1) / tech('r_boots')));   // a better shipyard sails faster
+    const travelSecs = (id, sent) => Math.max(5, Math.round(place(id).secs * Math.max(.4, ...movers(id, sent).map(u => D.SPEED[u])) / (place(id).sea ? 1 + .05 * state.lv.pyard : 1 + .03 * state.lv.dferry) / tech('r_boots')));   // a better shipyard sails faster
     function forecast(id, sent) {
       const n = place(id), here = campNow(id), b = battle(sent, here.guard, here.wall !== undefined ? here.wall : n.wall, attB() * (state.horn ? 1.2 : 1) * (H().lead && heroFit() && !heroAway() ? heroAtt() : 1));
       return Object.assign(b, { label: !b.win ? 'f_bad' : b.attLoss < .12 ? 'f_sure' : b.attLoss < .4 ? 'f_good' : 'f_even' });
@@ -249,18 +250,20 @@
       for (const k of D.RES) rate[k] *= tech('r_tools') * totem(k) * (1 + .01 * H().skills.econ);
       rate.silver += folk * (TAX + lv.tavern);
       for (const k of D.RES) rate[k] *= boostAt('prod', at);
-      const food = feeds(lv.farm, lv.fishery, lv.windmill, lv.pdock, lv.mpasture), army = soldiers();
-      return { need, eff, rate, cap: storage(lv.hall, lv.store, lv.pware), beds: beds(lv.houses, lv.phouses, lv.mhouses), food, mouths: folk + army, army,
-        room: Math.max(0, Math.min(beds(lv.houses, lv.phouses, lv.mhouses), food - army)), levelCap: levelCap(lv.hall), growMs: GROW_MS / (1 + .15 * lv.vineyard) / boostAt('grow', at) };
+      const food = feeds(lv), army = soldiers();
+      return { need, eff, rate, cap: storage(lv.hall, lv.store, lv.pware), beds: beds(lv), food, mouths: folk + army, army,
+        room: Math.max(0, Math.min(beds(lv), food - army)), levelCap: levelCap(lv.hall), growMs: GROW_MS / (1 + .15 * lv.vineyard) / boostAt('grow', at) };
     }
     /* What a building gives at a level, as rows the panel can compare (current level against the next). */
     function effects(id, level) {
       const lv = Object.assign({}, state.lv, { [id]: level }), B = D.BUILDINGS[id], rows = [];
       const pct = (key, icon, value) => rows.push({ key, icon, value, unit: '%', plus: true });
       if (B.makes) rows.push({ key: 'out_' + B.makes, icon: B.makes, value: output(id, level), unit: 'h' });
-      if (id === 'houses' || id === 'phouses' || id === 'mhouses') rows.push({ key: 'beds', icon: 'people', value: beds(lv.houses, lv.phouses, lv.mhouses) });
+      if (id === 'houses' || id === 'phouses' || id === 'mhouses' || id === 'dhouses') rows.push({ key: 'beds', icon: 'people', value: beds(lv) });
       if (id === 'windmill') pct('fx_food', 'food', 10 * level);
-      if (id === 'farm' || id === 'fishery' || id === 'windmill' || id === 'pdock' || id === 'mpasture') rows.push({ key: 'feeds', icon: 'food', value: feeds(lv.farm, lv.fishery, lv.windmill, lv.pdock, lv.mpasture) });
+      if (id === 'dsalt') pct('fx_salt', 'food', 2 * level);
+      if (id === 'dferry') pct('fx_march', 'hammer', 3 * level);
+      if (id === 'farm' || id === 'fishery' || id === 'windmill' || id === 'pdock' || id === 'mpasture' || id === 'dfish' || id === 'dsalt') rows.push({ key: 'feeds', icon: 'food', value: feeds(lv) });
       if (id === 'hall' || id === 'store' || id === 'pware') rows.push({ key: 'storage', icon: 'wood', value: storage(lv.hall, lv.store, lv.pware) });
       if (id === 'store') rows.push({ key: 'fx_hide', icon: 'stone', value: hidden(lv.hall, lv.store) });
       if (id === 'pyard') pct('fx_sail', 'hammer', 5 * level);

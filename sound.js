@@ -47,7 +47,8 @@
   };
   function ambience() {
     bed = ctx.createGain(); bed.gain.value = .55; bed.connect(master);
-    if (town === 'port') { layer(420, .6, .5, .11, 'lowpass'); layer(1800, .8, .1, .17); }            // surf
+    if (town === 'delta') { layer(380, .6, .3, .09, 'lowpass'); layer(2000, .8, .08, .13); }   // a slow river meeting the surf, wind in the reeds
+    else if (town === 'port') { layer(420, .6, .5, .11, 'lowpass'); layer(1800, .8, .1, .17); }            // surf
     else if (town === 'mount') { layer(300, .7, .32, .07, 'lowpass'); layer(2600, .6, .11, 0); }      // wind in the valley, the waterfall
     else { layer(350, .7, .2, .06, 'lowpass'); layer(2200, .7, .09, 0); }                               // a light wind, the river and the weir
     const loop = () => {

@@ -5,14 +5,15 @@
            and art/port/boxes.js (window.PortArt)
   install - colour-match the upscaled crops art/raw/port/up/<name>.jpg to their sources and write art/port/b/<name>.jpg
             (a crop without an upscale is installed as it is); also installs the landscape (art/port/base.jpg, base-1x.jpg)
-Usage: python3 tools/port_art.py [port|mount] cut|install"""
+Usage: python3 tools/port_art.py [port|mount|delta] cut|install"""
 import json, os, subprocess, sys
 sys.path.insert(0, os.path.dirname(__file__))
 import imgtool
 from hires_match import match
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TOWNS = {'port': ('PortArt', ['phall', 'pdock', 'phouses', 'pware', 'ptrade', 'pyard', 'plight']),
-         'mount': ('MountArt', ['mhall', 'mmine', 'msmelt', 'mhouses', 'mpasture', 'mtower', 'mmonk'])}
+         'mount': ('MountArt', ['mhall', 'mmine', 'msmelt', 'mhouses', 'mpasture', 'mtower', 'mmonk']),
+         'delta': ('DeltaArt', ['dhall', 'dfish', 'dsmoke', 'dhouses', 'dreed', 'dsalt', 'dferry'])}
 TOWN = sys.argv[1] if len(sys.argv) > 1 and sys.argv[1] in TOWNS else 'port'
 VAR, NAMES = TOWNS[TOWN]
 RAW, OUT, SRC = ROOT + '/art/raw/' + TOWN, ROOT + '/art/%s/b' % TOWN, ROOT + '/art/src/%s/b' % TOWN

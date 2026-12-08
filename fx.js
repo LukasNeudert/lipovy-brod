@@ -24,7 +24,7 @@
       if (b > r + 28 && g > r + 12 && b > 100 && r < 150) { water[i] = 1; waterCells.push(i); }
     }
     // white water (falls, weir, rapids): very bright, slightly bluish cells that touch the river
-    for (let i = 0; i < (window.TOWN === 'port' ? 0 : mw * mh); i++) {   // not in the harbour: surf on the beach is not a waterfall
+    for (let i = 0; i < (window.TOWN === 'port' || window.TOWN === 'delta' ? 0 : mw * mh); i++) {   // not in the harbour: surf on the beach is not a waterfall
       const r = d[i * 4], g = d[i * 4 + 1], b = d[i * 4 + 2];
       if (Math.min(r, g, b) < 172 || b < r - 6) continue;
       const x = i % mw, y = Math.floor(i / mw);
