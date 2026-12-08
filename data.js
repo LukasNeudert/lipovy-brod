@@ -127,7 +127,19 @@
     { id: 's4', kind: 'site', x: 2677, y: 2209, needHall: 14 },
     { id: 's1', kind: 'site', x: 1815, y: 1722, secs: 600, needHall: 8 },
     { id: 's2', kind: 'site', x: 2388, y: 1806, secs: 500, needHall: 10 },
-    { id: 's3', kind: 'site', x: 2597, y: 1275, secs: 900, needHall: 12 }
+    { id: 's3', kind: 'site', x: 2597, y: 1275, secs: 900, needHall: 12 },
+    /* the eastern land (art/e1, map x 4608..7488): plains, the rock keep, the lake, the stone steppe and the far coast */
+    { id: 'c19', kind: 'camp', x: 5178, y: 750, wall: 6, regen: 240, guard: { lcav: 60, spear: 80, archer: 60 }, loot: { wood: 14000, stone: 9000, silver: 16000 } },
+    { id: 'c20', kind: 'camp', x: 5538, y: 1605, wall: 7, regen: 240, guard: { spear: 110, sword: 90, archer: 70 }, loot: { wood: 12000, stone: 20000, silver: 18000 } },
+    { id: 'c21', kind: 'camp', x: 5328, y: 1920, wall: 6, regen: 200, guard: { axe: 120, archer: 110, spear: 60 }, loot: { wood: 30000, stone: 8000, silver: 12000 } },
+    { id: 'c22', kind: 'camp', x: 5388, y: 2370, wall: 9, regen: 300, guard: { spear: 130, sword: 120, archer: 90, lcav: 30 }, loot: { wood: 16000, stone: 34000, silver: 22000 } },
+    { id: 'c23', kind: 'camp', x: 5868, y: 2610, wall: 11, regen: 360, guard: { sword: 170, spear: 150, archer: 130, hcav: 25 }, loot: { wood: 24000, stone: 46000, silver: 34000 } },
+    { id: 'c24', kind: 'camp', x: 6288, y: 1110, wall: 8, regen: 300, guard: { archer: 160, spear: 120, sword: 80 }, loot: { wood: 26000, stone: 18000, silver: 30000 } },
+    { id: 'c25', kind: 'camp', x: 6348, y: 1995, wall: 10, regen: 360, guard: { sword: 160, spear: 140, archer: 120, lcav: 50 }, loot: { wood: 30000, stone: 30000, silver: 40000 } },
+    { id: 'c26', kind: 'camp', x: 6078, y: 300, wall: 12, regen: 420, guard: { sword: 200, archer: 180, spear: 150, hcav: 40 }, loot: { wood: 30000, stone: 50000, silver: 50000 } },
+    { id: 'c27', kind: 'camp', x: 6828, y: 2460, wall: 12, regen: 420, guard: { axe: 220, sword: 180, archer: 150, lcav: 80 }, loot: { wood: 50000, stone: 40000, silver: 60000 } },
+    { id: 'f13', kind: 'fort', x: 5628, y: 1140, wall: 14, guard: { sword: 220, spear: 200, archer: 180, hcav: 50 }, bonus: { stone: .2, silver: .1 } },
+    { id: 'f14', sea: true, kind: 'fort', x: 7158, y: 690, wall: 12, guard: { sword: 180, archer: 200, spear: 120 }, bonus: { silver: .25 } }
   ];
   const HOME = { x: 2178, y: 1345 };
   /* Small villages: founded anywhere on dry land (or won from a neighbour), eight plots each, the player picks what stands where.
@@ -146,7 +158,8 @@
       hstable: { cost: { wood: 500, stone: 400, silver: 400 }, secs: 60, trains: ['scout', 'lcav', 'hcav'] }
     }
   };
-  const WORLD = { left: 0, right: 0 };   // how many mirrored copies of the region lie to the west and east of the home one
+  const WORLD = { left: 0, right: 0,   // regions of the world from west to east: overview picture, folder of sharp squares, width in map pixels
+    regions: [{ lo: 'art/region-lo.jpg', dir: 'art/rg', w: 4608 }, { lo: 'art/e1/lo.jpg', dir: 'art/e1/t', w: 2880 }] };   // how many mirrored copies of the region lie to the west and east of the home one
   const REGION_SIZE = [4608, 3072];   // the painted region map (art/region-lo.jpg + the sharp squares in art/rg)
   /* Simulated neighbours (stand-ins for real players until the game runs on a server). Everything about them is
      worked out from the clock: `base` + `rate` say how strong they are and how fast they grow; `mood` decides the
@@ -384,6 +397,7 @@
       u_spear: 'Kopiník', u_sword: 'Šermíř', u_axe: 'Sekerník', u_archer: 'Lučištník', u_scout: 'Zvěd', u_lcav: 'Lehká jízda', u_hcav: 'Těžká jízda', u_ram: 'Beranidlo', u_noble: 'Šlechtic', ud_noble: 'Vede osadníky: založí vesnici kdekoli na souši. Po vyhrané bitvě u souseda sníží jeho loajalitu, a když klesne na nulu, vesnice je tvoje. Při tom zůstane na místě.', u_barge: 'Převozní loď', u_cog: 'Koga', u_galley: 'Válečná galéra',
       needLevel: 'od úrovně {n}', c1: 'Lapkové v lese', c2: 'Tábor zbojníků', c3: 'Bažinní lupiči', c4: 'Vypálená tvrz', c5: 'Vlčí průsmyk', c6: 'Medvědí jeskyně',
       f1: 'Starý brod', f2: 'Strážní věž', f3: 'Opuštěná štola', s1: 'Tichá zátoka', s2: 'Vinný vrch', s3: 'Horská louka',
+      c19: 'Stepní jezdci', c20: 'Mýtníci u mostu', c21: 'Černý bor', c22: 'Skalní jehly', c23: 'Kamenné město', c24: 'Jezerní rákosiny', c25: 'Dlouhý most', c26: 'Orlí hnízdo', c27: 'Pirátská zátoka', f13: 'Skalní hrad', f14: 'Majákový ostrov',
       c7: 'Menhiry', c8: 'Rudý kaňon', c9: 'Kamenný kruh', c10: 'Zřícený maják', c11: 'Pašerácká zátoka', c12: 'Stepní nájezdníci', f4: 'Kamenný most', f5: 'Spálené hradiště', f6: 'Starý lom', f7: 'Jezerní ostrov', s4: 'Říční delta', p_s4: 'Rybářské město',
       c13: 'Sopečný ostrov', c14: 'Vrak na útesech', c15: 'Severní ostrov', c16: 'Dračí sluj', c17: 'Zamrzlá věž', c18: 'Obří schody', f8: 'Mořská pevnost', f9: 'Věž na útesu', f10: 'Trpasličí brána', f11: 'Horský klášter', f12: 'Orlí hrad', s5: 'Ostrovní zátoka', p_s5: 'Ostrovní přístav', s6: 'Skryté údolí', p_s6: 'Horské město',
       bot: 'Osada souseda', owner: 'Vládce', points: 'body', rank: 'Žebříček kraje', you: 'Ty', shield: 'Pod ochranou ještě', stockNow: 'Zásoby k odnesení', hallLv: 'Úroveň osady',
@@ -497,6 +511,7 @@
       u_spear: 'Spearman', u_sword: 'Swordsman', u_axe: 'Axeman', u_archer: 'Archer', u_scout: 'Scout', u_lcav: 'Light cavalry', u_hcav: 'Heavy cavalry', u_ram: 'Ram', u_noble: 'Nobleman', ud_noble: 'Leads settlers: founds a village anywhere on dry land. After a won battle at a neighbour he lowers its loyalty; at zero the village is yours. He stays there.', u_barge: 'Ferry boat', u_cog: 'Cog', u_galley: 'War galley',
       needLevel: 'from level {n}', c1: 'Bandits in the woods', c2: 'Outlaw camp', c3: 'Marsh robbers', c4: 'Burned keep', c5: 'Wolf pass', c6: 'Bear cave',
       f1: 'Old ford', f2: 'Watchtower', f3: 'Abandoned mine', s1: 'Quiet bay', s2: 'Vine hill', s3: 'Mountain meadow',
+      c19: 'Steppe riders', c20: 'Toll men at the bridge', c21: 'Black pinewood', c22: 'Rock needles', c23: 'Stone city', c24: 'Lake reeds', c25: 'Long bridge', c26: 'Eagle’s nest', c27: 'Pirate cove', f13: 'Rock keep', f14: 'Lighthouse island',
       c7: 'Standing stones', c8: 'Red canyon', c9: 'Stone ring', c10: 'Ruined lighthouse', c11: 'Smugglers’ cove', c12: 'Steppe raiders', f4: 'Stone bridge', f5: 'Burnt hill fort', f6: 'Old quarry', f7: 'Lake island', s4: 'River delta', p_s4: 'Fishing town',
       c13: 'Volcano island', c14: 'Wreck on the reef', c15: 'Northern island', c16: 'Dragon’s lair', c17: 'Frozen tower', c18: 'Giant’s stair', f8: 'Sea fortress', f9: 'Tower on the stack', f10: 'Dwarven gate', f11: 'Mountain monastery', f12: 'Eagle castle', s5: 'Island cove', p_s5: 'Island harbour', s6: 'Hidden valley', p_s6: 'Mountain town',
       bot: 'Neighbour’s village', owner: 'Ruler', points: 'points', rank: 'Region ranking', you: 'You', shield: 'Protected for', stockNow: 'Stock to carry off', hallLv: 'Village level',

@@ -6,10 +6,11 @@
   if (!V) return;
   const { G, t, num, icon, clock, dur, toast } = V;
   const W = (D.REGION_SIZE || [1536, 1024])[0], H = (D.REGION_SIZE || [1536, 1024])[1];
-  /* the world: the painted region repeated to the west and east, every other copy mirrored so the edges meet */
-  const KL = D.WORLD.left, KN = D.WORLD.left + D.WORLD.right + 1, OX = KL * W, WW = KN * W;
-  const flipped = c => Math.abs(c - KL) % 2 === 1;   // c = 0..KN-1 from the west
-  let spot = null, look = 'plain', lmap = null;      // a free place the player tapped; the look picked for the new village
+  /* the world: painted regions side by side, the home one first (D.WORLD.regions: overview picture, folder of sharp squares, width) */
+  const REGS = (D.WORLD.regions || [{ lo: 'art/region-lo.jpg', dir: 'art/rg', w: W }]).map((r, i, all) => Object.assign({ x0: all.slice(0, i).reduce((a, q) => a + q.w, 0) }, r));
+  const OX = 0, WW = REGS.reduce((a, r) => a + r.w, 0);
+  const regAt = x => REGS.find(r => x >= r.x0 && x < r.x0 + r.w) || REGS[0];
+  let spot = null, look = 'plain';      // a free place the player tapped; the look picked for the new village
   /* across the sea: take all ships and only as many soldiers as fit aboard, the strongest attackers first */
   function fitHold() {
     const n = node && G.place(node), army = G.state.army;
@@ -30,7 +31,7 @@
   const $ = id => document.getElementById(id);
   const pos = (x, y) => 'left:' + ((x + OX) / WW * 100) + '%;top:' + (y / H * 100) + '%';
   const glyph = { camp: '<path d="M3 20 12 4l9 16zM12 4v16"/>', fort: '<path d="M4 21V9h3V6h3v3h4V6h3v3h3v12zM10 21v-5h4v5"/>', site: '<path d="M6 22V3M6 4h12l-3 4 3 4H6"/>', home: '<path d="M3 12 12 4l9 8M6 10v10h12V10"/>' };
-  const svg = k => '<img class="rico" src="art/ui/m-' + k + '.png?v=68" alt="">';   // painted map icons (camp, fort, site, bot, home)
+  const svg = k => '<img class="rico" src="art/ui/m-' + k + '.png?v=69" alt="">';   // painted map icons (camp, fort, site, bot, home)
 
   function fit() {
     const vw = root.clientWidth, vh = root.clientHeight;
@@ -51,24 +52,26 @@
   }
   /* The sharp map is cut into squares (art/rg/t-<col>-<row>.jpg, 512 map units each); only the ones in view are loaded,
      and only when the view is close enough for the soft overview picture to look blurry. */
-  const TILE = 512, PER = Math.ceil(W / TILE), COLS = PER * KN, ROWS = Math.ceil(H / TILE), shown = new Map();
+  const TILE = 512, ROWS = Math.ceil(H / TILE), shown = new Map();
   let tilesDue = false;
   function tiles() {
     tilesDue = false;
     if (root.hidden) return;
     const vw = root.clientWidth, vh = root.clientHeight, sharp = scale * (window.devicePixelRatio || 1) > .55, keep = new Set();
     if (sharp) {
-      const c0 = Math.max(0, Math.floor(-panX / scale / TILE)), c1 = Math.min(COLS - 1, Math.floor((vw - panX) / scale / TILE));
-      const r0 = Math.max(0, Math.floor(-panY / scale / TILE)), r1 = Math.min(ROWS - 1, Math.floor((vh - panY) / scale / TILE));
-      for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) {
-        const key = c + '-' + r; keep.add(key);
-        if (shown.has(key)) continue;
-        const im = new Image(); im.draggable = false; im.alt = ''; im.decoding = 'async';
-        const copy = Math.floor(c / PER), lc = c % PER, flip = flipped(copy);
-        im.style.cssText = 'left:' + (c * TILE / WW * 100) + '%;top:' + (r * TILE / H * 100) + '%;width:' + (TILE / WW * 100 + .004) + '%;height:' + (TILE / H * 100 + .03) + '%' + (flip ? ';transform:scaleX(-1)' : '');
-        im.src = 'art/rg/t-' + (flip ? PER - 1 - lc : lc) + '-' + r + '.jpg?v=68';
-        $('rtiles').appendChild(im); shown.set(key, im);
-      }
+      const x0 = -panX / scale, x1 = (vw - panX) / scale, r0 = Math.max(0, Math.floor(-panY / scale / TILE)), r1 = Math.min(ROWS - 1, Math.floor((vh - panY) / scale / TILE));
+      REGS.forEach((R, ri) => {
+        if (x1 < R.x0 || x0 > R.x0 + R.w) return;
+        const cols = Math.ceil(R.w / TILE), c0 = Math.max(0, Math.floor((x0 - R.x0) / TILE)), c1 = Math.min(cols - 1, Math.floor((x1 - R.x0) / TILE));
+        for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) {
+          const key = ri + ':' + c + '-' + r; keep.add(key);
+          if (shown.has(key)) continue;
+          const tw = Math.min(TILE, R.w - c * TILE), im = new Image(); im.draggable = false; im.alt = ''; im.decoding = 'async';
+          im.style.cssText = 'left:' + ((R.x0 + c * TILE) / WW * 100) + '%;top:' + (r * TILE / H * 100) + '%;width:' + (tw / WW * 100 + .01) + '%;height:' + (TILE / H * 100 + .03) + '%';
+          im.src = R.dir + '/t-' + c + '-' + r + '.jpg?v=69';
+          $('rtiles').appendChild(im); shown.set(key, im);
+        }
+      });
     }
     if (shown.size > 40) for (const [key, im] of shown) if (!keep.has(key)) { im.remove(); shown.delete(key); }   // do not hoard far-away squares
   }
@@ -92,11 +95,6 @@
       const away = s.region.marches.some(m => m.node === b.id), bn = G.botNow(b.id);
       html += '<button class="rnode bot' + (node === b.id ? ' on' : '') + (away ? ' busy' : '') + '" data-rnode="' + b.id + '" style="' + pos(b.x, b.y) + '">' + svg('bot') + '<b>' + b.town + '</b><em>' + bn.level + '</em></button>';
     }
-    for (let k = -D.WORLD.left; k <= D.WORLD.right; k++) if (k) for (const base of D.REGION) {   // camps of the far lands
-      if (base.kind !== 'camp') continue;
-      const n = G.place(base.id + '@' + k), away = s.region.marches.some(m => m.node === n.id);
-      html += '<button class="rnode camp far' + (node === n.id ? ' on' : '') + (away ? ' busy' : '') + '" data-rnode="' + n.id + '" style="' + pos(n.x, n.y) + '">' + svg('camp') + '<b>' + t(n.id) + '</b></button>';
-    }
     const hi = G.hamInfo();
     for (const h of hi.list) html += '<button class="rnode ham mine" data-rham="' + h.id + '" style="' + pos(h.x, h.y) + '">' + svg('home') + '<b>' + esc(h.name) + '</b></button>';
     for (const tr of hi.trips) html += '<span class="rnode ham trip" style="' + pos(tr.x, tr.y) + '">' + svg('site') + '<b>' + t('hamTrip') + ' · <span data-until="' + tr.arriveAt + '">' + clock(tr.arriveAt - now) + '</span></b></span>';
@@ -114,12 +112,11 @@
   function unitsText(army) { return Object.keys(army).filter(u => army[u] > 0).map(u => army[u] + '× ' + t('u_' + u)).join(', '); }
   const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
   /* is this spot of the world water? read from the small overview picture (mirrored copies read mirrored) */
-  let lctx = null;
   function isWater(x, y) {
     try {
-      if (!lctx) { if (!lmap || !lmap.complete || !lmap.naturalWidth) return false; const c = document.createElement('canvas'); c.width = 576; c.height = 384; lctx = c.getContext('2d', { willReadFrequently: true }); lctx.drawImage(lmap, 0, 0, 576, 384); }
-      const copy = Math.floor((x + OX) / W); let lx = x + OX - copy * W; if (flipped(copy)) lx = W - lx;
-      const d = lctx.getImageData(Math.max(0, Math.min(575, Math.floor(lx / W * 576))), Math.max(0, Math.min(383, Math.floor(y / H * 384))), 1, 1).data;
+      const R = regAt(x);
+      if (!R.ctx) { if (!R.img || !R.img.complete || !R.img.naturalWidth) return false; const c = document.createElement('canvas'); c.width = Math.round(R.w / 8); c.height = 384; R.ctx = c.getContext('2d', { willReadFrequently: true }); R.ctx.drawImage(R.img, 0, 0, c.width, 384); }
+      const d = R.ctx.getImageData(Math.max(0, Math.min(Math.round(R.w / 8) - 1, Math.floor((x - R.x0) / 8))), Math.max(0, Math.min(383, Math.floor(y / H * 384))), 1, 1).data;
       return d[2] > d[0] + 22 && d[2] > 70;
     } catch { return false; }
   }
@@ -246,7 +243,7 @@
   setInterval(() => { if (!root.hidden && !document.hidden) refresh(); }, 500);
 
   window.VillageRegion = {
-    open() { root.hidden = false; if (!$('rlos').firstChild) { for (let c = 0; c < KN; c++) { const im = new Image(); im.alt = ''; im.draggable = false; im.style.cssText = 'left:' + (c / KN * 100) + '%;width:' + (100 / KN + .003) + '%' + (flipped(c) ? ';transform:scaleX(-1)' : ''); im.src = 'art/region-lo.jpg?v=68'; $('rlos').appendChild(im); } lmap = new Image(); lmap.src = 'art/region-lo.jpg?v=68'; }   // the region picture is fetched only when the map is first opened
+    open() { root.hidden = false; if (!$('rlos').firstChild) for (const R of REGS) { const im = new Image(); im.alt = ''; im.draggable = false; im.style.cssText = 'left:' + (R.x0 / WW * 100) + '%;width:' + (R.w / WW * 100 + .01) + '%'; im.src = R.lo + '?v=69'; $('rlos').appendChild(im); R.img = im; }
       $('rback').textContent = t('backHome'); $('rrank').textContent = t('rank'); panX = panY = 0; fit(); refresh(true); },
     refresh: () => refresh(true)
   };
