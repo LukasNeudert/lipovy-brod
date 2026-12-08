@@ -44,8 +44,9 @@ for names, folder, base, off, offy in GROUPS:
                 # Later stages were repainted from stage 3, and the whole scene drifted slightly, so "what differs from
                 # the empty landscape" is no longer just the building. Take instead: where stage 3 stood, plus whatever
                 # changed between stage 3 and this stage on the building's own site (stage-3 outline grown by GROW px).
-                ref = next((v['box'] for k, v in cache.items() if v.get('name') == '%s-3' % b), None)
                 src3 = '%s/%s-3.jpg' % (folder, b)
+                k3 = '%s-3:%d' % (b, int(os.path.getmtime(src3))) if os.path.exists(src3) else None   # the CURRENT stage 3, not an older repaint
+                ref = cache[k3]['box'] if k3 in cache else None
                 if not ref or not os.path.exists(src3): print(name, 'no stage 3 to compare with'); continue
                 GROW = 96
                 rx0, ry0 = ref['x'] - off - GROW, ref['y'] - offy - GROW

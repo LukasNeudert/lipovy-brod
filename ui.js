@@ -7,8 +7,9 @@
   const $ = id => document.getElementById(id);
   let lang = G.state.lang || ((navigator.language || 'en').toLowerCase().startsWith('cs') ? 'cs' : 'en');
   let open = null, toastTimer = 0, sig = '', scale = 1, zoom = 1.5, panX = 0, panY = 0, drag = null;
-  const ARTV = '?v=27', touches = new Map();   // ARTV: bump when pictures change so browsers fetch the new ones
+  const ARTV = '?v=28', touches = new Map();   // ARTV: bump when pictures change so browsers fetch the new ones
   let lastBuildings = '';
+  let viewed = false;
   const shown = {};   // which picture each plot showed last time, so only a newly finished building fades in
 
   const t = (key, vars) => { let s = (D.TEXT[lang][key] ?? D.TEXT.en[key] ?? key); if (vars) for (const k of Object.keys(vars)) s = s.replace('{' + k + '}', vars[k]); return s; };
@@ -41,7 +42,11 @@
     scale = Math.max(vw / W, vh / H) * zoom;
     const map = $('map');
     map.style.width = W * scale + 'px'; map.style.height = H * scale + 'px';
-    if (panX === 0 && panY === 0) { panX = vw / 2 - 760 * scale; panY = vh / 2 - 1000 * scale; }   // start over the old village by the river
+    if (panX === 0 && panY === 0) {
+      const v = (new URLSearchParams(location.search).get('view') || '').split(',').map(Number);   // ?view=x,y,zoom opens the map at a given spot
+      if (v.length === 3 && v.every(Number.isFinite) && !viewed) { viewed = true; zoom = Math.min(3, Math.max(1, v[2])); scale = Math.max(vw / W, vh / H) * zoom; map.style.width = W * scale + 'px'; map.style.height = H * scale + 'px'; panX = vw / 2 - v[0] * scale; panY = vh / 2 - v[1] * scale; }
+      else { panX = vw / 2 - 760 * scale; panY = vh / 2 - 1000 * scale; }   // start over the old village by the river
+    }
     move(0, 0);
   }
   function move(dx, dy) {
@@ -71,7 +76,7 @@
     let html = '', spots = '';   // all buildings first, labels on top of them
     for (const r of (ART.roads || [])) html += '<div class="bld" style="' + box(r) + ';background-image:url(art/b/' + r.name + '.jpg' + ARTV + ');-webkit-mask-image:url(art/b/' + r.name + '-m.png' + ARTV + ');mask-image:url(art/b/' + r.name + '-m.png' + ARTV + ')"></div>';   // footpaths lie under everything
     // far buildings first, near ones last, so a house in front overlaps the one behind it
-    const order = D.ORDER.filter(id => ART[id]).sort((p, q) => { const bp = ART[p][artTier(p, s.lv[p])] || ART[p].plot, bq = ART[q][artTier(q, s.lv[q])] || ART[q].plot; return (bp.y + bp.h) - (bq.y + bq.h); });
+    const order = D.ORDER.filter(id => ART[id]).sort((p, q) => { const bp = ART[p].plot, bq = ART[q].plot; return (bp.y + bp.h) - (bq.y + bq.h); });   // by where the plot lies, so the order never changes as buildings grow
     for (const id of order) {
       const a = ART[id];
       const lv = s.lv[id], tier = artTier(id, lv), job = s.job && s.job.id === id ? s.job : null, locked = !G.unlocked(id);
