@@ -38,7 +38,18 @@ for names, folder, base, off, offy in GROUPS:
                 continue
             box, changed, total = imgtool.diff(base, src)
             if not box: print(name, 'NO CHANGE FOUND'); continue
-            x, y, w, h = imgtool.cutout(src, '%s/%s' % (B1, name), [tuple(c) for c in imgtool.LAST_BLOB], base, pad=PAD.get(name, 0))
+            blob = [tuple(c) for c in imgtool.LAST_BLOB]
+            if tier >= 4:
+                # Later stages were repainted from the stage before, so the rest of the scene drifted a little. Keep only
+                # what lies on the building's own site: the stage-3 outline grown by GROW pixels.
+                ref = next((v['box'] for k, v in cache.items() if v.get('name') == '%s-3' % b), None)
+                if not ref: print(name, 'no stage 3 to compare with'); continue
+                GROW = 80
+                rx0, ry0 = ref['x'] - off - GROW, ref['y'] - offy - GROW
+                rx1, ry1 = ref['x'] - off + ref['w'] + GROW, ref['y'] - offy + ref['h'] + GROW
+                blob = [c for c in blob if rx0 <= c[0] * 16 + 8 <= rx1 and ry0 <= c[1] * 16 + 8 <= ry1]
+                if len(blob) < 20: print(name, 'nothing left on the site'); continue
+            x, y, w, h = imgtool.cutout(src, '%s/%s' % (B1, name), blob, base, pad=PAD.get(name, 0))
             os.replace('%s/%s-m.png' % (B1, name), '%s/%s-m.png' % (OUT, name))
             cache[key] = {'box': {'x': x + off, 'y': y + offy, 'w': w, 'h': h}, 'changed': changed, 'name': name}
             json.dump(cache, open(CACHE, 'w'))
@@ -53,6 +64,7 @@ for key, v in cache.items():
     if os.path.exists(src) and key == v['name'] + ':' + str(int(os.path.getmtime(src))): latest[v['name']] = v['box']
 for name, box in sorted(latest.items()):
     b, tier = name.rsplit('-', 1)
+    if int(tier) >= 4 and not os.path.exists(RAW + '/gen3/READY'): continue   # stages 4 and 5 go live only once checked
     art.setdefault(b, {})[int(tier)] = dict(box, y=box['y'] + NORTH)
 roads = []   # footpaths are painted into the landscape by tools/bake_roads.py, no overlays needed
 OV = RAW + '/overrides.json'   # buildings re-cut by tools/remask.py keep their own position
