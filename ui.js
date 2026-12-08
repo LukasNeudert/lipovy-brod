@@ -16,13 +16,14 @@
   const $ = id => document.getElementById(id);
   let lang = G.state.lang || ((navigator.language || 'en').toLowerCase().startsWith('cs') ? 'cs' : 'en');
   let open = null, toastTimer = 0, sig = '', scale = 1, zoom = innerHeight > innerWidth ? 1 : window.TOWN !== 'home' ? 1.15 : 1.5, panX = 0,   /* a phone held upright already sees the map large */ panY = 0, drag = null;
-  const ARTV = '?v=62', touches = new Map();   // ARTV: bump when pictures change so browsers fetch the new ones
+  const ARTV = '?v=65', touches = new Map();   // ARTV: bump when pictures change so browsers fetch the new ones
   let lastBuildings = '';
   let viewed = false;
   const shown = {};   // which picture each plot showed last time, so only a newly finished building fades in
 
   const snd = name => { if (window.VillageSound) window.VillageSound.play(name); };
-  const t = (key, vars) => { let s = (D.TEXT[lang][key] ?? D.TEXT.en[key] ?? key); if (vars) for (const k of Object.keys(vars)) s = s.replace('{' + k + '}', vars[k]); return s; };
+  const t = (key, vars) => { const far = typeof key === 'string' ? key.indexOf('@') : -1; if (far > 0) return t(key.slice(0, far)) + ' ' + (['', 'II', 'III', 'IV', 'V'][Math.abs(Number(key.slice(far + 1)))] || '');   // a camp in a far land
+    let s = (D.TEXT[lang][key] ?? D.TEXT.en[key] ?? key); if (vars) for (const k of Object.keys(vars)) s = s.replace('{' + k + '}', vars[k]); return s; };
   const num = n => Math.floor(n).toLocaleString(lang === 'cs' ? 'cs-CZ' : 'en-US');
   /* short form for the top bar: 2 400 116 -> 2,4 M */
   const short = n => n >= 1e6 ? (n / 1e6).toLocaleString(lang === 'cs' ? 'cs-CZ' : 'en-US', { maximumFractionDigits: n >= 1e7 ? 1 : 2 }) + ' M' : n >= (innerWidth < 520 ? 1e4 : 1e5) ? Math.floor(n / 1000).toLocaleString(lang === 'cs' ? 'cs-CZ' : 'en-US') + ' k' : num(n);
@@ -339,6 +340,8 @@
       html += '<h3><span>' + t('losses') + '</span></h3><p class="desc">' + (lost.length ? unitChips(n.lost) : t('noLoss')) + '</p>';
     }
     if (n.item) html += '<p class="verdict win">' + t('found') + ': ' + t(n.item) + '</p>';
+    if (n.noble) html += '<p class="desc">' + t('loyDrop', { n: n.noble.drop, l: n.noble.loy }) + '</p>';
+    if (n.conquered) html += '<p class="verdict win">' + t('conquered') + '</p>';
     if (n.hero) html += '<p class="desc">' + t('hero') + ': +' + n.hero.xp + ' ' + t('xp') + (n.hero.hurt ? ' · ' + t('heroHurtNow') : '') + '</p>';
     if (n.gear) html += '<p class="verdict win">' + t('found') + ': ' + t('q_' + n.gear.tier) + ' ' + t('g_' + n.gear.slot).toLowerCase() + '</p>';
     $('sheet').innerHTML = html + '<button class="go" data-shut>' + t('ok') + '</button>';
@@ -362,6 +365,7 @@
     for (const f of finished) toast(t('done', { b: t(f.id), l: t('level') + ' ' + f.level }));
     if (finished.length) snd('done');
     for (const n of G.news()) {
+      if (n.kind === 'ham') { toast(t('hamFounded', { b: n.name })); snd('done'); if (window.VillageRegion) window.VillageRegion.refresh(); continue; }
       if (n.kind === 'tribe') { if (window.VillageMenu) toast(window.VillageMenu.line(n)); snd('coin'); continue; }   // tribe news is a short note, not a full report
       reportBox(n); snd(n.kind === 'defence' || n.kind === 'siege' ? 'horn' : 'drum');
     }

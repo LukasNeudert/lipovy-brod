@@ -23,6 +23,7 @@
       tile('hero', 'art/hero/' + G.heroInfo().cls + '.jpg', t('hero'), t('level') + ' ' + G.heroInfo().lv + (G.heroInfo().pts ? ' · ' + t('ptsFree', { n: G.heroInfo().pts }) : ''), (G.heroInfo().pts + G.heroInfo().bag.length) || '') +
       tile('buildings', 'art/tech/r_masonry.jpg', t('buildings'), t('mBuildSub')) +
       tile('army', 'art/units/sword.jpg', t('army'), num(p.army) + ' · ' + t('armyAtt').toLowerCase() + ' ' + num(p.attack)) +
+      tile('realm', 'art/units/noble.jpg', t('realm'), t('hamCount', { n: G.hamInfo().list.length, m: G.hamInfo().max })) +
       tile('log', 'art/events/e_pilgrims.jpg', t('messages'), t('mLogSub'), unread || '') +
       tile('items', 'art/events/daily.jpg', t('inventory'), t('mItemsSub'), items || '') +
       tile('tribe', 'art/units/hcav.jpg', t('tribe'), T ? esc(T.name) + ' · ' + t('level') + ' ' + T.level : t('mTribeSub')) +
@@ -61,6 +62,7 @@
   /* ---------- messages: every report can be read again ---------- */
   function logLine(n) {
     if (n.kind === 'defence') return [n.revenge ? t('revengeT') : t('raided'), botName(n.bot) + ' · ' + t(n.win ? 'heldOff' : 'plundered'), n.win ? 'win' : 'lose', 'art/units/axe.jpg'];
+    if (n.kind === 'ham') return [t('hams'), t('hamFounded', { b: n.name }), 'win', 'art/units/noble.jpg'];
     if (n.kind === 'siege') return [t('siegeT'), t(n.node) + ' · ' + t(n.win ? 'siegeHeld' : 'siegeLost'), n.win ? 'win' : 'lose', 'art/ui/m-fort.png'];
     if (n.kind === 'tribe') return [t('tribe'), n.what === 'gift' ? t('tGift', { who: botName(n.who[0]), n: num(n.n), r: t(n.res).toLowerCase() }) : n.what === 'joined' ? t('tJoined', { who: botName(n.who[0]) }) : t('tFounded', { who: n.who.map(botName).join(', ') }), 'win', 'art/units/hcav.jpg'];
     if (n.scout) return [t('report'), t(n.node) + ' · ' + t('scouted'), 'win', 'art/units/scout.jpg'];
@@ -126,6 +128,7 @@
     if ('menu' in d) { current = null; menu(); return; }
     if (d.go) {
       if (d.go === 'buildings') { V.drawList(); return; }
+      if (d.go === 'realm') { document.getElementById('modal').hidden = true; window.VillageHam.list(); return; }
       if (d.go === 'army') { V.drawArmy(); return; }
       if (d.go === 'welcome') { V.welcomeBox(); return; }
       current = d.go; screens[d.go](); return;
@@ -137,7 +140,7 @@
     if (d.heroEquip !== undefined) { G.heroEquip(Number(d.heroEquip)); snd('tick'); V.render(); hero(); return; }
     if (d.heroSell !== undefined) { const r = G.heroSell(Number(d.heroSell)); if (r.ok) { toast('+' + num(r.silver) + ' ' + t('silver').toLowerCase()); snd('coin'); } V.render(); hero(); return; }
     if ('rename' in d) { const n = window.prompt(t('renameAsk'), G.state.name || ''); if (n !== null) { G.rename(n); profile(); } return; }
-    if (d.logi !== undefined) { const n = G.state.log[Number(d.logi)]; if (n && n.kind !== 'tribe') V.reportBox(n); return; }
+    if (d.logi !== undefined) { const n = G.state.log[Number(d.logi)]; if (n && n.kind === 'ham') { if (G.hamView(n.ham)) { document.getElementById('modal').hidden = true; window.VillageHam.open(n.ham); } } else if (n && n.kind !== 'tribe') V.reportBox(n); return; }
     if (d.use) { const r = G.useItem(d.use, V.TOWN); if (r.ok) { toast(t(d.use) + ' – ' + t('used')); snd('coin'); } else toast(t(r.why)); V.render(); items(); return; }
     if (d.totem) { pickTotem = d.totem; const keep = ($('tname') || {}).value; tribe(); if ($('tname')) $('tname').value = keep || ''; return; }
     if (d.setTotem) { const r = G.setTotem(d.setTotem); toast(r.ok ? t('totemSet') : t(r.why)); V.render(); tribe(); return; }

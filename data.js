@@ -80,10 +80,12 @@
     /* ships are built in the harbour shipyard and sail only to places across the sea; `hold` = soldiers one ship takes aboard */
     barge: { at: 'pyard', need: 1, kind: 'ship', ship: true, hold: 25, att: 0, dInf: 0, dCav: 0, carry: 200, cost: { wood: 400, stone: 50, silver: 100 }, secs: 60 },
     cog: { at: 'pyard', need: 4, kind: 'ship', ship: true, hold: 60, att: 0, dInf: 0, dCav: 0, carry: 1500, cost: { wood: 1200, stone: 200, silver: 500 }, secs: 150 },
+    /* the nobleman leads settlers to found a village anywhere on the map, and wins over a neighbour's village after a won battle */
+    noble: { at: 'hall', need: 4, kind: 'inf', noble: true, att: 20, dInf: 30, dCav: 30, carry: 0, cost: { wood: 3000, stone: 3000, silver: 4000 }, secs: 600 },
     galley: { at: 'pyard', need: 8, kind: 'ship', ship: true, hold: 40, att: 260, dInf: 0, dCav: 0, carry: 300, cost: { wood: 1500, stone: 300, silver: 1200 }, secs: 240 }
   };
   /* How fast each unit marches: time to a place = its `secs` × the slowest unit's factor. */
-  const SPEED = { spear: 1, sword: 1.2, axe: 1, archer: 1, scout: .4, lcav: .5, hcav: .6, ram: 1.8, barge: 1, cog: 1.25, galley: .7 };
+  const SPEED = { spear: 1, sword: 1.2, axe: 1, archer: 1, scout: .4, lcav: .5, hcav: .6, ram: 1.8, barge: 1, cog: 1.25, galley: .7, noble: 1.6 };
   /* The region around the village (single-player for now; these become shared places on the server later).
      x, y = position on the region map picture (1536 x 1024). secs = marching time one way for infantry.
      camp: guarded loot that grows back within `regen` minutes after a raid.
@@ -128,6 +130,23 @@
     { id: 's3', kind: 'site', x: 2597, y: 1275, secs: 900, needHall: 12 }
   ];
   const HOME = { x: 2178, y: 1345 };
+  /* Small villages: founded anywhere on dry land (or won from a neighbour), eight plots each, the player picks what stands where.
+     Stock, food and people are shared with the realm; every barracks and stable trains on its own. */
+  const HAM = {
+    slots: 8, max: 10, lands: ['plain', 'forest', 'coast', 'rock'],
+    names: ['Lhotka', 'Újezd', 'Podlesí', 'Záhoří', 'Višňová', 'Mokřiny', 'Hůrka', 'Borová', 'Stráž', 'Příkopy', 'Javorník', 'Olešná', 'Skalka', 'Dubina', 'Lužná', 'Vrbice', 'Kamenec', 'Zálesí', 'Bukovina', 'Rokytná'],
+    B: {
+      hstore: { cost: { wood: 300, stone: 300 }, secs: 40 },
+      hhouses: { cost: { wood: 250, stone: 150 }, secs: 30, beds: 8 },
+      hfarm: { cost: { wood: 220, stone: 80 }, secs: 30, feeds: 13 },
+      hsaw: { cost: { wood: 150, stone: 200 }, secs: 30, makes: 'wood', out: 70 },
+      hquarry: { cost: { wood: 200, stone: 120 }, secs: 30, makes: 'stone', out: 70 },
+      hmine: { cost: { wood: 260, stone: 260 }, secs: 40, makes: 'silver', out: 50 },
+      hbarr: { cost: { wood: 400, stone: 300, silver: 200 }, secs: 50, trains: ['spear', 'sword', 'axe', 'archer'] },
+      hstable: { cost: { wood: 500, stone: 400, silver: 400 }, secs: 60, trains: ['scout', 'lcav', 'hcav'] }
+    }
+  };
+  const WORLD = { left: 3, right: 3 };   // how many mirrored copies of the region lie to the west and east of the home one
   const REGION_SIZE = [4608, 3072];   // the painted region map (art/region-lo.jpg + the sharp squares in art/rg)
   /* Simulated neighbours (stand-ins for real players until the game runs on a server). Everything about them is
      worked out from the clock: `base` + `rate` say how strong they are and how fast they grow; `mood` decides the
@@ -362,7 +381,7 @@
       shortHands: 'Chybí pracovníci – výroba běží na {p} %', reset: 'Začít znovu', resetAsk: 'Opravdu smazat celou osadu?', yes: 'Smazat', no: 'Zpět',
       lang: 'English', done: 'Hotovo: {b} ({l})', claimed: 'Odměna vyzvednuta',
       army: 'Vojsko', power: 'síla', recruit: 'Verbovat', training: 'Ve výcviku', raids: 'Výpravy', march: 'Vyrazit', units: 'Jednotky',
-      u_spear: 'Kopiník', u_sword: 'Šermíř', u_axe: 'Sekerník', u_archer: 'Lučištník', u_scout: 'Zvěd', u_lcav: 'Lehká jízda', u_hcav: 'Těžká jízda', u_ram: 'Beranidlo', u_barge: 'Převozní loď', u_cog: 'Koga', u_galley: 'Válečná galéra',
+      u_spear: 'Kopiník', u_sword: 'Šermíř', u_axe: 'Sekerník', u_archer: 'Lučištník', u_scout: 'Zvěd', u_lcav: 'Lehká jízda', u_hcav: 'Těžká jízda', u_ram: 'Beranidlo', u_noble: 'Šlechtic', ud_noble: 'Vede osadníky: založí vesnici kdekoli na souši. Po vyhrané bitvě u souseda sníží jeho loajalitu, a když klesne na nulu, vesnice je tvoje. Při tom zůstane na místě.', u_barge: 'Převozní loď', u_cog: 'Koga', u_galley: 'Válečná galéra',
       needLevel: 'od úrovně {n}', c1: 'Lapkové v lese', c2: 'Tábor zbojníků', c3: 'Bažinní lupiči', c4: 'Vypálená tvrz', c5: 'Vlčí průsmyk', c6: 'Medvědí jeskyně',
       f1: 'Starý brod', f2: 'Strážní věž', f3: 'Opuštěná štola', s1: 'Tichá zátoka', s2: 'Vinný vrch', s3: 'Horská louka',
       c7: 'Menhiry', c8: 'Rudý kaňon', c9: 'Kamenný kruh', c10: 'Zřícený maják', c11: 'Pašerácká zátoka', c12: 'Stepní nájezdníci', f4: 'Kamenný most', f5: 'Spálené hradiště', f6: 'Starý lom', f7: 'Jezerní ostrov', s4: 'Říční delta', p_s4: 'Rybářské město',
@@ -376,6 +395,14 @@
       d_mhall: 'Řídí horské město. Každá úroveň dovolí stavět jeho budovy o dvě úrovně výš a zrychluje stavbu.', d_mmine: 'Ve skále se láme nejlepší kámen v kraji.', d_msmelt: 'Taví rudu z okolních štol na čisté stříbro.',
       d_mhouses: 'Dřevěné chalupy pro horníky a pastevce. Víc lůžek znamená víc lidí.', d_mpasture: 'Ovce, krávy a sýr z horských luk nakrmí další obyvatele i vojáky.', d_mtower: 'Hlídá průsmyky. Kdo chce přepadnout vesnici, je vidět zdaleka: obrana říše roste.', d_mmonk: 'Mniši opisují knihy a radí kovářům. Výzkum v kovárně jde rychleji.',
       mountName: 'Skryté údolí', foundSubMount: 'Třetí osada tvé říše: kámen a stříbro z hor, pastviny, strážní věž a klášter, který urychlí výzkum.', toTown: 'Do osady', foundTown: 'Založit osadu', enterTown: 'Vstoupit do osady', needTownHall: 'Nejdřív zvyš správu této osady', needHomeHall2: 'Správa osady nemůže být výš než radnice ve vesnici',
+      hstore: 'Sklad', hhouses: 'Domky', hfarm: 'Statek', hsaw: 'Pila', hquarry: 'Lom', hmine: 'Důl', hbarr: 'Kasárny', hstable: 'Stáje',
+      hd_hstore: 'Zvětšuje sklady celé říše o 8 % za úroveň.', hd_hhouses: 'Lůžka pro další lidi.', hd_hfarm: 'Jídlo pro lidi i vojsko.', hd_hsaw: 'Dává dřevo.', hd_hquarry: 'Dává kámen.', hd_hmine: 'Dává stříbro.',
+      hd_hbarr: 'Cvičí pěchotu a lučištníky ve vlastní frontě. Vyšší úroveň odemyká lepší jednotky a zrychluje výcvik.', hd_hstable: 'Cvičí zvědy a jízdu ve vlastní frontě. Vyšší úroveň odemyká lepší jednotky a zrychluje výcvik.',
+      land_plain: 'Louky', land_forest: 'Lesní mýtina', land_coast: 'Pobřeží', land_rock: 'Horská pláň',
+      hams: 'Vesnice', realm: 'Říše', upTo: 'nejvýš', hamFree: 'Volná parcela', hamPick: 'Co tu postavit?', hamBuildB: 'Postavit', hamUp: 'Vylepšit', hamRaze: 'Zbourat', hamRazeSure: 'Opravdu zbourat? Suroviny se nevrátí.', hamBusy: 'Ve vesnici se už staví', hamTraining: 'Tady se ještě cvičí',
+      hamFoundT: 'Založit vesnici zde', hamLook: 'Vzhled vesnice', hamSend: 'Vyslat šlechtice s osadníky', hamTrip: 'Osadníci na cestě', hamNeedNoble: 'Potřebuješ šlechtice (radnice, úroveň 5)', hamLimit: 'Víc vesnic zatím nemůžeš mít – zvyš radnici', hamWater: 'Tady je voda – vyber místo na souši', tooClose: 'Moc blízko jiného místa', hamCount: 'Vesnice {n} / {m}',
+      hamFounded: 'Osadníci dorazili: vesnice {b} je založena!', hamEnter: 'Vstoupit do vesnice', hamWay: 'Cesta potrvá', loyalty: 'Loajalita', loyDrop: 'Šlechtic snížil loajalitu o {n} na {l}', conquered: 'Vesnice je tvoje!', backMap: 'Zpět na mapu', hamEmpty: 'Zatím žádná vesnice. Vycvič v radnici šlechtice, na mapě kraje klikni na volné místo na souši a založ první.',
+      hamRename: 'Přejmenovat', hamSlots: 'parcel zastavěno', needLevelB: 'od úrovně {n}', farLand: 'Daleký kraj', wildCamp: 'Tábor v dalekém kraji: silnější posádka, větší kořist.',
       fx_guard: 'Obrana říše', fx_study: 'Rychlost výzkumu', fx_salt: 'Jídlo v celé říši', fx_march: 'Rychlost výprav po souši',
       dhall: 'Rychta v deltě', dfish: 'Rybí sádky', dsmoke: 'Udírna', dhouses: 'Domky na kůlech', dreed: 'Rákosníci', dsalt: 'Solivar', dferry: 'Přívoz',
       d_dhall: 'Řídí rybářské město. Každá úroveň dovolí stavět jeho budovy o dvě úrovně výš a zrychluje stavbu.', d_dfish: 'Sádky a jezy v mělčinách dávají ryby po celý rok. Nakrmí další obyvatele i vojáky.', d_dsmoke: 'Uzené ryby se dobře prodávají do celého kraje. Přináší stříbro.',
@@ -467,7 +494,7 @@
       shortHands: 'Short of workers – output at {p}%', reset: 'Start over', resetAsk: 'Really erase the whole village?', yes: 'Erase', no: 'Back',
       lang: 'Česky', done: 'Finished: {b} ({l})', claimed: 'Reward collected',
       army: 'Army', power: 'power', recruit: 'Recruit', training: 'In training', raids: 'Raids', march: 'March', units: 'Units',
-      u_spear: 'Spearman', u_sword: 'Swordsman', u_axe: 'Axeman', u_archer: 'Archer', u_scout: 'Scout', u_lcav: 'Light cavalry', u_hcav: 'Heavy cavalry', u_ram: 'Ram', u_barge: 'Ferry boat', u_cog: 'Cog', u_galley: 'War galley',
+      u_spear: 'Spearman', u_sword: 'Swordsman', u_axe: 'Axeman', u_archer: 'Archer', u_scout: 'Scout', u_lcav: 'Light cavalry', u_hcav: 'Heavy cavalry', u_ram: 'Ram', u_noble: 'Nobleman', ud_noble: 'Leads settlers: founds a village anywhere on dry land. After a won battle at a neighbour he lowers its loyalty; at zero the village is yours. He stays there.', u_barge: 'Ferry boat', u_cog: 'Cog', u_galley: 'War galley',
       needLevel: 'from level {n}', c1: 'Bandits in the woods', c2: 'Outlaw camp', c3: 'Marsh robbers', c4: 'Burned keep', c5: 'Wolf pass', c6: 'Bear cave',
       f1: 'Old ford', f2: 'Watchtower', f3: 'Abandoned mine', s1: 'Quiet bay', s2: 'Vine hill', s3: 'Mountain meadow',
       c7: 'Standing stones', c8: 'Red canyon', c9: 'Stone ring', c10: 'Ruined lighthouse', c11: 'Smugglers’ cove', c12: 'Steppe raiders', f4: 'Stone bridge', f5: 'Burnt hill fort', f6: 'Old quarry', f7: 'Lake island', s4: 'River delta', p_s4: 'Fishing town',
@@ -481,6 +508,14 @@
       d_mhall: 'Runs the mountain town. Each level lets its buildings rise two levels higher and speeds up building.', d_mmine: 'The best stone in the region is quarried from this rock.', d_msmelt: 'Smelts ore from the surrounding adits into pure silver.',
       d_mhouses: 'Timber chalets for miners and herdsmen. More beds, more people.', d_mpasture: 'Sheep, cows and cheese from the high meadows feed more villagers and soldiers.', d_mtower: 'Watches the passes. Raiders are seen from afar: the defence of your realm grows.', d_mmonk: 'Monks copy books and advise the smiths. Research in the smithy goes faster.',
       mountName: 'Hidden Valley', foundSubMount: 'The third settlement of your realm: stone and silver from the mountains, pastures, a watchtower and a monastery that speeds up research.', toTown: 'To settlement', foundTown: 'Found the settlement', enterTown: 'Enter the settlement', needTownHall: 'Raise this settlement’s hall first', needHomeHall2: 'A settlement’s hall cannot outrank the village hall',
+      hstore: 'Storehouse', hhouses: 'Cottages', hfarm: 'Farm', hsaw: 'Sawmill', hquarry: 'Quarry', hmine: 'Mine', hbarr: 'Barracks', hstable: 'Stables',
+      hd_hstore: 'Enlarges the storage of the whole realm by 8 % per level.', hd_hhouses: 'Beds for more people.', hd_hfarm: 'Food for people and army.', hd_hsaw: 'Gives wood.', hd_hquarry: 'Gives stone.', hd_hmine: 'Gives silver.',
+      hd_hbarr: 'Trains infantry and archers in its own queue. Higher levels unlock better units and train faster.', hd_hstable: 'Trains scouts and cavalry in its own queue. Higher levels unlock better units and train faster.',
+      land_plain: 'Meadows', land_forest: 'Forest clearing', land_coast: 'Coast', land_rock: 'Mountain plateau',
+      hams: 'Villages', realm: 'Realm', upTo: 'up to', hamFree: 'Free plot', hamPick: 'What to build here?', hamBuildB: 'Build', hamUp: 'Upgrade', hamRaze: 'Demolish', hamRazeSure: 'Really demolish? Resources are not returned.', hamBusy: 'The village is already building', hamTraining: 'Units are still training here',
+      hamFoundT: 'Found a village here', hamLook: 'Look of the village', hamSend: 'Send a nobleman with settlers', hamTrip: 'Settlers on the way', hamNeedNoble: 'You need a nobleman (hall, level 5)', hamLimit: 'You cannot have more villages yet – raise the hall', hamWater: 'This is water – pick a place on dry land', tooClose: 'Too close to another place', hamCount: 'Villages {n} / {m}',
+      hamFounded: 'The settlers arrived: the village of {b} is founded!', hamEnter: 'Enter the village', hamWay: 'The journey takes', loyalty: 'Loyalty', loyDrop: 'The nobleman lowered loyalty by {n} to {l}', conquered: 'The village is yours!', backMap: 'Back to the map', hamEmpty: 'No village yet. Train a nobleman in the hall, tap a free spot of dry land on the region map and found the first one.',
+      hamRename: 'Rename', hamSlots: 'plots built', needLevelB: 'from level {n}', farLand: 'Far land', wildCamp: 'A camp in a far land: stronger garrison, bigger loot.',
       fx_guard: 'Realm defence', fx_study: 'Research speed', fx_salt: 'Food across the realm', fx_march: 'Speed of raids over land',
       dhall: 'Delta Reeve', dfish: 'Fish Pens', dsmoke: 'Smokehouse', dhouses: 'Stilt Cottages', dreed: 'Reed Cutters', dsalt: 'Salt Works', dferry: 'Ferry',
       d_dhall: 'Runs the fishing town. Each level lets its buildings rise two levels higher and speeds up building.', d_dfish: 'Pens and weirs in the shallows give fish all year round. Feeds more villagers and soldiers.', d_dsmoke: 'Smoked fish sells well all over the land. Brings silver.',
@@ -501,5 +536,5 @@
     }
   };
 
-  window.VillageData = Object.freeze({ BUILDINGS, ORDER, RES, TASKS, TEXT, UNITS, SPEED, REGION, HOME, BOTS, MOODS, REGION_SIZE, TOWNS, EVENTS, DAILY, RESEARCH, ITEMS, TOTEMS, TRIBES, TITLES, CATS, HEROES, GEAR, FEATS });
+  window.VillageData = Object.freeze({ BUILDINGS, ORDER, RES, TASKS, TEXT, UNITS, SPEED, REGION, HOME, BOTS, MOODS, REGION_SIZE, TOWNS, HAM, WORLD, EVENTS, DAILY, RESEARCH, ITEMS, TOTEMS, TRIBES, TITLES, CATS, HEROES, GEAR, FEATS });
 })();
