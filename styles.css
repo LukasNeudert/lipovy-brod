@@ -251,3 +251,5 @@ h3::before,h3::after{content:"";flex:1;height:1px;background:var(--line2)}
 .unit .uimg.sm{margin-right:2px}
 .portrait{display:block;width:min(240px,62%);aspect-ratio:1;margin:0 auto 10px;border-radius:14px;border:1px solid var(--line);box-shadow:0 0 0 2px var(--ink),0 8px 22px #000b;object-fit:cover}
 #sheet h2 small{font-size:.6em;color:var(--gold)}
+.chip.goal{box-shadow:0 0 0 2px var(--ink),0 0 0 4px #f2cf73,0 0 18px 6px #f2cf7399;animation:pulse 1.4s infinite}.chip.goal b{display:inline!important}
+.item img.ghost{filter:grayscale(.85) brightness(.6);opacity:.8}

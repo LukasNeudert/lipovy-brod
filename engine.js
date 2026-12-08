@@ -322,7 +322,7 @@
     const dayOf = t => { const d = new Date(t); return d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate(); };   // the player's own calendar day
     function dailyInfo() {
       const today = dayOf(now()), last = state.daily.day, streak = last === today ? state.daily.streak : last === dayOf(now() - 86400000) ? state.daily.streak % 7 + 1 : 1;
-      const cap = status().cap, share = D.DAILY[streak - 1], round = v => Math.max(50, Math.round(v / 10) * 10);
+      const cap = status().cap, share = D.DAILY[streak - 1], round = v => Math.max(100 + 50 * streak, Math.round(v / 10) * 10);   // never a trifle, even for a brand-new village
       return { available: last !== today && !options.demo, streak, reward: { wood: round(cap * share), stone: round(cap * share), silver: round(cap * share * .7) } };
     }
     const give = gain => { const cap = status().cap * 1.5; for (const k of Object.keys(gain)) state.res[k] = Math.max(state.res[k], Math.min(cap, state.res[k] + gain[k])); };

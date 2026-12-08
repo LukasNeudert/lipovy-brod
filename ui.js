@@ -16,7 +16,7 @@
   const $ = id => document.getElementById(id);
   let lang = G.state.lang || ((navigator.language || 'en').toLowerCase().startsWith('cs') ? 'cs' : 'en');
   let open = null, toastTimer = 0, sig = '', scale = 1, zoom = innerHeight > innerWidth ? 1 : window.TOWN !== 'home' ? 1.15 : 1.5, panX = 0,   /* a phone held upright already sees the map large */ panY = 0, drag = null;
-  const ARTV = '?v=48', touches = new Map();   // ARTV: bump when pictures change so browsers fetch the new ones
+  const ARTV = '?v=49', touches = new Map();   // ARTV: bump when pictures change so browsers fetch the new ones
   let lastBuildings = '';
   let viewed = false;
   const shown = {};   // which picture each plot showed last time, so only a newly finished building fades in
@@ -117,7 +117,7 @@
     fit();
   }
   function drawMap() {
-    const s = G.state, job_ = townJob();
+    const s = G.state, job_ = townJob(), task_ = G.taskInfo(), goalId = task_ && !task_.done && task_.kind === 'level' ? task_.what : null;
     let html = '', spots = '';   // all buildings first, labels on top of them
     for (const r of (ART.roads || [])) html += '<div class="bld" style="' + box(r) + ';background-image:url(' + DIR + r.name + '.jpg' + ARTV + ');-webkit-mask-image:url(' + DIR + r.name + '-m.png' + ARTV + ');mask-image:url(' + DIR + r.name + '-m.png' + ARTV + ')"></div>';   // footpaths lie under everything
     // far buildings first, near ones last, so a house in front overlaps the one behind it
@@ -127,9 +127,9 @@
       const lv = s.lv[id], tier = artTier(id, lv), job = job_ && job_.id === id ? job_ : null, locked = !G.unlocked(id);
       if (tier && a[tier]) html += '<div class="bld' + (shown[id] !== undefined && shown[id] !== tier ? ' fresh' : '') + '" style="' + box(a[tier]) + ';background-image:url(' + (sharpOnes.has(id + '-' + tier) ? DIR : DIR1) + id + '-' + tier + '.jpg' + ARTV + ');-webkit-mask-image:url(' + DIR + id + '-' + tier + '-m.png' + ARTV + ');mask-image:url(' + DIR + id + '-' + tier + '-m.png' + ARTV + ')"></div>';
       shown[id] = tier;
-      const can = G.check(id).ok;
+      const can = G.check(id).ok, goal = goalId === id;   // the building the current task asks for is pointed out
       spots += '<button class="spot' + (open === id ? ' on' : '') + '" data-open="' + id + '" style="' + box(a.plot) + '" aria-label="' + t(id) + '">' +
-        '<span class="chip' + (locked ? ' locked' : job ? ' busy' : lv ? '' : ' new') + (can ? ' can' : '') + '">' + (locked ? '<b>' + t(id) + '</b><em>' + t('level') + ' ' + ((D.BUILDINGS[id].needHall || 0) + 1) + '</em>' : job ? icon('hammer') + '<b data-until="' + job.endAt + '">' + clock(job.endAt - Date.now()) + '</b>' : lv ? '<b>' + t(id) + '</b><em>' + lv + '</em>' : '<b>＋ ' + t(id) + '</b>') + '</span></button>';
+        '<span class="chip' + (locked ? ' locked' : job ? ' busy' : lv ? '' : ' new') + (can ? ' can' : '') + (goal && !job ? ' goal' : '') + '">' + (locked ? '<b>' + t(id) + '</b><em>' + t('level') + ' ' + ((D.BUILDINGS[id].needHall || 0) + 1) + '</em>' : job ? icon('hammer') + '<b data-until="' + job.endAt + '">' + clock(job.endAt - Date.now()) + '</b>' : lv ? '<b>' + t(id) + '</b><em>' + lv + '</em>' : '<b>＋ ' + t(id) + '</b>') + '</span></button>';
     }
     if (html !== lastBuildings) { $('layer').innerHTML = html; lastBuildings = html; }   // buildings are only redrawn when one changes
     $('spots').innerHTML = spots;
@@ -290,7 +290,7 @@
     const s = G.state;
     $('sheet').innerHTML = '<button class="x" data-shut aria-label="close">✕</button><h2>' + t('buildings') + '</h2>' + MINE.filter(id => G.unlocked(id)).map(id => {
       const tr = artTier(id, s.lv[id]);
-      return '<button class="item" data-open="' + id + '">' + (tr ? '<img src="' + DIR1 + id + '-' + tr + '.jpg' + ARTV + '" alt="">' : '<div class="plot"></div>') + '<div><b>' + t(id) + '</b><span>' + (s.lv[id] ? t('level') + ' ' + s.lv[id] : t('notBuilt')) + '</span></div>' + (G.check(id).ok ? '<em>▲</em>' : '') + '</button>';
+      return '<button class="item" data-open="' + id + '">' + (tr ? '<img src="' + DIR1 + id + '-' + tr + '.jpg' + ARTV + '" alt="">' : ART[id] && ART[id][1] ? '<img class="ghost" src="' + DIR1 + id + '-1.jpg' + ARTV + '" alt="">' : '<div class="plot"></div>') + '<div><b>' + t(id) + '</b><span>' + (s.lv[id] ? t('level') + ' ' + s.lv[id] : t('notBuilt')) + '</span></div>' + (G.check(id).ok ? '<em>▲</em>' : '') + '</button>';
     }).join('') + '<div class="menu"><button data-army>' + t('army') + '</button></div><div class="menu"><button data-lang>' + t('lang') + '</button><button data-sound>' + t(window.VillageSound && window.VillageSound.on ? 'soundOn' : 'soundOff') + '</button><button data-reset>' + t('reset') + '</button></div>';
     $('modal').hidden = false;
   }
@@ -303,6 +303,7 @@
       '<h3><span>' + (lang === 'cs' ? 'Všechny budovy na úrovni' : 'All buildings at level') + '</span></h3><div class="trow">' + [1, 3, 5, 6, 10, 15, 20, 30].map(n => btn(link('demo', n), n, String(n) === cur)).join('') + '</div>' +
       '<h3><span>' + (lang === 'cs' ? 'Denní doba' : 'Time of day') + '</span></h3><div class="trow">' + btn(link('time', 'day'), lang === 'cs' ? 'Den' : 'Day', time === 'day') + btn(link('time', 'night'), lang === 'cs' ? 'Noc' : 'Night', time === 'night') + btn(link('time', null), lang === 'cs' ? 'Střídat' : 'Cycle', !time) + '</div>' +
       '<h3><span>' + (lang === 'cs' ? 'Ostatní' : 'Other') + '</span></h3><div class="trow">' + btn(link('paths', q.get('paths') ? null : '1'), (lang === 'cs' ? 'Trasy postav' : 'Walker routes'), !!q.get('paths')) + '</div>' +
+      '<h3><span>' + (lang === 'cs' ? 'Osada' : 'Settlement') + '</span></h3><div class="trow">' + btn(link('town', null), t('village'), !q.get('town')) + Object.keys(D.TOWNS).map(k => btn(link('town', k), t(D.TOWNS[k].name), q.get('town') === k)).join('') + '</div>' +
       '<div class="menu">' + btn(location.pathname, lang === 'cs' ? 'Zpět do mé hry' : 'Back to my game', false) + '</div>';
     $('modal').hidden = false;
   }
