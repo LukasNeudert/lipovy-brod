@@ -6,12 +6,12 @@
   if (!V) return;
   const { G, t, num, icon, clock, dur, toast } = V;
   const W = (D.REGION_SIZE || [1536, 1024])[0], H = (D.REGION_SIZE || [1536, 1024])[1];
-  let node = null, pick = {}, scale = 1, zoom = 1.6, panX = 0, panY = 0, drag = null, sig = '';
+  let node = null, pick = {}, scale = 1, zoom = 0, maxZoom = 4, panX = 0, panY = 0, drag = null, sig = '';
   const touches = new Map(); let pinch = 0;
 
   const root = document.createElement('div');
   root.id = 'region'; root.hidden = true;
-  root.innerHTML = '<div id="rmap"><img src="art/region.jpg?v=36" alt="" draggable="false"><svg id="rlines" viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="none"></svg><div id="rnodes"></div></div>' +
+  root.innerHTML = '<div id="rmap"><img src="art/region-lo.jpg?v=37" alt="" draggable="false"><div id="rtiles"></div><svg id="rlines" viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="none"></svg><div id="rnodes"></div></div>' +
     '<button id="rback" data-rclose></button><button id="rrank" data-rrank></button><aside id="rpanel" hidden></aside>';
   document.body.appendChild(root);
   const $ = id => document.getElementById(id);
@@ -21,8 +21,11 @@
 
   function fit() {
     const vw = root.clientWidth, vh = root.clientHeight;
-    scale = Math.max(vw / W, vh / H) * zoom;
-    root.classList.toggle('far', zoom < 1.45);   // zoomed out: neighbours show only their badge
+    const base = Math.max(vw / W, vh / H);
+    maxZoom = Math.max(2, 1.3 / base);                         // closest view: a bit past the painted detail
+    if (!zoom) zoom = Math.min(maxZoom, Math.max(1, .5 / base));   // first view: a comfortable middle distance
+    scale = base * zoom;
+    root.classList.toggle('far', scale < .4);   // zoomed out: neighbours show only their badge
     $('rmap').style.width = W * scale + 'px'; $('rmap').style.height = H * scale + 'px';
     move(0, 0, true);
   }
@@ -31,10 +34,33 @@
     if (centre && panX === 0 && panY === 0) { panX = vw / 2 - D.HOME.x * scale; panY = vh / 2 - D.HOME.y * scale; }
     panX = Math.min(0, Math.max(vw - W * scale, panX + dx)); panY = Math.min(0, Math.max(vh - H * scale, panY + dy));
     $('rmap').style.transform = 'translate(' + panX + 'px,' + panY + 'px)';
+    if (!tilesDue) { tilesDue = true; requestAnimationFrame(tiles); }
+  }
+  /* The sharp map is cut into squares (art/rg/t-<col>-<row>.jpg, 512 map units each); only the ones in view are loaded,
+     and only when the view is close enough for the soft overview picture to look blurry. */
+  const TILE = 512, COLS = Math.ceil(W / TILE), ROWS = Math.ceil(H / TILE), shown = new Map();
+  let tilesDue = false;
+  function tiles() {
+    tilesDue = false;
+    if (root.hidden) return;
+    const vw = root.clientWidth, vh = root.clientHeight, sharp = scale * (window.devicePixelRatio || 1) > .55, keep = new Set();
+    if (sharp) {
+      const c0 = Math.max(0, Math.floor(-panX / scale / TILE)), c1 = Math.min(COLS - 1, Math.floor((vw - panX) / scale / TILE));
+      const r0 = Math.max(0, Math.floor(-panY / scale / TILE)), r1 = Math.min(ROWS - 1, Math.floor((vh - panY) / scale / TILE));
+      for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) {
+        const key = c + '-' + r; keep.add(key);
+        if (shown.has(key)) continue;
+        const im = new Image(); im.draggable = false; im.alt = ''; im.decoding = 'async';
+        im.style.cssText = 'left:' + (c * TILE / W * 100) + '%;top:' + (r * TILE / H * 100) + '%;width:' + (TILE / W * 100) + '%;height:' + (TILE / H * 100) + '%';
+        im.src = 'art/rg/t-' + key + '.jpg?v=37';
+        $('rtiles').appendChild(im); shown.set(key, im);
+      }
+    }
+    if (shown.size > 40) for (const [key, im] of shown) if (!keep.has(key)) { im.remove(); shown.delete(key); }   // do not hoard far-away squares
   }
 
   function zoomAt(factor, cx, cy) {
-    const next = Math.min(4, Math.max(1, zoom * factor));
+    const next = Math.min(maxZoom, Math.max(1, zoom * factor));
     if (next === zoom) return;
     const k = next / zoom, mx = cx - panX, my = cy - panY;
     zoom = next; panX = cx - mx * k; panY = cy - my * k; fit();

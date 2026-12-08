@@ -1,24 +1,30 @@
 #!/usr/bin/env python3
-"""Double-resolution region map. Joins the nine overlapping upscaled pieces art/raw/up/rg/r-<x>-<y>.jpg
-(3072x2048 each, made from the 1536x1024 windows in art/src/rg) into art/region.jpg (6144x4096).
-Each piece is colour-matched to its original first; pieces meet along narrow strips so nothing doubles."""
-import os, sys
+"""Double-resolution region map, cut into squares.
+The 4608x3072 map (art/raw/region-huge.jpg) was sharpened in 25 overlapping 1536x1024 windows (x 0..3072 step 768,
+y 0..2048 step 512), each upscaled to 3072x2048:
+  - the 16 windows touching the sea in the west / the mountains in the north: art/raw/up/rg2/r-<x>-<y>.jpg (source art/src/rg2)
+  - the 9 windows of the older, smaller map: art/raw/up/rg/r-<x-1536>-<y-1024>.jpg (source art/src/rg)
+Each window is colour-matched to its source, the windows are joined along narrow strips, and the result is written as
+1024x1024 squares art/rg/t-<col>-<row>.jpg (the game loads only the ones in view) plus a soft overview art/region-lo.jpg."""
+import os, subprocess, sys
 sys.path.insert(0, os.path.dirname(__file__))
 import imgtool
 from hires_match import match
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-UP = ROOT + '/art/raw/up/rg'
-XS, YS, TW, TH, F = (0, 768, 1536), (0, 512, 1024), 3072, 2048, 96
+XS, YS, TW, TH, F = range(0, 3073, 768), range(0, 2049, 512), 3072, 2048, 96
+W2, H2, SQ = 9216, 6144, 1024
 
 
 def piece(x, y):
-    w, h, rows = imgtool.load('%s/r-%d-%d.jpg' % (UP, x, y))
+    if x >= 1536 and y >= 1024: up, src = 'art/raw/up/rg/r-%d-%d.jpg' % (x - 1536, y - 1024), 'art/src/rg/r-%d-%d.jpg' % (x - 1536, y - 1024)
+    else: up, src = 'art/raw/up/rg2/r-%d-%d.jpg' % (x, y), 'art/src/rg2/r-%d-%d.jpg' % (x, y)
+    w, h, rows = imgtool.load(ROOT + '/' + up)
     assert (w, h) == (TW, TH), (x, y, w, h)
-    return match(rows, imgtool.load('%s/art/src/rg/r-%d-%d.jpg' % (ROOT, x, y))[2])
+    return match(rows, imgtool.load(ROOT + '/' + src)[2])
 
 
 def band(y):
-    """One row of three pieces joined side by side -> list of 6144-wide rows."""
+    """One row of windows joined side by side -> list of full-width rows."""
     tiles = [(x * 2, piece(x, y)) for x in XS]
     out = []
     for r in range(TH):
@@ -40,6 +46,13 @@ for y in YS[1:]:
         a, bb = out[s + k], b[s - y0 + k]
         keep.append(bytes((a[j] * (F - k) + bb[j] * k) // F for j in range(len(a))))
     out = keep + b[s - y0 + F:]; end = y0 + TH
-assert len(out) == 4096 and len(out[0]) == 6144 * 3, (len(out), len(out[0]))
-imgtool.save(ROOT + '/art/region.jpg', 6144, 4096, out, 84)
-print('art/region.jpg 6144x4096')
+    print('band', y, flush=True)
+assert len(out) == H2 and len(out[0]) == W2 * 3, (len(out), len(out[0]))
+os.makedirs(ROOT + '/art/rg', exist_ok=True)
+for r in range(H2 // SQ):
+    for c in range(W2 // SQ):
+        rows = [row[c * SQ * 3:(c + 1) * SQ * 3] for row in out[r * SQ:(r + 1) * SQ]]
+        imgtool.save('%s/art/rg/t-%d-%d.jpg' % (ROOT, c, r), SQ, SQ, rows, 84)
+subprocess.run(['sips', '-s', 'format', 'jpeg', '-s', 'formatOptions', '80', '-z', '1536', '2304', ROOT + '/art/raw/region-huge.jpg',
+                '--out', ROOT + '/art/region-lo.jpg'], check=True, capture_output=True)
+print('art/rg: %d squares, art/region-lo.jpg' % ((H2 // SQ) * (W2 // SQ)))
