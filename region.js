@@ -17,7 +17,7 @@
   const $ = id => document.getElementById(id);
   const pos = (x, y) => 'left:' + (x / W * 100) + '%;top:' + (y / H * 100) + '%';
   const glyph = { camp: '<path d="M3 20 12 4l9 16zM12 4v16"/>', fort: '<path d="M4 21V9h3V6h3v3h4V6h3v3h3v12zM10 21v-5h4v5"/>', site: '<path d="M6 22V3M6 4h12l-3 4 3 4H6"/>', home: '<path d="M3 12 12 4l9 8M6 10v10h12V10"/>' };
-  const svg = k => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round">' + glyph[k] + '</svg>';
+  const svg = k => '<img class="rico" src="art/ui/m-' + k + '.png?v=42" alt="">';   // painted map icons (camp, fort, site, bot, home)
 
   function fit() {
     const vw = root.clientWidth, vh = root.clientHeight;
@@ -75,7 +75,7 @@
     }
     for (const b of D.BOTS) {
       const away = s.region.marches.some(m => m.node === b.id), bn = G.botNow(b.id);
-      html += '<button class="rnode bot' + (node === b.id ? ' on' : '') + (away ? ' busy' : '') + '" data-rnode="' + b.id + '" style="' + pos(b.x, b.y) + '">' + svg('home') + '<b>' + b.town + '</b><em>' + bn.level + '</em></button>';
+      html += '<button class="rnode bot' + (node === b.id ? ' on' : '') + (away ? ' busy' : '') + '" data-rnode="' + b.id + '" style="' + pos(b.x, b.y) + '">' + svg('bot') + '<b>' + b.town + '</b><em>' + bn.level + '</em></button>';
     }
     $('rnodes').innerHTML = html;
     let lines = '';

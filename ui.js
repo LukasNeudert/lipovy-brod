@@ -21,6 +21,7 @@
   let viewed = false;
   const shown = {};   // which picture each plot showed last time, so only a newly finished building fades in
 
+  const snd = name => { if (window.VillageSound) window.VillageSound.play(name); };
   const t = (key, vars) => { let s = (D.TEXT[lang][key] ?? D.TEXT.en[key] ?? key); if (vars) for (const k of Object.keys(vars)) s = s.replace('{' + k + '}', vars[k]); return s; };
   const num = n => Math.floor(n).toLocaleString(lang === 'cs' ? 'cs-CZ' : 'en-US');
   /* short form for the top bar: 2 400 116 -> 2,4 M */
@@ -241,7 +242,7 @@
     $('sheet').innerHTML = '<button class="x" data-shut aria-label="close">✕</button><h2>' + t('buildings') + '</h2>' + MINE.filter(id => G.unlocked(id)).map(id => {
       const tr = artTier(id, s.lv[id]);
       return '<button class="item" data-open="' + id + '">' + (tr ? '<img src="' + DIR1 + id + '-' + tr + '.jpg' + ARTV + '" alt="">' : '<div class="plot"></div>') + '<div><b>' + t(id) + '</b><span>' + (s.lv[id] ? t('level') + ' ' + s.lv[id] : t('notBuilt')) + '</span></div>' + (G.check(id).ok ? '<em>▲</em>' : '') + '</button>';
-    }).join('') + '<div class="menu"><button data-lang>' + t('lang') + '</button><button data-reset>' + t('reset') + '</button></div>';
+    }).join('') + '<div class="menu"><button data-lang>' + t('lang') + '</button><button data-sound>' + t(window.VillageSound && window.VillageSound.on ? 'soundOn' : 'soundOff') + '</button><button data-reset>' + t('reset') + '</button></div>';
     $('modal').hidden = false;
   }
   /* Test panel: jump the whole village to a level, switch day and night, turn the army screen on. Nothing here is saved. */
@@ -296,7 +297,8 @@
     if (document.hidden) return;
     const finished = G.sync();
     for (const f of finished) toast(t('done', { b: t(f.id), l: t('level') + ' ' + f.level }));
-    for (const n of G.news()) reportBox(n);
+    if (finished.length) snd('done');
+    for (const n of G.news()) { reportBox(n); snd(n.kind === 'defence' || n.kind === 'siege' ? 'horn' : 'drum'); }
     if (!dailySeen && $('modal').hidden && G.dailyInfo().available) dailyBox();   // once a day, after any other message has been closed
     hud();
     const now = Date.now();
@@ -327,21 +329,22 @@
   stage.addEventListener('dblclick', e => zoomAt(zoom > 1.6 ? 1 / zoom : 1.8, e.clientX, e.clientY));
   document.addEventListener('click', e => {
     if (drag && drag.moved > 6) return;
-    const el = e.target.closest('[data-open],[data-close],[data-up],[data-shut],[data-lang],[data-reset],[data-wipe],[data-rec],[data-region],[data-trade],[data-daily],[data-event],[data-study],#task,#listBtn,#testBtn,#townBtn,#eventBtn');
+    const el = e.target.closest('[data-open],[data-close],[data-up],[data-shut],[data-lang],[data-reset],[data-wipe],[data-rec],[data-region],[data-trade],[data-daily],[data-event],[data-study],[data-sound],#task,#listBtn,#testBtn,#townBtn,#eventBtn');
     if (!el) { if (e.target === $('modal')) $('modal').hidden = true; return; }
     if (el.id === 'listBtn') { drawList(); return; }
     if (el.id === 'testBtn') { drawTest(); return; }
     if (el.id === 'eventBtn') { eventBox(); return; }
-    if (el.dataset.study) { const r = G.research(el.dataset.study); if (!r.ok) toast(t(r.why, r)); render(); return; }
-    if ('daily' in el.dataset) { const r = G.claimDaily(); $('modal').hidden = true; if (r.ok) toast(t('claimed')); render(); return; }
-    if ('event' in el.dataset) { const r = G.takeEvent(); if (!r.ok && r.why) { toast(t(r.why)); return; } $('modal').hidden = true; if (r.ok) toast(t(r.event.id)); render(); return; }
+    if ('sound' in el.dataset) { if (window.VillageSound) window.VillageSound.toggle(); drawList(); return; }
+    if (el.dataset.study) { const r = G.research(el.dataset.study); if (!r.ok) toast(t(r.why, r)); else snd('study'); render(); return; }
+    if ('daily' in el.dataset) { const r = G.claimDaily(); $('modal').hidden = true; if (r.ok) { toast(t('claimed')); snd('coin'); } render(); return; }
+    if ('event' in el.dataset) { const r = G.takeEvent(); if (!r.ok && r.why) { toast(t(r.why)); return; } $('modal').hidden = true; if (r.ok) { toast(t(r.event.id)); snd('coin'); } render(); return; }
     if (el.id === 'townBtn') { goTown(nextTown()); return; }
-    if (el.dataset.rec) { const r = G.recruit(el.dataset.rec); if (!r.ok) toast(t(r.why, r)); render(); return; }
+    if (el.dataset.rec) { const r = G.recruit(el.dataset.rec); if (!r.ok) toast(t(r.why, r)); else snd('drum'); render(); return; }
     if (el.dataset.trade) { const [a, b] = el.dataset.trade.split(':'), r = G.trade(a, b); toast(r.ok ? t('tradeDone') : t(r.why, r)); render(); return; }
     if ('region' in el.dataset) { if (window.VillageRegion) window.VillageRegion.open(); return; }
     if (el.id === 'task') {
       const task = G.taskInfo();
-      if (task && task.done) { const r = G.claim(); if (r.ok) toast(t('claimed')); render(); }
+      if (task && task.done) { const r = G.claim(); if (r.ok) { toast(t('claimed')); snd('coin'); } render(); }
       else if (task && el.dataset.what === 'region') { if (window.VillageRegion) window.VillageRegion.open(); }
       else if (task && G.townOf(el.dataset.what) !== TOWN) goTown(G.townOf(el.dataset.what));   // the building stands in the other settlement
       else if (task) { open = el.dataset.what; focus(open); render(); }
@@ -350,7 +353,7 @@
     if (el.dataset.open) { open = el.dataset.open; $('modal').hidden = true; focus(open); render(); }
     else if ('close' in el.dataset) { open = null; render(); move(0, 0); }
     else if ('shut' in el.dataset) $('modal').hidden = true;
-    else if (el.dataset.up) { const r = G.upgrade(el.dataset.up); if (!r.ok) toast(t(r.why, r)); render(); }
+    else if (el.dataset.up) { const r = G.upgrade(el.dataset.up); if (!r.ok) toast(t(r.why, r)); else snd('build'); render(); }
     else if ('lang' in el.dataset) { lang = lang === 'cs' ? 'en' : 'cs'; G.setLang(lang); render(); drawList(); }
     else if ('reset' in el.dataset) { $('sheet').innerHTML = '<h2>' + t('reset') + '</h2><p class="desc">' + t('resetAsk') + '</p><div class="menu"><button data-shut>' + t('no') + '</button><button class="danger" data-wipe>' + t('yes') + '</button></div>'; }
     else if ('wipe' in el.dataset) { G.reset(); open = null; $('modal').hidden = true; render(); }
