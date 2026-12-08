@@ -170,6 +170,16 @@
     { id: 'c67', sea: true, kind: 'camp', x: -1770, y: 2550, wall: 10, regen: 420, guard: { spear: 260, archer: 240, axe: 200 }, loot: { wood: 90000, stone: 70000, silver: 120000 } },
     { id: 'c68', sea: true, kind: 'camp', x: -1080, y: 390, wall: 12, regen: 480, guard: { sword: 300, archer: 280, spear: 220 }, loot: { wood: 70000, stone: 110000, silver: 130000 } },
     { id: 'f19', sea: true, kind: 'fort', x: -2355, y: 1650, wall: 16, guard: { sword: 360, archer: 340, spear: 300 }, bonus: { silver: .3 } },
+    /* the ice strait above the second eastern land (art/ne2) and the river land below the third (art/se3); all by ship */
+    { id: 'f26', sea: true, kind: 'fort', x: 8403, y: -1236, wall: 18, guard: { sword: 440, archer: 400, spear: 360 }, bonus: { stone: .25, silver: .25 } },
+    { id: 'c89', sea: true, kind: 'camp', x: 9318, y: -456, wall: 12, regen: 480, guard: { axe: 380, archer: 320, spear: 260 }, loot: { wood: 200000, stone: 60000, silver: 120000 } },
+    { id: 'c90', sea: true, kind: 'camp', x: 9843, y: -741, wall: 14, regen: 540, guard: { sword: 400, spear: 360, archer: 320 }, loot: { wood: 80000, stone: 200000, silver: 180000 } },
+    { id: 'c91', sea: true, kind: 'camp', x: 7923, y: -741, wall: 10, regen: 480, guard: { axe: 340, archer: 300 }, loot: { wood: 90000, stone: 70000, silver: 220000 } },
+    { id: 'c92', sea: true, kind: 'camp', x: 10968, y: 3456, wall: 15, regen: 540, guard: { sword: 420, archer: 380, spear: 340, hcav: 80 }, loot: { wood: 160000, stone: 180000, silver: 260000 } },
+    { id: 'c93', sea: true, kind: 'camp', x: 11208, y: 4206, wall: 12, regen: 480, guard: { lcav: 260, spear: 340, archer: 300 }, loot: { wood: 120000, stone: 160000, silver: 200000 } },
+    { id: 'c94', sea: true, kind: 'camp', x: 12408, y: 3426, wall: 11, regen: 480, guard: { axe: 380, archer: 320, spear: 220 }, loot: { wood: 180000, stone: 80000, silver: 220000 } },
+    { id: 'c95', sea: true, kind: 'camp', x: 11958, y: 3486, wall: 12, regen: 480, guard: { axe: 400, archer: 340 }, loot: { wood: 220000, stone: 60000, silver: 180000 } },
+    { id: 'f27', sea: true, kind: 'fort', x: 12798, y: 3846, wall: 17, guard: { sword: 440, spear: 400, archer: 360, hcav: 100 }, bonus: { wood: .25, silver: .2 } },
     /* the tundra in the north-east (art/ne) and the gulf coast below the second eastern land (art/se2) */
     { id: 'c81', kind: 'camp', x: 5748, y: -636, wall: 10, regen: 420, guard: { axe: 280, archer: 260, spear: 180 }, loot: { wood: 110000, stone: 40000, silver: 90000 } },
     { id: 'c82', kind: 'camp', x: 5178, y: -681, wall: 9, regen: 420, guard: { lcav: 160, archer: 240, spear: 220 }, loot: { wood: 50000, stone: 70000, silver: 140000 } },
@@ -251,7 +261,9 @@
       { lo: 'art/sw/lo.jpg', dir: 'art/sw/t', x: -2880, y: 3072, w: 2880, h: 1536 },
       { lo: 'art/se/lo.jpg', dir: 'art/se/t', x: 4608, y: 3072, w: 2880, h: 1536 },
       { lo: 'art/ne/lo.jpg', dir: 'art/ne/t', x: 4608, y: -1536, w: 2880, h: 1536 },
-      { lo: 'art/se2/lo.jpg', dir: 'art/se2/t', x: 7488, y: 3072, w: 2880, h: 1536 }
+      { lo: 'art/se2/lo.jpg', dir: 'art/se2/t', x: 7488, y: 3072, w: 2880, h: 1536 },
+      { lo: 'art/ne2/lo.jpg', dir: 'art/ne2/t', x: 7488, y: -1536, w: 2880, h: 1536 },
+      { lo: 'art/se3/lo.jpg', dir: 'art/se3/t', x: 10368, y: 3072, w: 2880, h: 1536 }
     ] };   // how many mirrored copies of the region lie to the west and east of the home one
   const REGION_SIZE = [4608, 3072];   // the painted region map (art/region-lo.jpg + the sharp squares in art/rg)
   /* Simulated neighbours (stand-ins for real players until the game runs on a server). Everything about them is
@@ -498,6 +510,7 @@
       c69: 'Sněžný masiv', c70: 'Skalní ostrov v ledu', c71: 'Ledovcový ostrůvek', f20: 'Ledový hrad',
       c72: 'Půlměsíční ostrov', c73: 'Dýmající ostrov', c74: 'Vrak na mělčině', c75: 'Palmový ostrůvek', f21: 'Zřícený chrám', c76: 'Skalní most', c77: 'Velká oáza', c78: 'Karavanní studna', c79: 'Horká zátoka', c80: 'Rudé stolové hory', f22: 'Zasypané město',
       c81: 'Tábor lovců', c82: 'Mamutí kosti', c83: 'Ledová jeskyně', c84: 'Zamrzlé jezírko', f23: 'Osamělá strážnice', c85: 'Písečné ostrovy', c86: 'Solné pánve', c87: 'Most v savaně', c88: 'Dlouhá pláž', f24: 'Maják na mysu', f25: 'Pevnost nad zálivem',
+      f26: 'Pevnost v ledové úžině', c89: 'Severní jedlový les', c90: 'Zamrzlý vodopád', c91: 'Skalní ostrůvek', c92: 'Zarostlá pyramida', c93: 'Termitiště', c94: 'Písečná kosa s palmami', c95: 'Ostrov v laguně', f27: 'Skalní mys',
       c19: 'Stepní jezdci', c20: 'Mýtníci u mostu', c21: 'Černý bor', c22: 'Skalní jehly', c23: 'Kamenné město', c24: 'Jezerní rákosiny', c25: 'Dlouhý most', c26: 'Orlí hnízdo', c27: 'Pirátská zátoka', f13: 'Skalní hrad', f14: 'Majákový ostrov',
       c7: 'Menhiry', c8: 'Rudý kaňon', c9: 'Kamenný kruh', c10: 'Zřícený maják', c11: 'Pašerácká zátoka', c12: 'Stepní nájezdníci', f4: 'Kamenný most', f5: 'Spálené hradiště', f6: 'Starý lom', f7: 'Jezerní ostrov', s4: 'Říční delta', p_s4: 'Rybářské město',
       c13: 'Sopečný ostrov', c14: 'Vrak na útesech', c15: 'Severní ostrov', c16: 'Dračí sluj', c17: 'Zamrzlá věž', c18: 'Obří schody', f8: 'Mořská pevnost', f9: 'Věž na útesu', f10: 'Trpasličí brána', f11: 'Horský klášter', f12: 'Orlí hrad', s5: 'Ostrovní zátoka', p_s5: 'Ostrovní přístav', s6: 'Skryté údolí', p_s6: 'Horské město',
@@ -620,6 +633,7 @@
       c69: 'Snow massif', c70: 'Rock island in the ice', c71: 'Glacier islet', f20: 'Ice castle',
       c72: 'Crescent island', c73: 'Smoking island', c74: 'Wreck on the sandbank', c75: 'Palm islet', f21: 'Ruined temple', c76: 'Rock bridge', c77: 'Great oasis', c78: 'Caravan well', c79: 'Hot bay', c80: 'Red mesas', f22: 'Buried city',
       c81: 'Hunters’ camp', c82: 'Mammoth bones', c83: 'Ice cave', c84: 'Frozen pool', f23: 'Lonely watchtower', c85: 'Sandy islands', c86: 'Salt pans', c87: 'Savanna bridge', c88: 'Long beach', f24: 'Cape lighthouse', f25: 'Fort above the gulf',
+      f26: 'Fort in the ice strait', c89: 'Northern fir wood', c90: 'Frozen waterfall', c91: 'Rock islet', c92: 'Overgrown pyramid', c93: 'Termite rocks', c94: 'Palm sand spit', c95: 'Lagoon island', f27: 'Rocky cape',
       c19: 'Steppe riders', c20: 'Toll men at the bridge', c21: 'Black pinewood', c22: 'Rock needles', c23: 'Stone city', c24: 'Lake reeds', c25: 'Long bridge', c26: 'Eagle’s nest', c27: 'Pirate cove', f13: 'Rock keep', f14: 'Lighthouse island',
       c7: 'Standing stones', c8: 'Red canyon', c9: 'Stone ring', c10: 'Ruined lighthouse', c11: 'Smugglers’ cove', c12: 'Steppe raiders', f4: 'Stone bridge', f5: 'Burnt hill fort', f6: 'Old quarry', f7: 'Lake island', s4: 'River delta', p_s4: 'Fishing town',
       c13: 'Volcano island', c14: 'Wreck on the reef', c15: 'Northern island', c16: 'Dragon’s lair', c17: 'Frozen tower', c18: 'Giant’s stair', f8: 'Sea fortress', f9: 'Tower on the stack', f10: 'Dwarven gate', f11: 'Mountain monastery', f12: 'Eagle castle', s5: 'Island cove', p_s5: 'Island harbour', s6: 'Hidden valley', p_s6: 'Mountain town',
