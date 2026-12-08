@@ -1,15 +1,19 @@
-/* Village rules. No DOM here. Everything is derived from timestamps, so the village keeps working while the game is closed. */
+/* Village rules. No DOM here, so the same file can later run on a server.
+   Everything is derived from timestamps: the village keeps working while the game is closed.
+   Economy: wood, stone and silver are stored; food is a ceiling on mouths (villagers + soldiers). */
 (() => {
   'use strict';
   const D = window.VillageData;
   const KEY = 'village.save.v1';
-  const OFFLINE_MAX = 8 * 3600 * 1000, GROW_MS = 40000, TAX = 3;
-  const grow = (base, level, factor) => base * Math.pow(factor, level - 1);
-  const curve = (base, level) => level ? Math.round(base * level * Math.pow(1.22, level - 1)) : 0;
+  const OFFLINE_MAX = 8 * 3600 * 1000, GROW_MS = 40000, TAX = 2;
+  /* steep growth up to level 12, gentler after it, so levels 20 and 30 stay reachable */
+  const steps = (level, early, late) => Math.pow(early, Math.min(level, 12) - 1) * Math.pow(late, Math.max(0, level - 12));
+  const curve = (base, level) => level ? Math.round(base * level * Math.pow(1.2, Math.min(level, 12) - 1) * Math.pow(1.08, Math.max(0, level - 12))) : 0;
 
   function fresh(time) {
-    return { v: 1, at: time, res: { wood: 220, stone: 160, gold: 90 }, people: 4, growAt: time,
-      lv: Object.fromEntries(D.ORDER.map(id => [id, 0])), job: null, task: 0, created: time, lang: null, army: {}, train: [], raid: null };
+    return { v: 1, at: time, res: { wood: 220, stone: 160, silver: 60 }, people: 4, growAt: time,
+      lv: Object.fromEntries(D.ORDER.map(id => [id, 0])), job: null, task: 0, created: time, lang: null,
+      army: Object.fromEntries(Object.keys(D.UNITS).map(u => [u, 0])), train: [], raid: null };
   }
 
   function create(options = {}) {
@@ -17,57 +21,68 @@
     let state = null, away = null;
     try { const o = JSON.parse(store.getItem(KEY)); if (o && o.v === 1 && o.lv && o.res) state = o; } catch { state = null; }
     if (!state) state = fresh(now());
-    for (const id of D.ORDER) if (!Number.isFinite(state.lv[id])) state.lv[id] = 0;   // buildings added in later versions
+    /* saves from earlier versions: gold became silver, buildings and units were added */
+    if (state.res.silver === undefined) { state.res.silver = state.res.gold || 0; delete state.res.gold; }
+    for (const id of D.ORDER) if (!Number.isFinite(state.lv[id])) state.lv[id] = 0;
     if (!state.army) state.army = {};
     for (const u of Object.keys(D.UNITS)) if (!Number.isFinite(state.army[u])) state.army[u] = 0;
-    if (!Array.isArray(state.train)) state.train = [];
-    if (state.raid === undefined) state.raid = null;
+    for (const u of Object.keys(state.army)) if (!D.UNITS[u]) delete state.army[u];
+    state.train = (Array.isArray(state.train) ? state.train : []).filter(t => D.UNITS[t.type]);
+    if (state.raid === undefined || (state.raid && Object.keys(state.raid.sent).some(u => !D.UNITS[u]))) state.raid = null;
+    if (state.task > D.TASKS.length) state.task = D.TASKS.length;
     const news = [];   // things that happened since the screen last asked (raid results)
     if (options.demo) {   // showcase village (?demo=10 in the address): never saved, the real game is untouched
       const level = Math.max(1, Math.min(30, Math.floor(options.demo)));
       for (const id of D.ORDER) state.lv[id] = level;
-      state.army = { spear: 6 * level, archer: 3 * level, rider: level }; state.people = 30 * level; state.res = { wood: 6000 * level, stone: 6000 * level, gold: 4000 * level }; state.task = D.TASKS.length;
+      state.army = Object.fromEntries(Object.keys(D.UNITS).map((u, i) => [u, Math.max(0, 6 - i) * level]));
+      state.people = Math.min(40 * level, 6 + Math.round(D.BUILDINGS.houses.beds * level * Math.pow(1.2, Math.min(level, 12) - 1) * Math.pow(1.08, Math.max(0, level - 12)))); state.res = { wood: 6000 * level * level, stone: 6000 * level * level, silver: 4000 * level * level }; state.task = D.TASKS.length; state.train = []; state.raid = null; state.job = null;
     }
     const save = () => { try { store.setItem(KEY, JSON.stringify(state)); } catch {} };
 
-    const cost = (id, level) => Object.fromEntries(Object.entries(D.BUILDINGS[id].cost).map(([k, v]) => [k, Math.round(grow(v, level, 1.6) / 5) * 5]));
-    const haste = level => 1 + .08 * level;
-    const secs = (id, level) => Math.max(3, Math.round(grow(D.BUILDINGS[id].secs, level, 1.7) / haste(state.lv.stables)));
-    const output = (id, level) => level ? Math.round(D.BUILDINGS[id].out * level * Math.pow(1.25, level - 1)) : 0;
+    const maxLevel = id => D.BUILDINGS[id].max;
+    const cost = (id, level) => Object.fromEntries(Object.entries(D.BUILDINGS[id].cost).map(([k, v]) => [k, Math.round(v * steps(level, 1.6, 1.28) / 5) * 5]));
+    const buildSpeed = hall => 1 + .05 * hall;
+    const secs = (id, level) => Math.max(3, Math.round(D.BUILDINGS[id].secs * steps(level, 1.7, 1.25) / buildSpeed(state.lv.hall)));
+    const output = (id, level) => level ? Math.round(D.BUILDINGS[id].out * level * steps(level, 1.25, 1.1)) : 0;
     const workers = (id, level) => (D.BUILDINGS[id].workers || 0) * level;
-    const beds = level => 4 + curve(D.BUILDINGS.houses.beds, level);
-    const feeds = (farm, fishery, mill = 0) => 6 + Math.round((curve(D.BUILDINGS.farm.feeds, farm) + curve(D.BUILDINGS.fishery.feeds, fishery)) * (1 + .1 * mill));
-    const storage = (hall, depot) => Math.round(600 * Math.pow(1.6, hall) * (1 + .5 * depot) / 50) * 50;
-    const levelCap = hall => Math.min(D.MAX_LEVEL, 2 + hall * 2);
+    const beds = level => 6 + curve(D.BUILDINGS.houses.beds, level);
+    const feeds = (farm, fishery, mill = 0) => 8 + Math.round((curve(D.BUILDINGS.farm.feeds, farm) + curve(D.BUILDINGS.fishery.feeds, fishery)) * (1 + .1 * mill));
+    const storage = (hall, depot) => Math.round(600 * steps(hall + 1, 1.6, 1.28) * (1 + .5 * depot) / 50) * 50;
+    const hidden = (hall, depot) => Math.round(storage(hall, depot) * Math.min(.5, .03 * depot));
+    const levelCap = hall => 2 + hall * 2;
+    const tradeRate = level => Math.min(.9, .5 + .02 * level);
     const tier = level => level >= 20 ? 5 : level >= 10 ? 4 : level >= 6 ? 3 : level >= 3 ? 2 : level >= 1 ? 1 : 0;   // which picture a building shows
-    const tools = level => 1 + .1 * level;
-    const armyCap = (lv = state.lv) => 10 * lv.barracks + 15 * lv.castle;
-    const powerOf = army => Object.keys(D.UNITS).reduce((a, u) => a + (army[u] || 0) * D.UNITS[u].power, 0);
-    const headcount = () => Object.keys(D.UNITS).reduce((a, u) => a + state.army[u], 0) + state.train.length + (state.raid ? Object.values(state.raid.sent).reduce((a, b) => a + b, 0) : 0);
     const unlocked = id => state.lv[id] > 0 || state.lv.hall >= (D.BUILDINGS[id].needHall || 0);
+    const soldiers = () => Object.keys(D.UNITS).reduce((a, u) => a + state.army[u], 0) + state.train.length + (state.raid ? Object.values(state.raid.sent).reduce((a, b) => a + b, 0) : 0);
+    const powerOf = army => Math.round(Object.keys(D.UNITS).reduce((a, u) => a + (army[u] || 0) * D.UNITS[u].power, 0) * (1 + .03 * state.lv.smithy));
 
     function status(lv = state.lv) {
-      const need = D.ORDER.reduce((a, id) => a + workers(id, lv[id]), 0);
-      const eff = need > 0 ? Math.min(1, Math.floor(state.people) / need) : 1, boost = tools(lv.smithy), lord = 1 + .05 * lv.castle;
-      const rate = { wood: 0, stone: 0, gold: 0 };
-      for (const id of D.ORDER) { const m = D.BUILDINGS[id].makes; if (m) rate[m] += output(id, lv[id]) * eff * (m === 'gold' ? 1 : boost) * lord; }
-      rate.gold += Math.floor(state.people) * (TAX + lv.tavern);
-      return { need, eff, rate, cap: storage(lv.hall, lv.store), room: Math.min(beds(lv.houses), feeds(lv.farm, lv.fishery, lv.windmill)), beds: beds(lv.houses), feeds: feeds(lv.farm, lv.fishery, lv.windmill), levelCap: levelCap(lv.hall), growMs: GROW_MS / (1 + .15 * lv.tavern) };
+      const need = D.ORDER.reduce((a, id) => a + workers(id, lv[id]), 0), folk = Math.floor(state.people);
+      const eff = need > 0 ? Math.min(1, folk / need) : 1;
+      const rate = { wood: 0, stone: 0, silver: 0 };
+      for (const id of D.ORDER) { const m = D.BUILDINGS[id].makes; if (m) rate[m] += output(id, lv[id]) * eff; }
+      rate.silver += folk * (TAX + lv.tavern);
+      const food = feeds(lv.farm, lv.fishery, lv.windmill), army = soldiers();
+      return { need, eff, rate, cap: storage(lv.hall, lv.store), beds: beds(lv.houses), food, mouths: folk + army, army,
+        room: Math.max(0, Math.min(beds(lv.houses), food - army)), levelCap: levelCap(lv.hall), growMs: GROW_MS / (1 + .15 * lv.vineyard) };
     }
     /* What a building gives at a level, as rows the panel can compare (current level against the next). */
     function effects(id, level) {
       const lv = Object.assign({}, state.lv, { [id]: level }), B = D.BUILDINGS[id], rows = [];
+      const pct = (key, icon, value) => rows.push({ key, icon, value, unit: '%', plus: true });
       if (B.makes) rows.push({ key: 'out_' + B.makes, icon: B.makes, value: output(id, level), unit: 'h' });
       if (id === 'houses') rows.push({ key: 'beds', icon: 'people', value: beds(level) });
-      if (id === 'windmill') rows.push({ key: 'fx_food', icon: 'people', value: 10 * level, unit: '%', plus: true });
-      if (id === 'stables') rows.push({ key: 'fx_build', icon: 'hammer', value: Math.round((haste(level) - 1) * 100), unit: '%', plus: true });
-      if (id === 'barracks' || id === 'castle') rows.push({ key: 'fx_army', icon: 'people', value: armyCap(lv) });
-      if (id === 'castle') rows.push({ key: 'fx_all', icon: 'crest', value: 5 * level, unit: '%', plus: true });
-      if (id === 'farm' || id === 'fishery' || id === 'windmill') rows.push({ key: 'feeds', icon: 'people', value: feeds(lv.farm, lv.fishery, lv.windmill) });
+      if (id === 'windmill') pct('fx_food', 'food', 10 * level);
+      if (id === 'farm' || id === 'fishery' || id === 'windmill') rows.push({ key: 'feeds', icon: 'food', value: feeds(lv.farm, lv.fishery, lv.windmill) });
       if (id === 'hall' || id === 'store') rows.push({ key: 'storage', icon: 'wood', value: storage(lv.hall, lv.store) });
-      if (id === 'hall') rows.push({ key: 'maxLevel', icon: 'hammer', value: levelCap(level) });
-      if (id === 'smithy') rows.push({ key: 'fx_tools', icon: 'hammer', value: Math.round((tools(level) - 1) * 100), unit: '%', plus: true });
-      if (id === 'tavern') { rows.push({ key: 'fx_tax', icon: 'gold', value: TAX + level, unit: 'h' }); rows.push({ key: 'fx_arrive', icon: 'people', value: 15 * level, unit: '%', plus: true }); }
+      if (id === 'store') rows.push({ key: 'fx_hide', icon: 'stone', value: hidden(lv.hall, lv.store) });
+      if (id === 'hall') { rows.push({ key: 'maxLevel', icon: 'hammer', value: levelCap(level) }); pct('fx_speed', 'hammer', Math.round((buildSpeed(level) - 1) * 100)); }
+      if (id === 'market') rows.push({ key: 'fx_rate', icon: 'silver', value: Math.round(tradeRate(level) * 100), unit: '%' });
+      if (id === 'smithy') pct('fx_arms', 'hammer', 3 * level);
+      if (id === 'tavern') rows.push({ key: 'fx_tax', icon: 'silver', value: TAX + level, unit: 'h' });
+      if (id === 'vineyard') pct('fx_arrive', 'people', 15 * level);
+      if (id === 'barracks' || id === 'lodge' || id === 'stables') pct('fx_train', 'hammer', 10 * level);
+      if (id === 'castle') pct('fx_wall', 'stone', 5 * level);
       if (B.workers) rows.push({ key: 'workers', icon: 'people', value: workers(id, level) });
       return rows;
     }
@@ -106,7 +121,7 @@
     function check(id) {
       const lv = state.lv[id], to = lv + 1, s = status();
       if (!unlocked(id)) return { ok: false, why: 'locked', n: (D.BUILDINGS[id].needHall || 0) + 1 };
-      if (lv >= D.MAX_LEVEL) return { ok: false, why: 'maxed' };
+      if (lv >= maxLevel(id)) return { ok: false, why: 'maxed' };
       if (state.job) return { ok: false, why: state.job.id === id ? 'building' : 'busy' };
       if (id !== 'hall' && to > s.levelCap) return { ok: false, why: 'needHall' };
       const c = cost(id, to);
@@ -117,7 +132,7 @@
     function taskInfo() {
       const t = D.TASKS[state.task];
       if (!t) return null;
-      const have = t.kind === 'people' ? Math.floor(state.people) : state.lv[t.what];
+      const have = t.kind === 'people' ? Math.floor(state.people) : t.kind === 'army' ? soldiers() : state.lv[t.what];
       return Object.assign({ have, done: have >= t.n }, t);
     }
 
@@ -126,43 +141,12 @@
     if (gap > 60000) away = { ms: Math.min(gap, OFFLINE_MAX), gained: Object.fromEntries(D.RES.map(k => [k, Math.floor(state.res[k] - before[k])])), people: Math.floor(state.people - peopleBefore), finished: finishedAway };
     save();
 
-    return {
+    const api = {
       get state() { return state; },
       get away() { const a = away; away = null; return a; },
       sync(time) { const f = sync(time); if (f.length) save(); return f; },
-      save, status, effects, cost, secs, tier, check, taskInfo, unlocked, armyCap, powerOf, headcount,
+      save, status, effects, cost, secs, tier, check, taskInfo, unlocked, maxLevel, powerOf, soldiers, tradeRate,
       news() { return news.splice(0); },
-      unitSecs: u => Math.max(3, Math.round(D.UNITS[u].secs / (1 + .1 * state.lv.barracks))),
-      canRecruit(u) {
-        const U = D.UNITS[u];
-        if (state.lv.barracks < U.need) return { ok: false, why: 'needBarracks', n: U.need };
-        if (U.stables && state.lv.stables < U.stables) return { ok: false, why: 'needStables' };
-        if (headcount() >= armyCap()) return { ok: false, why: 'armyFull' };
-        if (Math.floor(state.people) < 5) return { ok: false, why: 'noPeople' };
-        if (Object.keys(U.cost).some(k => state.res[k] < U.cost[k])) return { ok: false, why: 'lacking' };
-        return { ok: true };
-      },
-      recruit(u) {
-        sync();
-        const c = this.canRecruit(u);
-        if (!c.ok) return c;
-        const U = D.UNITS[u], start = state.train.length ? state.train[state.train.length - 1].endAt : now();
-        for (const k of Object.keys(U.cost)) state.res[k] -= U.cost[k];
-        state.people -= 1; state.train.push({ type: u, endAt: start + this.unitSecs(u) * 1000 });
-        save();
-        return { ok: true };
-      },
-      march(id) {
-        sync();
-        const raid = D.RAIDS.find(r => r.id === id);
-        if (!raid) return { ok: false, why: 'weak' };
-        if (state.raid) return { ok: false, why: 'onRaid' };
-        if (powerOf(state.army) < raid.power) return { ok: false, why: 'weak' };
-        state.raid = { id, startAt: now(), endAt: now() + raid.secs * 1000, sent: Object.assign({}, state.army) };
-        for (const u of Object.keys(state.army)) state.army[u] = 0;
-        save();
-        return { ok: true };
-      },
       upgrade(id) {
         sync();
         const c = check(id);
@@ -182,9 +166,51 @@
         state.task++; save();
         return { ok: true, reward: t.reward };
       },
+      /* market: swap one tenth of the storage of one resource for another at the market's rate */
+      tradeLot: () => Math.max(50, Math.round(status().cap * .1 / 50) * 50),
+      trade(from, to) {
+        sync();
+        if (state.lv.market < 1) return { ok: false, why: 'noMarket' };
+        if (from === to || !D.RES.includes(from) || !D.RES.includes(to)) return { ok: false, why: 'lacking' };
+        const lot = api.tradeLot();
+        if (state.res[from] < lot) return { ok: false, why: 'lacking' };
+        state.res[from] -= lot; state.res[to] = Math.min(Math.max(state.res[to], status().cap), state.res[to] + Math.round(lot * tradeRate(state.lv.market)));
+        save();
+        return { ok: true };
+      },
+      unitSecs: u => Math.max(3, Math.round(D.UNITS[u].secs / (1 + .1 * state.lv[D.UNITS[u].at]))),
+      canRecruit(u) {
+        const U = D.UNITS[u];
+        if (state.lv[U.at] < U.need) return { ok: false, why: 'needLevel', n: U.need };
+        if (Math.floor(state.people) < 5) return { ok: false, why: 'noPeople' };
+        if (Object.keys(U.cost).some(k => state.res[k] < U.cost[k])) return { ok: false, why: 'lacking' };
+        return { ok: true };
+      },
+      recruit(u) {
+        sync();
+        const c = api.canRecruit(u);
+        if (!c.ok) return c;
+        const U = D.UNITS[u], start = state.train.length ? state.train[state.train.length - 1].endAt : now();
+        for (const k of Object.keys(U.cost)) state.res[k] -= U.cost[k];
+        state.people -= 1; state.train.push({ type: u, endAt: Math.max(start, now()) + api.unitSecs(u) * 1000 });   // a villager becomes a soldier: same mouth to feed
+        save();
+        return { ok: true };
+      },
+      march(id) {
+        sync();
+        const raid = D.RAIDS.find(r => r.id === id);
+        if (!raid) return { ok: false, why: 'weak' };
+        if (state.raid) return { ok: false, why: 'onRaid' };
+        if (powerOf(state.army) < raid.power) return { ok: false, why: 'weak' };
+        state.raid = { id, startAt: now(), endAt: now() + raid.secs * 1000, sent: Object.assign({}, state.army) };
+        for (const u of Object.keys(state.army)) state.army[u] = 0;
+        save();
+        return { ok: true };
+      },
       setLang(l) { state.lang = l; save(); },
       reset() { state = fresh(now()); save(); }
     };
+    return api;
   }
   window.Village = Object.freeze({ create });
 })();

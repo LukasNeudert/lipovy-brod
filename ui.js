@@ -7,9 +7,8 @@
   const $ = id => document.getElementById(id);
   let lang = G.state.lang || ((navigator.language || 'en').toLowerCase().startsWith('cs') ? 'cs' : 'en');
   let open = null, toastTimer = 0, sig = '', scale = 1, zoom = 1.5, panX = 0, panY = 0, drag = null;
-  const ARTV = '?v=24', touches = new Map();   // ARTV: bump when pictures change so browsers fetch the new ones
+  const ARTV = '?v=25', touches = new Map();   // ARTV: bump when pictures change so browsers fetch the new ones
   let lastBuildings = '';
-  const ARMY = /[?&]army=1/.test(location.search);   // recruiting and raids are written but switched off until the building roles are designed
   const shown = {};   // which picture each plot showed last time, so only a newly finished building fades in
 
   const t = (key, vars) => { let s = (D.TEXT[lang][key] ?? D.TEXT.en[key] ?? key); if (vars) for (const k of Object.keys(vars)) s = s.replace('{' + k + '}', vars[k]); return s; };
@@ -90,14 +89,15 @@
     const s = G.state, st = G.status();
     $('vName').textContent = t('village'); $('vLevel').textContent = t('level') + ' ' + (s.lv.hall + 1);
     $('res').innerHTML = D.RES.map(k => '<span class="' + (s.res[k] >= st.cap ? 'full' : '') + '" title="' + t(k) + ' · +' + num(st.rate[k]) + ' ' + t('perHour') + '">' + icon(k) + '<b>' + num(s.res[k]) + '</b><small>+' + num(st.rate[k]) + '</small></span>').join('') +
-      '<span title="' + t('people') + '">' + icon('people') + '<b>' + Math.floor(s.people) + '</b><small>/ ' + st.room + '</small></span>';
+      '<span class="' + (st.mouths >= st.food ? 'full' : '') + '" title="' + t('food') + '">' + icon('food') + '<b>' + st.mouths + '</b><small>/ ' + st.food + '</small></span>' +
+      '<span title="' + t('people') + '">' + icon('people') + '<b>' + Math.floor(s.people) + '</b><small>/ ' + st.beds + '</small></span>';
     const task = G.taskInfo(), el = $('task');
     if (!task) el.innerHTML = icon('crest', 'big') + '<div><small>' + t('task') + '</small><b>' + t('allTasks') + '</b><span>' + t('allTasksSub') + '</span></div>';
     else {
-      const label = task.kind === 'people' ? t('t_people', { n: task.n }) : task.n === 1 ? t('t_level1', { b: t(task.what) }) : t('t_level', { b: t(task.what), n: task.n });
+      const label = task.kind === 'people' ? t('t_people', { n: task.n }) : task.kind === 'army' ? t('t_army', { n: task.n }) : task.n === 1 ? t('t_level1', { b: t(task.what) }) : t('t_level', { b: t(task.what), n: task.n });
       el.innerHTML = icon('hammer', 'big') + '<div><small>' + (task.done ? t('taskDone') : t('task')) + '</small><b>' + label + '</b><span class="rew">' + Object.keys(task.reward).map(k => icon(k) + '+' + num(task.reward[k])).join(' ') + '</span></div>';
       el.classList.toggle('done', task.done);
-      el.dataset.what = task.kind === 'level' ? task.what : 'houses';
+      el.dataset.what = task.kind === 'level' ? task.what : task.kind === 'army' ? 'barracks' : 'houses';
     }
     const warn = st.eff < 1 ? t('shortHands', { p: Math.round(st.eff * 100) }) : '';
     $('warn').textContent = warn; $('warn').hidden = !warn;
@@ -109,15 +109,18 @@
     const now = G.effects(id, lv), next = G.effects(id, to);
     return next.map((r, i) => '<div class="stat"><span>' + icon(r.icon) + t(r.key) + '</span><b>' + show(now[i]) + '</b><i>→</i><b class="up">' + show(r) + '</b></div>').join('');
   }
-  function armyHtml() {
-    const s = G.state, now = Date.now();
-    let html = '<h3><span>' + t('army') + ' · ' + G.headcount() + ' / ' + G.armyCap() + ' · ' + t('power') + ' ' + num(G.powerOf(s.army)) + '</span></h3>';
-    for (const k of Object.keys(D.UNITS)) {
-      const U = D.UNITS[k], c = G.canRecruit(k), locked = c.why === 'needBarracks' || c.why === 'needStables';
+  const unitsOf = id => Object.keys(D.UNITS).filter(k => D.UNITS[k].at === id);
+  function armyHtml(id) {
+    const s = G.state, now = Date.now(), st = G.status();
+    let html = '<h3><span>' + t('units') + ' · ' + t('army') + ' ' + st.army + ' · ' + t('power') + ' ' + num(G.powerOf(s.army)) + '</span></h3>';
+    for (const k of unitsOf(id)) {
+      const U = D.UNITS[k], c = G.canRecruit(k), locked = c.why === 'needLevel';
       html += '<div class="unit"><div><b>' + t('u_' + k) + ' <em>×' + s.army[k] + '</em></b><span>' + t('power') + ' ' + U.power + ' · ' + dur(G.unitSecs(k)) + ' · ' + Object.keys(U.cost).map(r => icon(r) + U.cost[r]).join(' ') + '</span></div>' +
         '<button class="mini" data-rec="' + k + '"' + (c.ok ? '' : ' disabled') + '>' + (locked ? t(c.why, c) : t('recruit')) + '</button></div>';
     }
-    if (s.train.length) html += '<p class="time">' + t('training') + ': ' + s.train.length + ' · <b data-until="' + s.train[s.train.length - 1].endAt + '">' + clock(s.train[s.train.length - 1].endAt - now) + '</b></p>';
+    const mine = s.train.filter(x => D.UNITS[x.type].at === id);
+    if (mine.length) html += '<p class="time">' + t('training') + ': ' + mine.length + ' · <b data-until="' + mine[mine.length - 1].endAt + '">' + clock(mine[mine.length - 1].endAt - now) + '</b></p>';
+    if (id !== 'barracks') return html;
     html += '<h3><span>' + t('raids') + '</span></h3>';
     if (s.raid) {
       const r = D.RAIDS.find(x => x.id === s.raid.id);
@@ -129,10 +132,17 @@
     }
     return html;
   }
+  function tradeHtml() {
+    const s = G.state, lot = G.tradeLot(), get = Math.round(lot * G.tradeRate(s.lv.market));
+    let html = '<h3><span>' + t('trade') + '</span></h3>';
+    for (const a of D.RES) for (const b of D.RES) if (a !== b)
+      html += '<div class="unit"><div><b>' + icon(a) + ' ' + num(lot) + ' → ' + icon(b) + ' ' + num(get) + '</b></div><button class="mini" data-trade="' + a + ':' + b + '"' + (s.res[a] >= lot ? '' : ' disabled') + '>' + t('trade') + '</button></div>';
+    return html;
+  }
   function drawPanel() {
     const el = $('panel');
     if (!open) { el.hidden = true; return; }
-    const s = G.state, id = open, lv = s.lv[id], max = lv >= D.MAX_LEVEL, to = Math.min(D.MAX_LEVEL, lv + 1), chk = G.check(id), job = s.job && s.job.id === id ? s.job : null;
+    const s = G.state, id = open, lv = s.lv[id], max = lv >= G.maxLevel(id), to = Math.min(G.maxLevel(id), lv + 1), chk = G.check(id), job = s.job && s.job.id === id ? s.job : null;
     const thumb = (level, label) => { const tr = artTier(id, level); return '<figure>' + (tr ? '<img src="art/b/' + id + '-' + tr + '.jpg' + ARTV + '" alt="">' : '<div class="plot">' + t('empty') + '</div>') + '<figcaption>' + label + '</figcaption></figure>'; };
     let html = '<button class="x" data-close aria-label="close">✕</button><h2>' + t(id) + '</h2><p class="desc">' + t('d_' + id) + '</p>' +
       '<div class="tiers">' + thumb(lv, lv ? t('level') + ' ' + lv : t('notBuilt')) + (max ? '' : '<span>➜</span>' + thumb(to, t('level') + ' ' + to)) + '</div>';
@@ -143,7 +153,8 @@
     }
     if (job) html += '<div class="prog"><i data-from="' + job.startAt + '" data-to="' + job.endAt + '"></i><b>' + t('building') + ' · <span data-until="' + job.endAt + '">' + clock(job.endAt - Date.now()) + '</span></b></div>';
     else html += '<button class="go" data-up="' + id + '"' + (chk.ok ? '' : ' disabled') + '>' + (max ? t('maxed') : lv ? t('upgrade') : t('build')) + '</button>' + (!chk.ok && !max ? '<p class="why">' + t(chk.why, chk) + '</p>' : '');
-    if (ARMY && id === 'barracks' && lv > 0) html += armyHtml();
+    if (lv > 0 && unitsOf(id).length) html += armyHtml(id);
+    if (lv > 0 && id === 'market') html += tradeHtml();
     const top = el.scrollTop; el.innerHTML = html; el.hidden = false; el.scrollTop = top;
   }
   function drawList() {
@@ -162,7 +173,7 @@
     $('sheet').innerHTML = '<button class="x" data-shut aria-label="close">✕</button><h2>Test</h2><p class="desc">' + (lang === 'cs' ? 'Ukázka se neukládá, vaše hra zůstane, jak je.' : 'The preview is never saved; your game stays as it is.') + '</p>' +
       '<h3><span>' + (lang === 'cs' ? 'Všechny budovy na úrovni' : 'All buildings at level') + '</span></h3><div class="trow">' + [1, 3, 5, 6, 10, 15, 20, 30].map(n => btn(link('demo', n), n, String(n) === cur)).join('') + '</div>' +
       '<h3><span>' + (lang === 'cs' ? 'Denní doba' : 'Time of day') + '</span></h3><div class="trow">' + btn(link('time', 'day'), lang === 'cs' ? 'Den' : 'Day', time === 'day') + btn(link('time', 'night'), lang === 'cs' ? 'Noc' : 'Night', time === 'night') + btn(link('time', null), lang === 'cs' ? 'Střídat' : 'Cycle', !time) + '</div>' +
-      '<h3><span>' + (lang === 'cs' ? 'Ostatní' : 'Other') + '</span></h3><div class="trow">' + btn(link('army', q.get('army') ? null : '1'), (lang === 'cs' ? 'Vojsko v kasárnách' : 'Army in barracks'), !!q.get('army')) + btn(link('paths', q.get('paths') ? null : '1'), (lang === 'cs' ? 'Trasy postav' : 'Walker routes'), !!q.get('paths')) + '</div>' +
+      '<h3><span>' + (lang === 'cs' ? 'Ostatní' : 'Other') + '</span></h3><div class="trow">' + btn(link('paths', q.get('paths') ? null : '1'), (lang === 'cs' ? 'Trasy postav' : 'Walker routes'), !!q.get('paths')) + '</div>' +
       '<div class="menu">' + btn(location.pathname, lang === 'cs' ? 'Zpět do mé hry' : 'Back to my game', false) + '</div>';
     $('modal').hidden = false;
   }
@@ -175,7 +186,7 @@
   }
 
   /* ---------- loop ---------- */
-  const sign = () => { const s = G.state; return [lang, open, JSON.stringify(s.army), s.train.length, s.raid && s.raid.id, open === 'barracks' ? Object.keys(D.UNITS).map(k => G.canRecruit(k).ok ? 1 : 0).join('') + (G.powerOf(s.army)) : '', JSON.stringify(s.lv), s.job && s.job.id, s.task, D.ORDER.map(id => G.check(id).ok ? 1 : 0).join('')].join('|'); };
+  const sign = () => { const s = G.state; return [lang, open, JSON.stringify(s.army), s.train.length, s.raid && s.raid.id, open ? Object.keys(D.UNITS).map(k => G.canRecruit(k).ok ? 1 : 0).join('') + G.powerOf(s.army) + (open === 'market' ? D.RES.map(k => s.res[k] >= G.tradeLot() ? 1 : 0).join('') : '') : '', JSON.stringify(s.lv), s.job && s.job.id, s.task, D.ORDER.map(id => G.check(id).ok ? 1 : 0).join('')].join('|'); };
   function render() { hud(); drawMap(); drawPanel(); sig = sign(); $('listBtn').textContent = t('buildings'); document.documentElement.lang = lang; }
   function tick() {
     if (document.hidden) return;
@@ -187,7 +198,7 @@
     document.querySelectorAll('[data-until]').forEach(el => { el.textContent = clock(Number(el.dataset.until) - now); });
     document.querySelectorAll('.prog i').forEach(el => { const a = Number(el.dataset.from), b = Number(el.dataset.to); el.style.width = Math.min(100, (now - a) / (b - a) * 100) + '%'; });
     if (sign() !== sig) render();
-    else if (open) { const s = G.state, c = G.cost(open, Math.min(D.MAX_LEVEL, s.lv[open] + 1)), row = document.querySelector('#panel .cost'); if (row && !s.job) row.innerHTML = costRow(c, s); }
+    else if (open) { const s = G.state, c = G.cost(open, Math.min(G.maxLevel(open), s.lv[open] + 1)), row = document.querySelector('#panel .cost'); if (row && !s.job) row.innerHTML = costRow(c, s); }
   }
 
   /* ---------- input ---------- */
@@ -211,11 +222,12 @@
   stage.addEventListener('dblclick', e => zoomAt(zoom > 1.6 ? 1 / zoom : 1.8, e.clientX, e.clientY));
   document.addEventListener('click', e => {
     if (drag && drag.moved > 6) return;
-    const el = e.target.closest('[data-open],[data-close],[data-up],[data-shut],[data-lang],[data-reset],[data-wipe],[data-rec],[data-raid],#task,#listBtn,#testBtn');
+    const el = e.target.closest('[data-open],[data-close],[data-up],[data-shut],[data-lang],[data-reset],[data-wipe],[data-rec],[data-raid],[data-trade],#task,#listBtn,#testBtn');
     if (!el) { if (e.target === $('modal')) $('modal').hidden = true; return; }
     if (el.id === 'listBtn') { drawList(); return; }
     if (el.id === 'testBtn') { drawTest(); return; }
     if (el.dataset.rec) { const r = G.recruit(el.dataset.rec); if (!r.ok) toast(t(r.why, r)); render(); return; }
+    if (el.dataset.trade) { const [a, b] = el.dataset.trade.split(':'), r = G.trade(a, b); toast(r.ok ? t('tradeDone') : t(r.why, r)); render(); return; }
     if (el.dataset.raid) { const r = G.march(el.dataset.raid); if (!r.ok) toast(t(r.why, r)); render(); return; }
     if (el.id === 'task') {
       const task = G.taskInfo();

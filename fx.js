@@ -201,8 +201,8 @@
   }
 
   /* ----- "+3 wood" rising from buildings that produce something ----- */
-  const icons = {}; for (const k of ['wood', 'stone', 'gold']) { icons[k] = new Image(); icons[k].src = 'art/ui/' + k + '.png'; }
-  const makers = { sawmill: 'wood', quarry: 'stone', market: 'gold' }, due = {}, pops = [];
+  const icons = {}; for (const k of ['wood', 'stone', 'silver']) { icons[k] = new Image(); icons[k].src = 'art/ui/' + k + '.png'; }
+  const makers = { sawmill: 'wood', quarry: 'stone', mine: 'silver' }, due = {}, pops = [];
   function yields(dt) {
     for (const id of Object.keys(makers)) {
       const tier = world.shown[id], rate = world.rates[makers[id]] || 0;
