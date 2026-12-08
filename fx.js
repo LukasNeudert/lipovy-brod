@@ -24,7 +24,7 @@
       if (b > r + 28 && g > r + 12 && b > 100 && r < 150) { water[i] = 1; waterCells.push(i); }
     }
   };
-  ground.src = 'art/base.jpg';
+  ground.src = 'art/base-1x.jpg';
   const isWater = (x, y) => water && x >= 0 && y >= 0 && x < W && y < H && water[Math.floor(y / CELL) * mw + Math.floor(x / CELL)] === 1;
   const waterPoint = () => { const i = pick(waterCells); return [(i % mw) * CELL + rnd(0, CELL), Math.floor(i / mw) * CELL + rnd(0, CELL)]; };
 
