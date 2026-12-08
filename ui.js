@@ -16,7 +16,7 @@
   const $ = id => document.getElementById(id);
   let lang = G.state.lang || ((navigator.language || 'en').toLowerCase().startsWith('cs') ? 'cs' : 'en');
   let open = null, toastTimer = 0, sig = '', scale = 1, zoom = innerHeight > innerWidth ? 1 : window.TOWN !== 'home' ? 1.15 : 1.5, panX = 0,   /* a phone held upright already sees the map large */ panY = 0, drag = null;
-  const ARTV = '?v=55', touches = new Map();   // ARTV: bump when pictures change so browsers fetch the new ones
+  const ARTV = '?v=56', touches = new Map();   // ARTV: bump when pictures change so browsers fetch the new ones
   let lastBuildings = '';
   let viewed = false;
   const shown = {};   // which picture each plot showed last time, so only a newly finished building fades in
@@ -339,6 +339,8 @@
       html += '<h3><span>' + t('losses') + '</span></h3><p class="desc">' + (lost.length ? unitChips(n.lost) : t('noLoss')) + '</p>';
     }
     if (n.item) html += '<p class="verdict win">' + t('found') + ': ' + t(n.item) + '</p>';
+    if (n.hero) html += '<p class="desc">' + t('hero') + ': +' + n.hero.xp + ' ' + t('xp') + (n.hero.hurt ? ' · ' + t('heroHurtNow') : '') + '</p>';
+    if (n.gear) html += '<p class="verdict win">' + t('found') + ': ' + t('q_' + n.gear.tier) + ' ' + t('g_' + n.gear.slot).toLowerCase() + '</p>';
     $('sheet').innerHTML = html + '<button class="go" data-shut>' + t('ok') + '</button>';
     $('modal').hidden = false; render();
     if (window.VillageRegion) window.VillageRegion.refresh();

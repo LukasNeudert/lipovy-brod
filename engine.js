@@ -98,7 +98,16 @@
       return { win, attack: Math.round(a.total), defence: Math.round(dv), attLoss: win ? Math.pow(r, 1.5) : 1, defLoss: win ? 1 : Math.pow(r, 1.5) };
     }
     const powerOf = army => Math.round(attackOf(army, attB()).total);
-    const homeDefence = () => Math.round(defenceOf(state.army, state.lv.castle, { inf: 1, cav: 1, total: 2, rams: 0 }, defB()));
+    /* ---- the hero: leads attacks, guards the village when at home, learns from every fight ---- */
+    const H = () => state.hero || (state.hero = { cls: 'knight', lv: 1, xp: 0, pts: 0, skills: { war: 0, guard: 0, econ: 0 }, gear: {}, bag: [], hurtUntil: 0, lead: true });
+    const gearOf = slot => H().gear[slot] ? D.GEAR[slot][H().gear[slot] - 1] : 0;
+    const heroAway = () => state.region.marches.some(m => m.hero);
+    const heroFit = (t = now()) => H().hurtUntil <= t;
+    const heroAtt = () => 1 + .02 * H().skills.war + gearOf('weapon');
+    const heroDef = () => heroFit() && !heroAway() ? 1 + .02 * H().skills.guard + gearOf('armour') : 1;
+    const heroNeed = lv => Math.round(80 * Math.pow(lv, 1.6));
+    const heroXp = n => { const h = H(); h.xp += Math.max(1, Math.round(n)); while (h.lv < 30 && h.xp >= heroNeed(h.lv)) { h.xp -= heroNeed(h.lv); h.lv++; h.pts++; } };
+    const homeDefence = () => Math.round(defenceOf(state.army, state.lv.castle, { inf: 1, cav: 1, total: 2, rams: 0 }, defB() * heroDef()));
     /* ---- the region: camps, strongholds, marches ---- */
     const botById = id => D.BOTS.find(b => b.id === id);
     const far = n => Math.max(40, Math.round(Math.hypot(n.x - D.HOME.x, n.y - D.HOME.y) * .9));   // marching time when a place has no fixed one
@@ -138,7 +147,7 @@
         done++; state.lastRaidAt = at;
         const bot = botNow(b.id, at), party = {};
         for (const u of Object.keys(bot.guard)) party[u] = Math.max(1, Math.round(bot.guard[u] * .35));   // they send a raiding party, not everyone
-        const fight = battle(party, state.army, state.lv.castle, 1, defB()), r = { kind: 'defence', bot: b.id, revenge, win: !fight.win, attack: fight.attack, defence: fight.defence, lost: {}, loot: {} };
+        const fight = battle(party, state.army, state.lv.castle, 1, defB() * heroDef()), r = { kind: 'defence', bot: b.id, revenge, win: !fight.win, attack: fight.attack, defence: fight.defence, lost: {}, loot: {} };
         for (const u of Object.keys(state.army)) { const dead = Math.min(state.army[u], Math.round(state.army[u] * Math.min(.5, fight.defLoss))); if (dead) { r.lost[u] = dead; state.army[u] -= dead; } }   // beaten defenders scatter, at most half fall
         if (fight.win) {
           const s = status(), safe = hidden(state.lv.hall, state.lv.store);
@@ -146,6 +155,7 @@
           const open = D.RES.map(k => Math.max(0, Math.min(state.res[k] - safe, state.res[k] * .2))), all = open.reduce((x, y) => x + y, 0) || 1, part = Math.min(1, carry / all);
           D.RES.forEach((k, i) => { r.loot[k] = Math.floor(open[i] * part); state.res[k] -= r.loot[k]; });
         }
+        if (r.win && heroDef() > 1) heroXp(fight.attack / 40);
         stat(r.win ? 'defended' : 'plundered'); r.at = at; tell(r);
       }
     }
@@ -169,7 +179,7 @@
       if (time < (state.truceUntil || 0)) return;
       const n = mine[Math.floor(Math.random() * mine.length)], b = nearBot(n, x => x.mood !== 'def' && !ally(x.id)), bot = botNow(b.id, time), party = {};
       for (const u of Object.keys(bot.guard)) party[u] = Math.max(1, Math.round(bot.guard[u] * .4));
-      const fight = battle(party, state.army, n.wall, 1, defB());   // your army rides out to hold the walls
+      const fight = battle(party, state.army, n.wall, 1, defB() * heroDef());   // your army rides out to hold the walls
       if (fight.win) { const m = mem(n.id); m.held = false; m.lostTo = b.id; }
       tell({ kind: 'siege', at: time, node: n.id, bot: b.id, win: !fight.win, attack: fight.attack, defence: fight.defence, lost: {}, loot: {} });
     }
@@ -184,7 +194,7 @@
     }
     const travelSecs = (id, sent) => Math.max(5, Math.round(place(id).secs * Math.max(.4, ...Object.keys(sent).filter(u => sent[u] > 0).map(u => D.SPEED[u])) / (place(id).sea ? 1 + .05 * state.lv.pyard : 1) / tech('r_boots')));   // a better shipyard sails faster
     function forecast(id, sent) {
-      const n = place(id), here = campNow(id), b = battle(sent, here.guard, here.wall !== undefined ? here.wall : n.wall, attB() * (state.horn ? 1.2 : 1));
+      const n = place(id), here = campNow(id), b = battle(sent, here.guard, here.wall !== undefined ? here.wall : n.wall, attB() * (state.horn ? 1.2 : 1) * (H().lead && heroFit() && !heroAway() ? heroAtt() : 1));
       return Object.assign(b, { label: !b.win ? 'f_bad' : b.attLoss < .12 ? 'f_sure' : b.attLoss < .4 ? 'f_good' : 'f_even' });
     }
     function marchStep(time) {
@@ -193,10 +203,18 @@
         const n = place(m.node), r = { node: m.node, kind: m.kind, loot: {}, lost: {} };
         if (m.kind === 'scout') { mem(m.node).intelUntil = m.arriveAt + 2 * 3600000; m.left = Object.assign({}, m.sent); r.scout = true; }
         else {
-          const here = campNow(m.node, m.arriveAt), b = battle(m.sent, here.guard, here.wall !== undefined ? here.wall : n.wall, attB() * (m.bonus || 1));
+          const here = campNow(m.node, m.arriveAt), b = battle(m.sent, here.guard, here.wall !== undefined ? here.wall : n.wall, attB() * (m.bonus || 1) * (m.hero ? heroAtt() : 1));
           let carry = 0; m.left = {};
-          for (const u of Object.keys(m.sent)) { const dead = Math.min(m.sent[u], Math.round(m.sent[u] * b.attLoss)); if (dead) r.lost[u] = dead; m.left[u] = m.sent[u] - dead; carry += m.left[u] * D.UNITS[u].carry * tech('r_carts'); }
+          for (const u of Object.keys(m.sent)) { const dead = Math.min(m.sent[u], Math.round(m.sent[u] * b.attLoss)); if (dead) r.lost[u] = dead; m.left[u] = m.sent[u] - dead; carry += m.left[u] * D.UNITS[u].carry * tech('r_carts') * (m.hero ? 1 + gearOf('charm') : 1); }
           Object.assign(r, { win: b.win, attack: b.attack, defence: b.defence });
+          if (m.hero) {   // the hero learns from the fight; a lost one leaves a wound, a won one may yield a piece of gear
+            const gain = b.win ? 5 + b.defence / 25 : 3; heroXp(gain); r.hero = { xp: Math.round(gain) };
+            if (!b.win) { H().hurtUntil = m.arriveAt + 3 * 3600000; r.hero.hurt = true; }
+            else if (Math.random() < .22 && H().bag.length < 12) {
+              const roll = Math.random(), tier = roll < Math.min(.45, b.defence / 40000) ? 3 : roll < Math.min(.7, .15 + b.defence / 6000) ? 2 : 1, slot = ['weapon', 'armour', 'charm'][Math.floor(Math.random() * 3)];
+              H().bag.push({ slot, tier }); r.gear = { slot, tier };
+            }
+          }
           if (b.win && (n.kind === 'camp' || n.kind === 'bot')) {
             const all = Object.values(here.loot).reduce((x, y) => x + y, 0) || 1, part = Math.min(1, carry / all);
             for (const k of Object.keys(here.loot)) r.loot[k] = Math.floor(here.loot[k] * part);
@@ -226,7 +244,7 @@
       const rate = { wood: 0, stone: 0, silver: 0 };
       for (const id of D.ORDER) { const m = D.BUILDINGS[id].makes; if (m) rate[m] += output(id, lv[id]) * eff * (id === 'ptrade' ? 1 + .05 * lv.plight : 1); }   // the lighthouse brings more merchant ships
       for (const n of D.REGION) if (n.kind === 'fort' && (state.region.nodes[n.id] || {}).held) for (const k of Object.keys(n.bonus)) rate[k] *= 1 + n.bonus[k];   // strongholds you hold
-      for (const k of D.RES) rate[k] *= tech('r_tools') * totem(k);
+      for (const k of D.RES) rate[k] *= tech('r_tools') * totem(k) * (1 + .01 * H().skills.econ);
       rate.silver += folk * (TAX + lv.tavern);
       for (const k of D.RES) rate[k] *= boostAt('prod', at);
       const food = feeds(lv.farm, lv.fishery, lv.windmill, lv.pdock, lv.mpasture), army = soldiers();
@@ -493,6 +511,7 @@
         const t = travelSecs(id, party) * 1000;
         for (const u of Object.keys(party)) state.army[u] -= party[u];
         const march = { node: id, kind, sent: party, startAt: now(), arriveAt: now() + t, backAt: now() + 2 * t };
+        if (kind !== 'scout' && H().lead && heroFit() && !heroAway()) march.hero = true;   // the hero rides at the head
         if (kind !== 'scout' && state.horn) { march.bonus = 1.2; state.horn = false; }   // the war horn was sounded for this attack
         state.region.marches.push(march);
         save();
@@ -509,6 +528,31 @@
       },
       seenLog() { state.logSeen = now(); save(); },
       get unread() { return state.log.filter(x => x.at > (state.logSeen || 0)).length; },
+      /* ---- hero ---- */
+      heroInfo() {
+        const h = H();
+        return { cls: h.cls, lv: h.lv, xp: h.xp, need: heroNeed(h.lv), pts: h.pts, skills: Object.assign({}, h.skills), gear: Object.assign({}, h.gear), bag: h.bag.slice(), lead: h.lead, away: heroAway(), fit: heroFit(), healAt: h.hurtUntil,
+          att: Math.round((heroAtt() - 1) * 100), def: Math.round((.02 * h.skills.guard + gearOf('armour')) * 100), loot: Math.round(gearOf('charm') * 100), econ: h.skills.econ };
+      },
+      heroSkill(k) { const h = H(); if (h.pts < 1 || !(k in h.skills) || h.skills[k] >= 15) return { ok: false }; h.pts--; h.skills[k]++; save(); return { ok: true }; },
+      heroEquip(i) { const h = H(), it = h.bag[i]; if (!it) return { ok: false }; const old = h.gear[it.slot]; h.gear[it.slot] = it.tier; h.bag.splice(i, 1); if (old) h.bag.push({ slot: it.slot, tier: old }); save(); return { ok: true }; },
+      heroSell(i) { const h = H(), it = h.bag[i]; if (!it) return { ok: false }; h.bag.splice(i, 1); const silver = [200, 1500, 8000][it.tier - 1]; give({ silver }); save(); return { ok: true, silver }; },
+      heroLead(v) { H().lead = !!v; save(); },
+      heroClass(c) { if (D.HEROES.includes(c)) { H().cls = c; save(); } },
+      /* ---- badges ---- */
+      feats() {
+        const p = api.profile(), have = k => k === 'towns' ? p.towns : k === 'forts' ? Math.max(p.forts, state.stats.forts || 0) : k === 'tech' ? p.tech : k === 'hero' ? H().lv : k === 'tribe' ? (state.tribe ? 1 : 0) : (state.stats[k] || 0);
+        const got = state.feats || {};
+        return D.FEATS.map(f => ({ id: f[0], key: f[1], n: f[2], reward: f[3], have: have(f[1]), done: have(f[1]) >= f[2], claimed: !!got[f[0]] }));
+      },
+      claimFeat(id) {
+        sync();
+        const f = api.feats().find(x => x.id === id);
+        if (!f || !f.done || f.claimed) return { ok: false };
+        if (f.reward.item) addItem(f.reward.item); else give(f.reward);
+        (state.feats || (state.feats = {}))[id] = true; save();
+        return { ok: true, reward: f.reward };
+      },
       /* ---- inventory ---- */
       useItem(id, town = 'home') {
         sync();

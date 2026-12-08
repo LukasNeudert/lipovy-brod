@@ -238,9 +238,9 @@
     i_chest: { pic: 'art/events/daily.jpg' },        // a fifth of the storage of every resource
     i_harvest: { pic: 'art/events/e_harvest.jpg' },  // all output +30 % for an hour
     i_builders: { pic: 'art/tech/r_masonry.jpg' },   // finishes the construction running in this settlement
-    i_drill: { pic: 'art/units/sword.jpg' },         // finishes all training at once
-    i_truce: { pic: 'art/events/e_offer.jpg' },      // no raids or sieges against you for eight hours
-    i_horn: { pic: 'art/units/hcav.jpg' }            // the next attack you send fights 20 % harder
+    i_drill: { pic: 'art/items/i_drill.jpg' },         // finishes all training at once
+    i_truce: { pic: 'art/items/i_truce.jpg' },      // no raids or sieges against you for eight hours
+    i_horn: { pic: 'art/items/i_horn.jpg' }            // the next attack you send fights 20 % harder
   };
   /* A tribe's totem: the one bonus all its members share. It starts at 8 % and gains 1 % with each tribe level. */
   const TOTEMS = ['wood', 'stone', 'silver', 'war', 'guard', 'trade'];
@@ -248,6 +248,20 @@
   const TRIBES = [{ id: 'tr1', name: 'Vlčí smečka', members: ['b1', 'b4', 'b9', 'b15', 'b20', 'b23'] }, { id: 'tr2', name: 'Bratrstvo brodu', members: ['b2', 'b6', 'b12', 'b13', 'b19'] }, { id: 'tr3', name: 'Kupecký spolek', members: ['b3', 'b7', 'b14', 'b16', 'b22'] }];
   /* the player's title by points */
   const TITLES = [[0, 'tl_0'], [300, 'tl_1'], [1500, 'tl_2'], [6000, 'tl_3'], [20000, 'tl_4'], [60000, 'tl_5'], [150000, 'tl_6']];
+  /* The hero: three looks to choose from, three skills, three pieces of gear in three qualities.
+     GEAR values = the bonus of quality 1, 2, 3 (weapon: attack, armour: defence, charm: loot carried home). */
+  const HEROES = ['knight', 'huntress', 'steward'];
+  const GEAR = { weapon: [.04, .08, .14], armour: [.04, .08, .14], charm: [.1, .2, .35] };
+  /* Badges: [id, what is counted, how many, reward]. Counted: lifetime stats, or towns / forts / tech / hero level / tribe. */
+  const FEATS = [
+    ['f_build1', 'built', 10, { silver: 300 }], ['f_build2', 'built', 60, { silver: 4000 }], ['f_build3', 'built', 200, { item: 'i_builders' }],
+    ['f_train1', 'trained', 50, { silver: 500 }], ['f_train2', 'trained', 500, { item: 'i_drill' }], ['f_train3', 'trained', 3000, { silver: 30000 }],
+    ['f_win1', 'wins', 1, { silver: 300 }], ['f_win2', 'wins', 25, { item: 'i_horn' }], ['f_win3', 'wins', 150, { silver: 40000 }],
+    ['f_loot1', 'loot', 10000, { item: 'i_chest' }], ['f_loot2', 'loot', 250000, { silver: 25000 }],
+    ['f_def1', 'defended', 5, { item: 'i_truce' }], ['f_fort1', 'forts', 1, { silver: 2000 }], ['f_fort2', 'forts', 6, { silver: 30000 }],
+    ['f_town1', 'towns', 2, { item: 'i_builders' }], ['f_town2', 'towns', 3, { silver: 50000 }], ['f_tech1', 'tech', 10, { item: 'i_harvest' }],
+    ['f_hero1', 'hero', 5, { silver: 3000 }], ['f_hero2', 'hero', 15, { silver: 40000 }], ['f_tribe1', 'tribe', 1, { item: 'i_chest' }]
+  ];
   /* share of the storage each day of the daily-reward streak gives (wood and stone; silver gets 70 % of it) */
   const DAILY = [.08, .1, .12, .15, .18, .22, .4];
 
@@ -314,6 +328,10 @@
       tribeBonus: 'Bonus kmene', treasury: 'Pokladnice kmene', donateSub: 'Každý příspěvek plní pokladnici. S novou úrovní roste bonus o 1 % a přidá se další soused.', tribeMax: 'Kmen je na nejvyšší úrovni', tribePerks: 'Členové kmene tě nepřepadají ani neobléhají tvé tvrze a občas ti pošlou suroviny.', changeTotem: 'Změnit totem', changeTotemCost: 'Změna stojí 2 000 stříbra.', totemSet: 'Totem změněn', tribeRank: 'Žebříček kmenů', leaveTribe: 'Rozpustit kmen', leaveAsk: 'Opravdu rozpustit kmen? Úroveň kmene se ztratí.', tribeUp: 'Kmen postoupil na úroveň {n}!',
       to_wood: 'Dub', tod_wood: 'výroba dřeva', to_stone: 'Skála', tod_stone: 'výroba kamene', to_silver: 'Stříbrná žíla', tod_silver: 'výroba stříbra', to_war: 'Vlk', tod_war: 'útok vojska', to_guard: 'Medvěd', tod_guard: 'obrana vojska', to_trade: 'Váhy', tod_trade: 'kurz na tržišti',
       tGift: '{who} posílá {n} – {r}', tJoined: '{who} vstupuje do kmene', tFounded: 'Kmen založen. Přidali se: {who}', howTo: 'Jak hrát', saveNote: 'Hra se ukládá v tomhle prohlížeči. Až bude registrace, půjde ji přenést mezi zařízeními.',
+      hero: 'Hrdina', hc_knight: 'Rytíř', hc_huntress: 'Lovkyně', hc_steward: 'Správce', xp: 'zkušenosti', ptsFree: '{n} bodů k rozdání', skills: 'Dovednosti', sk_war: 'Velitel', skd_war: '+2 % k útoku výprav, které vede', sk_guard: 'Ochránce', skd_guard: '+2 % k obraně, když je doma', sk_econ: 'Hospodář', skd_econ: '+1 % k výrobě všech surovin',
+      gear: 'Výstroj', g_weapon: 'Zbraň', g_armour: 'Zbroj', g_charm: 'Talisman', gd_weapon: 'útok', gd_armour: 'obrana', gd_charm: 'kořist', q_1: 'Obyčejná', q_2: 'Vzácná', q_3: 'Legendární', gearNone: 'nic nenasazeno', bag: 'Truhlice', bagEmpty: 'Prázdná. Výstroj občas přiveze hrdina z vítězné výpravy; silnější cíl dává lepší kusy.', equip: 'Nasadit', sell: 'Prodat',
+      heroAttB: 'Útok výprav', heroDefB: 'Obrana doma', heroLootB: 'Kořist', heroEconB: 'Výroba', leadOn: 'Hrdina vede výpravy', leadOff: 'Hrdina zůstává doma', heroHome: 'Je doma a hlídá osadu', heroAway: 'Je na výpravě', heroHurt: 'Zraněn, uzdraví se za', heroHurtNow: 'hrdina byl zraněn', heroHow: 'Hrdina sbírá zkušenosti v každém boji. S každou úrovní dostane bod do dovedností. Když výprava prohraje, je tři hodiny zraněn.',
+      badges: 'Odznaky', ft_built: 'Dokonči {n} staveb', ft_trained: 'Vycvič {n} vojáků', ft_wins: 'Vyhraj {n} výprav', ft_loot: 'Přivez kořist {n}', ft_defended: 'Odraz {n} útoků', ft_forts: 'Dobuď {n} tvrzí', ft_towns: 'Měj {n} osady', ft_tech: 'Měj {n} úrovní výzkumu', ft_hero: 'Hrdina na úrovni {n}', ft_tribe: 'Založ kmen',
       soundOn: 'Zvuk: zapnutý', soundOff: 'Zvuk: vypnutý',
       e_offer: 'Nabídka souseda', ed_offer: 'Soused nabízí výhodnou výměnu.', youGive: 'Dáš', youGet: 'Dostaneš', revengeT: 'Odveta!', siegeT: 'Útok na tvrz', siegeHeld: 'Tvrz ubráněna', siegeLost: 'Tvrz padla', holds: 'Drží ji',
       b_prod: 'výroba', b_grow: 'příchod lidí', settlers: 'noví obyvatelé',
@@ -411,6 +429,10 @@
       tribeBonus: 'Tribe bonus', treasury: 'Tribe treasury', donateSub: 'Every gift fills the treasury. Each new level adds 1 % to the bonus and another neighbour joins.', tribeMax: 'The tribe is at its highest level', tribePerks: 'Tribe members do not raid you or besiege your strongholds, and send you resources now and then.', changeTotem: 'Change the totem', changeTotemCost: 'Changing costs 2,000 silver.', totemSet: 'Totem changed', tribeRank: 'Tribe ranking', leaveTribe: 'Disband the tribe', leaveAsk: 'Really disband the tribe? Its level will be lost.', tribeUp: 'The tribe reached level {n}!',
       to_wood: 'Oak', tod_wood: 'wood output', to_stone: 'Rock', tod_stone: 'stone output', to_silver: 'Silver vein', tod_silver: 'silver output', to_war: 'Wolf', tod_war: 'army attack', to_guard: 'Bear', tod_guard: 'army defence', to_trade: 'Scales', tod_trade: 'market rate',
       tGift: '{who} sends {n} – {r}', tJoined: '{who} joins the tribe', tFounded: 'Tribe founded. Joined by: {who}', howTo: 'How to play', saveNote: 'The game is saved in this browser. Once registration exists it can be moved between devices.',
+      hero: 'Hero', hc_knight: 'Knight', hc_huntress: 'Huntress', hc_steward: 'Steward', xp: 'experience', ptsFree: '{n} points to spend', skills: 'Skills', sk_war: 'Commander', skd_war: '+2 % attack for raids he leads', sk_guard: 'Protector', skd_guard: '+2 % defence while at home', sk_econ: 'Steward', skd_econ: '+1 % output of every resource',
+      gear: 'Gear', g_weapon: 'Weapon', g_armour: 'Armour', g_charm: 'Charm', gd_weapon: 'attack', gd_armour: 'defence', gd_charm: 'loot', q_1: 'Common', q_2: 'Rare', q_3: 'Legendary', gearNone: 'nothing equipped', bag: 'Chest', bagEmpty: 'Empty. The hero sometimes brings gear home from a won raid; stronger targets give better pieces.', equip: 'Equip', sell: 'Sell',
+      heroAttB: 'Raid attack', heroDefB: 'Defence at home', heroLootB: 'Loot', heroEconB: 'Output', leadOn: 'The hero leads raids', leadOff: 'The hero stays home', heroHome: 'At home, guarding the village', heroAway: 'Away on a raid', heroHurt: 'Wounded, recovers in', heroHurtNow: 'the hero was wounded', heroHow: 'The hero gains experience in every fight. Each level gives a skill point. When a raid is lost, the hero is wounded for three hours.',
+      badges: 'Badges', ft_built: 'Finish {n} buildings', ft_trained: 'Train {n} soldiers', ft_wins: 'Win {n} raids', ft_loot: 'Bring home loot of {n}', ft_defended: 'Repel {n} attacks', ft_forts: 'Capture {n} strongholds', ft_towns: 'Have {n} settlements', ft_tech: 'Have {n} research levels', ft_hero: 'Hero at level {n}', ft_tribe: 'Found a tribe',
       soundOn: 'Sound: on', soundOff: 'Sound: off',
       e_offer: 'A neighbour’s offer', ed_offer: 'A neighbour offers a good swap.', youGive: 'You give', youGet: 'You get', revengeT: 'Revenge!', siegeT: 'Attack on a stronghold', siegeHeld: 'Stronghold held', siegeLost: 'Stronghold lost', holds: 'Held by',
       b_prod: 'output', b_grow: 'settlers', settlers: 'new villagers',
@@ -448,5 +470,5 @@
     }
   };
 
-  window.VillageData = Object.freeze({ BUILDINGS, ORDER, RES, TASKS, TEXT, UNITS, SPEED, REGION, HOME, BOTS, MOODS, REGION_SIZE, TOWNS, EVENTS, DAILY, RESEARCH, ITEMS, TOTEMS, TRIBES, TITLES, CATS });
+  window.VillageData = Object.freeze({ BUILDINGS, ORDER, RES, TASKS, TEXT, UNITS, SPEED, REGION, HOME, BOTS, MOODS, REGION_SIZE, TOWNS, EVENTS, DAILY, RESEARCH, ITEMS, TOTEMS, TRIBES, TITLES, CATS, HEROES, GEAR, FEATS });
 })();
