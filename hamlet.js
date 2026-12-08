@@ -60,7 +60,7 @@
   function unitCard(i, x, u) {
     const U = D.UNITS[u], max = G.hamMaxRecruit(id, i, u), locked = x.lv < U.need, key = i + u;
     const n = qty[key] = Math.max(1, Math.min(qty[key] || 1, Math.max(1, max))), secs = G.hamUnitSecs(u, x.lv);
-    return '<div class="ucard' + (locked ? ' locked' : '') + '">' + V.uimg(u) + '<div class="uinfo"><b>' + t('u_' + u) + ' <em>×' + G.state.army[u] + '</em></b><span>' + t('att') + ' <b>' + U.att + '</b> · ' + t('def') + ' <b>' + U.dInf + '</b>/<b>' + U.dCav + '</b></span>' +
+    return '<div class="ucard' + (locked ? ' locked' : '') + '">' + V.uimg(u) + '<div class="uinfo"><b>' + t('u_' + u) + ' <em>×' + G.state.army[u] + '</em></b><span>' + V.unitStats(u) + '</span>' +
       '<span>' + Object.keys(U.cost).map(r => icon(r) + U.cost[r]).join(' ') + ' · ◷ ' + dur(secs) + '</span></div>' +
       (locked ? '<p class="why">' + t('needLevelB', { n: U.need }) + '</p>' :
         '<div class="uqty"><button class="step" data-hq="' + key + ':-1">−</button><input class="cnt" type="number" inputmode="numeric" min="1" max="' + Math.max(1, max) + '" value="' + n + '" data-hqin="' + key + '"><button class="step" data-hq="' + key + ':1">+</button>' +

@@ -27,13 +27,13 @@
 
   const root = document.createElement('div');
   root.id = 'region'; root.hidden = true;
-  root.innerHTML = '<div id="rmap"><div id="rlos"></div><div id="rtiles"></div><svg id="rlines" viewBox="' + (-OX) + ' ' + (-OY) + ' ' + WW + ' ' + HH + '" preserveAspectRatio="none"></svg><div id="rnodes"></div></div>' +
-    '<button id="rback" data-rclose></button><button id="rrank" data-rrank></button><aside id="rpanel" hidden></aside>';
+  root.innerHTML = '<div id="rmap"><div id="rlos"></div><div id="rtiles"></div><svg id="rlines" viewBox="' + (-OX) + ' ' + (-OY) + ' ' + WW + ' ' + HH + '" preserveAspectRatio="none"></svg><div id="rwild"></div><div id="rnodes"></div></div>' +
+    '<div id="rbar"><button id="rback" data-rclose></button><button id="rrank" data-rrank></button><button id="rfarm" data-farm></button><button id="rmoves" data-moves></button></div><aside id="rpanel" hidden></aside>';
   document.body.appendChild(root);
   const $ = id => document.getElementById(id);
   const pos = (x, y) => 'left:' + ((x + OX) / WW * 100) + '%;top:' + ((y + OY) / HH * 100) + '%';
   const glyph = { camp: '<path d="M3 20 12 4l9 16zM12 4v16"/>', fort: '<path d="M4 21V9h3V6h3v3h4V6h3v3h3v12zM10 21v-5h4v5"/>', site: '<path d="M6 22V3M6 4h12l-3 4 3 4H6"/>', home: '<path d="M3 12 12 4l9 8M6 10v10h12V10"/>' };
-  const svg = k => '<img class="rico" src="art/ui/m-' + k + '.png?v=78" alt="">';   // painted map icons (camp, fort, site, bot, home)
+  const svg = k => '<img class="rico" src="art/ui/m-' + k + '.png?v=79" alt="">';   // painted map icons (camp, fort, site, bot, home)
 
   function fit() {
     const vw = root.clientWidth, vh = root.clientHeight;
@@ -42,6 +42,7 @@
     if (!zoom) zoom = Math.min(maxZoom, Math.max(1, .5 / base));   // first view: a comfortable middle distance
     scale = base * zoom;
     root.classList.toggle('far', scale < .4);   // zoomed out: neighbours show only their badge
+    root.classList.toggle('near', scale >= .7);   // zoomed in: the small camps show their names
     $('rmap').style.width = WW * scale + 'px'; $('rmap').style.height = HH * scale + 'px';
     move(0, 0, true);
   }
@@ -71,12 +72,13 @@
           if (shown.has(key)) continue;
           const tw = Math.min(TILE, R.w - c * TILE), th = Math.min(TILE, R.h - r * TILE), im = new Image(); im.draggable = false; im.alt = ''; im.decoding = 'async';
           im.style.cssText = 'left:' + ((R.x + OX + c * TILE) / WW * 100) + '%;top:' + ((R.y + OY + r * TILE) / HH * 100) + '%;width:' + (tw / WW * 100 + .01) + '%;height:' + (th / HH * 100 + .01) + '%';
-          im.src = R.dir + '/t-' + c + '-' + r + '.jpg?v=78';
+          im.src = R.dir + '/t-' + c + '-' + r + '.jpg?v=79';
           $('rtiles').appendChild(im); shown.set(key, im);
         }
       });
     }
     if (shown.size > 40) for (const [key, im] of shown) if (!keep.has(key)) { im.remove(); shown.delete(key); }   // do not hoard far-away squares
+    drawWild();
   }
 
   function zoomAt(factor, cx, cy) {
@@ -85,32 +87,72 @@
     const k = next / zoom, mx = cx - panX, my = cy - panY;
     zoom = next; panX = cx - mx * k; panY = cy - my * k; fit();
   }
+  /* The named places, the neighbours and your villages: redrawn only when something about them changed (a party left or
+     came home, a place was picked, a minute passed), not twice a second. */
+  let nodesSig = '', wildSig = '', wildBox = null;
   function drawNodes() {
-    const s = G.state, now = Date.now();
-    let html = '<span class="rnode home" style="' + pos(D.HOME.x, D.HOME.y) + '">' + svg('home') + '<b>' + t('village') + '</b></span>';
-    for (const n of D.REGION) {
-      const info = G.placeInfo(n.id), away = s.region.marches.some(m => m.node === n.id);
-      const mine = n.kind === 'site' && Object.keys(D.TOWNS).some(k => D.TOWNS[k].site === n.id && s.towns[k]);   // a settlement you founded
-      html += '<button class="rnode ' + n.kind + (info.held ? ' held' : '') + (info.owner && info.owner !== 'me' ? ' theirs' : '') + (mine ? ' mine' : '') + (node === n.id ? ' on' : '') + (away ? ' busy' : '') + '" data-rnode="' + n.id + '" style="' + pos(n.x, n.y) + '">' + svg(mine ? 'home' : n.kind) + '<b>' + t(n.id) + '</b></button>';
+    const s = G.state, now = Date.now(), hi = G.hamInfo();
+    const key = [G.rev, node, spot ? spot.x + ':' + spot.y : '', Math.floor(now / 60000), V.lang, hi.list.length, hi.trips.length, Object.keys(s.towns).length].join('|');
+    if (key !== nodesSig) {
+      nodesSig = key; wildSig = '';
+      const by = G.moves().by;
+      let html = '<span class="rnode home" style="' + pos(D.HOME.x, D.HOME.y) + '">' + svg('home') + '<b>' + t('village') + '</b></span>';
+      for (const n of D.REGION) {
+        const info = G.placeInfo(n.id), away = by.has(n.id);
+        const mine = n.kind === 'site' && Object.keys(D.TOWNS).some(k => D.TOWNS[k].site === n.id && s.towns[k]);   // a settlement you founded
+        html += '<button class="rnode ' + n.kind + (info.held ? ' held' : '') + (info.owner && info.owner !== 'me' ? ' theirs' : '') + (mine ? ' mine' : '') + (node === n.id ? ' on' : '') + (away ? ' busy' : '') + '" data-rnode="' + n.id + '" style="' + pos(n.x, n.y) + '">' + svg(mine ? 'home' : n.kind) + '<b>' + t(n.id) + '</b></button>';
+      }
+      for (const b of D.BOTS) {
+        if (G.placeInfo(b.id).gone) continue;   // won over: drawn among your villages
+        const away = by.has(b.id), bn = G.botNow(b.id);
+        html += '<button class="rnode bot' + (node === b.id ? ' on' : '') + (away ? ' busy' : '') + '" data-rnode="' + b.id + '" style="' + pos(b.x, b.y) + '">' + svg('bot') + '<b>' + b.town + '</b><em>' + bn.level + '</em></button>';
+      }
+      for (const h of hi.list) html += '<button class="rnode ham mine" data-rham="' + h.id + '" style="' + pos(h.x, h.y) + '">' + svg('home') + '<b>' + esc(h.name) + '</b></button>';
+      for (const tr of hi.trips) html += '<span class="rnode ham trip" style="' + pos(tr.x, tr.y) + '">' + svg('site') + '<b>' + t('hamTrip') + ' · <span data-until="' + tr.arriveAt + '">' + clock(tr.arriveAt - now) + '</span></b></span>';
+      if (spot) html += '<span class="rnode spot on" style="' + pos(spot.x, spot.y) + '">' + svg('site') + '</span>';
+      $('rnodes').innerHTML = html;
     }
-    for (const b of D.BOTS) {
-      if (G.placeInfo(b.id).gone) continue;   // won over: drawn among your villages
-      const away = s.region.marches.some(m => m.node === b.id), bn = G.botNow(b.id);
-      html += '<button class="rnode bot' + (node === b.id ? ' on' : '') + (away ? ' busy' : '') + '" data-rnode="' + b.id + '" style="' + pos(b.x, b.y) + '">' + svg('bot') + '<b>' + b.town + '</b><em>' + bn.level + '</em></button>';
+    drawWild();
+    /* Lines: with thousands of parties out only sixty targets are drawn (those whose party is nearest to its goal or to home),
+       one line each. The lines are written when a party leaves, fights or returns; in between only the dots are moved. */
+    if (lineSig !== G.rev) {
+      lineSig = G.rev; drawn = [];
+      let list = s.region.marches, lines = '', dots = '';
+      if (list.length > 60) list = list.slice().sort((x, y) => (x.left ? x.backAt : x.arriveAt) - (y.left ? y.backAt : y.arriveAt));
+      const seen = new Set();
+      for (const m of list) {
+        if (seen.has(m.node)) continue;
+        const n = G.place(m.node); if (!n) continue;
+        seen.add(m.node); drawn.push([m, n]);
+        lines += '<line x1="' + D.HOME.x + '" y1="' + D.HOME.y + '" x2="' + n.x + '" y2="' + n.y + '"/>';
+        dots += '<circle r="9" class="' + (m.kind === 'scout' ? 'sc' : m.left ? 'bk' : '') + '"/>';
+        if (drawn.length >= 60) break;
+      }
+      $('rlines').innerHTML = lines + dots;
+      dotEls = $('rlines').querySelectorAll('circle');
     }
-    const hi = G.hamInfo();
-    for (const h of hi.list) html += '<button class="rnode ham mine" data-rham="' + h.id + '" style="' + pos(h.x, h.y) + '">' + svg('home') + '<b>' + esc(h.name) + '</b></button>';
-    for (const tr of hi.trips) html += '<span class="rnode ham trip" style="' + pos(tr.x, tr.y) + '">' + svg('site') + '<b>' + t('hamTrip') + ' · <span data-until="' + tr.arriveAt + '">' + clock(tr.arriveAt - now) + '</span></b></span>';
-    if (spot) html += '<span class="rnode spot on" style="' + pos(spot.x, spot.y) + '">' + svg('site') + '</span>';
-    $('rnodes').innerHTML = html;
-    let lines = '';
-    for (const m of s.region.marches) {
-      const n = G.place(m.node), back = !!m.left, a = back ? m.arriveAt : m.startAt, b = back ? m.backAt : m.arriveAt;
-      const k = Math.min(1, Math.max(0, (now - a) / (b - a))), f = back ? 1 - k : k;
-      const x = D.HOME.x + (n.x - D.HOME.x) * f, y = D.HOME.y + (n.y - D.HOME.y) * f;
-      lines += '<line x1="' + D.HOME.x + '" y1="' + D.HOME.y + '" x2="' + n.x + '" y2="' + n.y + '"/><circle cx="' + x + '" cy="' + y + '" r="9" class="' + (m.kind === 'scout' ? 'sc' : '') + '"/>';
+    drawn.forEach(([m, n], i) => {
+      const back = !!m.left, a = back ? m.arriveAt : m.startAt, b = back ? m.backAt : m.arriveAt, k = Math.min(1, Math.max(0, (now - a) / (b - a))), f = back ? 1 - k : k;
+      dotEls[i].setAttribute('cx', Math.round(D.HOME.x + (n.x - D.HOME.x) * f)); dotEls[i].setAttribute('cy', Math.round(D.HOME.y + (n.y - D.HOME.y) * f));
+    });
+  }
+  let lineSig = -1, drawn = [], dotEls = [];
+  /* The small camps: hundreds on the map, so only those in (and a little around) the view are in the page, as light markers.
+     The set is rebuilt when the view leaves the stretch it was built for, or when a party changed something. */
+  function drawWild() {
+    if (root.hidden) return;
+    const vw = root.clientWidth, vh = root.clientHeight, x0 = -panX / scale - OX, x1 = (vw - panX) / scale - OX, y0 = -panY / scale - OY, y1 = (vh - panY) / scale - OY;
+    const key = G.rev + '|' + node + '|' + V.lang;
+    if (key === wildSig && wildBox && x0 >= wildBox[0] && x1 <= wildBox[2] && y0 >= wildBox[1] && y1 <= wildBox[3]) return;
+    const mx = (x1 - x0) * .5, my = (y1 - y0) * .5, by = G.moves().by;
+    wildSig = key; wildBox = [x0 - mx, y0 - my, x1 + mx, y1 + my];
+    let html = '';
+    for (const n of D.WILD) {
+      if (n.x < wildBox[0] || n.x > wildBox[2] || n.y < wildBox[1] || n.y > wildBox[3]) continue;
+      const last = (G.state.region.nodes[n.id] || {}).last;
+      html += '<button class="rnode wild' + (node === n.id ? ' on' : '') + (by.has(n.id) ? ' busy' : '') + (last ? (last.win ? ' won' : ' lost') : '') + '" data-rnode="' + n.id + '" style="' + pos(n.x, n.y) + '"><img class="rico" src="art/ui/m-camp.png?v=79" alt=""><b>' + t(n.id) + '</b></button>';
     }
-    $('rlines').innerHTML = lines;
+    $('rwild').innerHTML = html;
   }
   function unitsText(army) { return Object.keys(army).filter(u => army[u] > 0).map(u => army[u] + '× ' + t('u_' + u)).join(', '); }
   const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
@@ -142,7 +184,7 @@
     if (!node) { if (spot) drawSpot(el); else el.hidden = true; return; }
     const s = G.state, bot = D.BOTS.find(x => x.id === node), n = bot ? Object.assign({ kind: 'bot' }, bot) : G.place(node), info = G.placeInfo(node), now = Date.now();
     const bn = bot ? G.botNow(node) : null;
-    let html = '<button class="x" data-rshut aria-label="close">✕</button><h2>' + (bot ? bot.town : t(n.id)) + '</h2><p class="desc">' + (bot ? t('owner') + ' ' + bot.who + ' · ' + num(bn.points) + ' ' + t('points') + ' · ' + t('hallLv') + ' ' + bn.level : t(n.kind) + (n.kind === 'site' ? ' · ' + t('p_' + n.id) : '')) + '</p>';
+    let html = '<button class="x" data-rshut aria-label="close">✕</button><h2>' + (bot ? bot.town : t(n.id)) + '</h2><p class="desc">' + (bot ? t('owner') + ' ' + bot.who + ' · ' + num(bn.points) + ' ' + t('points') + ' · ' + t('hallLv') + ' ' + bn.level : t(n.wild ? 'wild_' + n.wild : n.kind) + (n.kind === 'site' ? ' · ' + t('p_' + n.id) : '') + (n.kind === 'camp' ? ' · ' + t('mightL') + ' ' + t('might' + info.might) : '')) + ' · ' + t('dist', { n: num(info.dist) }) + '</p>';
     if (bot) html += '<div class="stats"><div class="stat"><span>' + t('loyalty') + '</span><b>' + info.loy + ' / 100</b></div></div>';
     if (n.far) html += '<p class="desc">' + t('wildCamp') + '</p>';
     if (bot && bn.shieldUntil > now) html += '<p class="why">' + t('shield') + ' <span data-until="' + bn.shieldUntil + '">' + clock(bn.shieldUntil - now) + '</span></p>';
@@ -158,7 +200,9 @@
       const here = G.campNow(node);
       html += '<div class="stats">' +
         '<div class="stat"><span>' + t('guards') + '</span><b>' + (info.known ? unitsText(here.guard) + ((bot ? bn.wall : n.wall) ? ' · ' + t('wall') + ' ' + (bot ? bn.wall : n.wall) : '') : t('unknown')) + '</b></div>' +
-        (bot ? '<div class="stat"><span>' + t('stockNow') + '</span><b>' + (info.known ? Object.keys(here.loot).map(k => icon(k) + num(here.loot[k])).join(' ') : '?') + '</b></div>' : n.kind === 'camp' ? '<div class="stat"><span>' + t('lootNow') + '</span><b>' + Object.keys(here.loot).map(k => icon(k) + num(here.loot[k])).join(' ') + (here.full ? '' : ' · ' + t('regrow') + ' <span data-until="' + here.fullAt + '">' + clock(here.fullAt - now) + '</span>') + '</b></div>'
+        (bot ? '<div class="stat"><span>' + t('stockNow') + '</span><b>' + (info.known ? Object.keys(here.loot).map(k => icon(k) + num(here.loot[k])).join(' ') : '?') + '</b></div>' : n.kind === 'camp' ? '<div class="stat' + (info.seen ? ' wide' : '') + '"><span>' + t('lootNow') + (info.seen ? ' · ' + t('seenAgo') + ' ' + V.agoEl(info.seen.at) : '') + '</span><b>' + (info.seen ? D.RES.map(k => icon(k) + num(info.seen.loot[k] || 0)).join(' ') : t('lootUnknown')) + '</b></div>' +   /* never the live stock: only what your men saw last */
+          (info.rate ? '<div class="stat"><span>' + t('campRate') + '</span><b>+' + num(info.rate) + ' ' + t('perHour') + '</b></div>' : '') +
+          (info.last ? '<div class="stat wide"><span>' + t('lastRaid') + ' · ' + V.agoEl(info.last.at) + '</span><b class="' + (info.last.win ? '' : 'bad') + '">' + (info.last.win ? '+' + num(info.last.got) + (info.last.haul ? ' · ' + t('haulS_' + info.last.haul) : '') + (info.last.dead ? ' · ' + t('lost', { n: info.last.dead }) : '') : t('lostFight')) + '</b></div>' : '')
           : '<div class="stat"><span>' + t('bonus') + '</span><b>' + Object.keys(n.bonus).map(k => '+' + Math.round(n.bonus[k] * 100) + ' % ' + t('b_' + k)).join(', ') + '</b></div>') + '</div>';
       html += '<h3><span>' + t('pickArmy') + '</span></h3><div class="acts2"><button class="mini" data-rall="1">' + t('pickAll') + '</button><button class="mini" data-rall="0">' + t('pickNone') + '</button></div>';
       let any = false;
@@ -177,22 +221,35 @@
         const fl = G.fleet(sent), sail = !n.sea || (fl.hold > 0 && fl.men <= fl.hold);
         if (n.sea) html += '<p class="time hold' + (sail ? '' : ' bad') + '">' + t('holdNow') + ' <b>' + fl.men + ' / ' + fl.hold + '</b></p>' + (sail ? '' : '<p class="why">' + t(fl.hold ? 'needHold' : 'needFleet') + '</p>');
         const f = has ? G.forecast(node, sent) : null;
-        html += '<p class="time">' + t('travel') + ' <b>' + (Object.keys(sent).length ? dur(G.travelSecs(node, sent)) : '–') + '</b>' + (f && info.known ? ' · ' + t('armyAtt') + ' ' + num(f.attack) + ' / ' + t('def') + ' ' + num(f.defence) : '') + '</p>' +
+        const any2 = Object.keys(sent).length > 0, secs = any2 ? G.travelSecs(node, sent) : 0, pace = any2 ? G.paceOf(node, sent) : null, hl = G.heroInfo(), pi = G.partyInfo();
+        html += '<p class="time">' + t('carryAll') + ' <b>' + num(G.carryOf(sent, hl.lead && hl.fit && !hl.away)) + '</b>' + (pace ? ' · ' + t('paceBy') + ' <b>' + t('u_' + pace) + '</b>' : '') + '</p>' +   /* what the chosen men bring home, and who slows them down */
+          '<p class="time">' + t('travel') + ' <b>' + (any2 ? dur(secs) : '–') + '</b>' + (any2 ? ' · ' + t('wayBoth') + ' <b>' + dur(2 * secs) + '</b>' : '') + (f && info.known ? ' · ' + t('armyAtt') + ' ' + num(f.attack) + ' / ' + t('def') + ' ' + num(f.defence) : '') + '</p>' +
+          '<p class="desc">' + t('parties', { n: num(pi.n), m: num(pi.max) }) + '</p>' +
           '<div class="acts2"><button class="mini" data-rscout' + (s.army.scout ? '' : ' disabled') + '>' + t('scoutIt') + '</button>' +
           '<button class="mini go2 ' + (f && info.known ? f.label : '') + '" data-rattack' + (has && sail ? '' : ' disabled') + '>' + t('attack') + (f && info.known ? '<small>' + t(f.label) + '</small>' : '') + '</button></div>';
       }
     }
-    const out = s.region.marches.filter(m => m.node === node);
-    for (const m of out) html += '<div class="prog"><i data-from="' + (m.left ? m.arriveAt : m.startAt) + '" data-to="' + (m.left ? m.backAt : m.arriveAt) + '"></i><b>' + (m.left ? t('returning') : t('marching')) + ' · <span data-until="' + (m.left ? m.backAt : m.arriveAt) + '">' + clock((m.left ? m.backAt : m.arriveAt) - now) + '</span></b></div>';
+    if (n.kind === 'camp') {   // the helper's saved parties, one tap from the map too
+      const fi = G.farmInfo();
+      html += '<h3><span>' + t('farm') + '</span></h3><div class="acts2">' + ['A', 'B'].map(k => '<button class="mini" data-rtpl="' + k + '"' + (Object.keys(fi[k].units).length ? '' : ' disabled') + '>' + t('tplSend', { k }) + '<small>' + (unitsText(fi[k].units) || t('tplNone')) + '</small></button>').join('') + '</div>' +
+        '<div class="acts2"><button class="mini' + (info.rep ? ' on' : '') + '" data-rrep>' + (info.rep ? t('repOn', { k: info.rep }) : t('repOff')) + '</button><button class="mini" data-farm>' + t('farmOpen') + '</button></div>';
+    }
+    const out = (info.out + info.back) ? s.region.marches.filter(m => m.node === node).sort((x, y) => (x.left ? x.backAt : x.arriveAt) - (y.left ? y.backAt : y.arriveAt)) : [];
+    if (out.length > 4) html += '<p class="desc">' + t('partiesHere', { a: info.out, b: info.back }) + '</p>';
+    for (const m of out.slice(0, 4)) html += '<div class="prog"><i data-from="' + (m.left ? m.arriveAt : m.startAt) + '" data-to="' + (m.left ? m.backAt : m.arriveAt) + '"></i><b>' + (m.left ? t('returning') : t('marching')) + ' · <span data-until="' + (m.left ? m.backAt : m.arriveAt) + '">' + clock((m.left ? m.backAt : m.arriveAt) - now) + '</span></b></div>';
     const top = el.scrollTop; el.innerHTML = html; el.hidden = false; el.scrollTop = top;
   }
-  const sign = () => { const s = G.state; return [node, spot ? spot.x + ':' + spot.y + look + s.army.noble + G.hamInfo().count + Math.floor(s.res.wood / 500) : '', D.REGION.filter(n => n.kind === 'fort').map(n => G.placeInfo(n.id).owner || '-').join(''), JSON.stringify(s.army), s.region.marches.map(m => m.node + (m.left ? 'b' : 'a')).join(','), JSON.stringify(s.region.nodes)].join('|'); };
+  /* when to redraw the panel: the engine's counter moves with every party that leaves, fights or comes home */
+  const sign = () => { const s = G.state; return [node, spot ? spot.x + ':' + spot.y + look + s.army.noble + G.hamInfo().count + Math.floor(s.res.wood / 500) : '', node && G.place(node) && G.place(node).kind === 'fort' ? G.placeInfo(node).owner || '-' : '', JSON.stringify(s.army), G.rev, node ? Math.floor(Date.now() / 60000) : 0].join('|'); };
   function refresh(force) {
     if (root.hidden) return;
     drawNodes();
     const now = sign();
     if (force || now !== sig) { sig = now; drawPanel(); }
+    const inc = G.incoming().length;   // an attack on the way to you: a red mark on the overview button
+    if (inc !== incShown) { incShown = inc; $('rmoves').innerHTML = t('moves') + (inc ? '<em class="alarm">' + inc + '</em>' : ''); }
   }
+  let incShown = -1;
 
   const spread = () => { const [a, b] = [...touches.values()]; return { d: Math.hypot(a.x - b.x, a.y - b.y), x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }; };
   root.addEventListener('pointerdown', e => {
@@ -215,7 +272,10 @@
   root.addEventListener('change', e => { if (e.target.dataset.rcnt) drawPanel(); });
   root.addEventListener('click', e => {
     if (drag && drag.moved > 6) return;
-    const el = e.target.closest('[data-rnode],[data-rclose],[data-rshut],[data-rstep],[data-rscout],[data-rattack],[data-rrank],[data-rfound],[data-rtown],[data-rall],[data-rhero],[data-rham],[data-rlook],[data-rsettle]');
+    const el = e.target.closest('[data-rnode],[data-rclose],[data-rshut],[data-rstep],[data-rscout],[data-rattack],[data-rrank],[data-rfound],[data-rtown],[data-rall],[data-rhero],[data-rham],[data-rlook],[data-rsettle],[data-rtpl],[data-rrep],[data-farm],[data-moves]');
+    if (el && ('farm' in el.dataset || 'moves' in el.dataset)) return;   // the helper and the movement overview open themselves (ui.js)
+    if (el && el.dataset.rtpl) { const r = G.farmSend(node, el.dataset.rtpl); if (r.ok) V.snd('drum'); else toast(t(r.why, r)); refresh(true); return; }
+    if (el && 'rrep' in el.dataset) { const on = G.placeInfo(node).rep, r = G.farmRepeat(node, on ? null : 'A'); if (!r.ok) toast(t(r.why, r)); else if (!on) toast(t('repStarted', { k: 'A' })); refresh(true); return; }
     if (el && el.dataset.rham) { window.VillageHam.open(el.dataset.rham); return; }
     if (el && el.dataset.rlook) { look = el.dataset.rlook; drawPanel(); return; }
     if (el && 'rsettle' in el.dataset) { const r = G.foundHam(spot.x, spot.y, look); if (r.ok) { toast(t('hamTrip')); spot = null; V.render(); } else toast(t(r.why, r)); refresh(true); return; }
@@ -248,8 +308,10 @@
   setInterval(() => { if (!root.hidden && !document.hidden) refresh(); }, 500);
 
   window.VillageRegion = {
-    open() { root.hidden = false; if (!$('rlos').firstChild) for (const R of REGS) { const im = new Image(); im.alt = ''; im.draggable = false; im.style.cssText = 'left:' + ((R.x + OX) / WW * 100) + '%;top:' + ((R.y + OY) / HH * 100) + '%;width:' + (R.w / WW * 100 + .01) + '%;height:' + (R.h / HH * 100 + .01) + '%'; im.src = R.lo + '?v=78'; $('rlos').appendChild(im); R.img = im; }
-      $('rback').textContent = t('backHome'); $('rrank').textContent = t('rank'); panX = panY = 0; fit(); refresh(true); },
+    open() { root.hidden = false; if (!$('rlos').firstChild) for (const R of REGS) { const im = new Image(); im.alt = ''; im.draggable = false; im.style.cssText = 'left:' + ((R.x + OX) / WW * 100) + '%;top:' + ((R.y + OY) / HH * 100) + '%;width:' + (R.w / WW * 100 + .01) + '%;height:' + (R.h / HH * 100 + .01) + '%'; im.src = R.lo + '?v=79'; $('rlos').appendChild(im); R.img = im; }
+      $('rback').textContent = t('backHome'); $('rrank').textContent = t('rank'); $('rfarm').textContent = t('farmShort'); incShown = -1; nodesSig = ''; lineSig = -1; panX = panY = 0; fit(); refresh(true); },
+    /* open the map on a place and pick it (from the helper and the movement overview) */
+    show(id) { const n = G.place(id); if (!n) return; this.open(); node = id; spot = null; pick = {}; fitHold(); panX = root.clientWidth / 2 - (n.x + OX) * scale; panY = root.clientHeight * (root.clientWidth < 860 ? .22 : .5) - (n.y + OY) * scale; move(0, 0); refresh(true); },
     refresh: () => refresh(true)
   };
 })();

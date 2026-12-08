@@ -23,6 +23,8 @@
       tile('hero', 'art/hero/' + G.heroInfo().cls + '.jpg', t('hero'), t('level') + ' ' + G.heroInfo().lv + (G.heroInfo().pts ? ' · ' + t('ptsFree', { n: G.heroInfo().pts }) : ''), (G.heroInfo().pts + G.heroInfo().bag.length) || '') +
       tile('buildings', 'art/tech/r_masonry.jpg', t('buildings'), t('mBuildSub')) +
       tile('army', 'art/units/sword.jpg', t('army'), num(p.army) + ' · ' + t('armyAtt').toLowerCase() + ' ' + num(p.attack)) +
+      tile('farm', 'art/units/lcav.jpg', t('farm'), t('mFarmSub')) +
+      tile('moves', 'art/units/scout.jpg', t('moves'), t('mMovesSub', { a: num(G.moves().out), b: num(G.moves().back) }), G.incoming().length || '') +
       tile('realm', 'art/units/noble.jpg', t('realm'), t('hamCount', { n: G.hamInfo().list.length, m: G.hamInfo().max })) +
       tile('log', 'art/events/e_pilgrims.jpg', t('messages'), t('mLogSub'), unread || '') +
       tile('items', 'art/events/daily.jpg', t('inventory'), t('mItemsSub'), items || '') +
@@ -130,6 +132,7 @@
       if (d.go === 'buildings') { V.drawList(); return; }
       if (d.go === 'realm') { document.getElementById('modal').hidden = true; window.VillageHam.list(); return; }
       if (d.go === 'army') { V.drawArmy(); return; }
+      if (d.go === 'farm' || d.go === 'moves') { document.getElementById('modal').hidden = true; if (window.VillageRaids) window.VillageRaids[d.go](); return; }
       if (d.go === 'welcome') { V.welcomeBox(); return; }
       current = d.go; screens[d.go](); return;
     }
@@ -151,5 +154,5 @@
   /* language or sound changed from the settings screen: stay there */
   document.addEventListener('click', e => { if (current === 'settings' && e.target.closest('[data-lang],[data-sound]')) setTimeout(settings, 0); });
 
-  window.VillageMenu = { line: n => { const [title, text] = logLine(n); return title + ': ' + text.replace(/<[^>]+>/g, ''); }, open: menu, badge: () => G.unread + Object.values(G.state.items).reduce((a, b) => a + b, 0) + G.heroInfo().pts + G.feats().filter(f => f.done && !f.claimed).length };
+  window.VillageMenu = { line: n => { const [title, text] = logLine(n); return title + ': ' + text.replace(/<[^>]+>/g, ''); }, open: menu, badge: () => G.incoming().length + G.unread + Object.values(G.state.items).reduce((a, b) => a + b, 0) + G.heroInfo().pts + G.feats().filter(f => f.done && !f.claimed).length };
 })();

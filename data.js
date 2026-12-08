@@ -67,14 +67,26 @@
 
   /* Soldiers: recruited from villagers in the building `at` once it reaches level `need`. Each eats like one villager.
      kind: inf (infantry, archers and rams attack as infantry) or cav. att = attack; dInf / dCav = defence against
-     infantry / cavalry; carry = loot one soldier brings home. Own values, tuned for this game. */
+     infantry / cavalry; carry = loot one soldier brings home. Own values, tuned for this game.
+     Roles (every soldier is one mouth, so "per mouth" matters late, "per cost" early):
+     - spear: the cheap start. Stops cavalry (dCav 30), carries well for his price - the first farmer on foot.
+     - sword: the wall against infantry (dInf 34), slow on the march, poor carrier.
+     - axe: the attacker. Most attack per cost of all (30 for 130), nearly no defence.
+     - archer: defends evenly against both kinds, so he is the garrison you leave at home; dear for what he attacks with.
+     - scout: sees the garrison, the stock and the hourly yield of a place; does not fight or carry.
+     - lcav: the farmer. Twice as fast as infantry, carries 3-4 times as much per mouth, hits harder than an axeman per mouth
+       but far less per cost (55 for 475), and is weak when attacked at home. (Attack was 70: per mouth and per cost it
+       made the axeman pointless; defence 18/24 lowered so that it is clearly not a defender.)
+     - hcav: the expensive all-rounder from stables 10: best attack and defence per mouth, worst per cost.
+     - ram: cancels walls (two rams = one wall level), slowest on the march, carries nothing.
+     - ships only carry soldiers and loot across the sea; the galley also fights. */
   const UNITS = {
     spear: { at: 'barracks', need: 1, kind: 'inf', att: 8, dInf: 14, dCav: 30, carry: 40, cost: { wood: 50, stone: 30, silver: 10 }, secs: 15 },
     sword: { at: 'barracks', need: 3, kind: 'inf', att: 18, dInf: 34, dCav: 12, carry: 24, cost: { wood: 30, stone: 30, silver: 70 }, secs: 22 },
     axe: { at: 'barracks', need: 5, kind: 'inf', att: 30, dInf: 8, dCav: 6, carry: 30, cost: { wood: 60, stone: 30, silver: 40 }, secs: 20 },
-    archer: { at: 'lodge', need: 1, kind: 'inf', att: 14, dInf: 30, dCav: 26, carry: 16, cost: { wood: 100, stone: 30, silver: 60 }, secs: 25 },
+    archer: { at: 'lodge', need: 1, kind: 'inf', att: 14, dInf: 30, dCav: 26, carry: 16, cost: { wood: 100, stone: 30, silver: 40 }, secs: 25 },
     scout: { at: 'stables', need: 1, kind: 'cav', att: 0, dInf: 1, dCav: 1, carry: 0, cost: { wood: 50, stone: 50, silver: 20 }, secs: 15 },
-    lcav: { at: 'stables', need: 3, kind: 'cav', att: 70, dInf: 18, dCav: 24, carry: 120, cost: { wood: 125, stone: 100, silver: 250 }, secs: 30 },
+    lcav: { at: 'stables', need: 3, kind: 'cav', att: 55, dInf: 14, dCav: 18, carry: 120, cost: { wood: 125, stone: 100, silver: 250 }, secs: 30 },
     hcav: { at: 'stables', need: 10, kind: 'cav', att: 110, dInf: 90, dCav: 50, carry: 70, cost: { wood: 200, stone: 150, silver: 600 }, secs: 60 },
     ram: { at: 'smithy', need: 5, kind: 'inf', att: 4, dInf: 12, dCav: 20, carry: 0, ram: true, cost: { wood: 300, stone: 200, silver: 100 }, secs: 80 },
     /* ships are built in the harbour shipyard and sail only to places across the sea; `hold` = soldiers one ship takes aboard */
@@ -84,28 +96,32 @@
     noble: { at: 'hall', need: 4, kind: 'inf', noble: true, att: 20, dInf: 30, dCav: 30, carry: 0, cost: { wood: 3000, stone: 3000, silver: 4000 }, secs: 600 },
     galley: { at: 'pyard', need: 8, kind: 'ship', ship: true, hold: 40, att: 260, dInf: 0, dCav: 0, carry: 300, cost: { wood: 1500, stone: 300, silver: 1200 }, secs: 240 }
   };
-  /* How fast each unit marches: time to a place = its `secs` × the slowest unit's factor. */
+  /* How fast each unit marches: time to a place = distance on the map × PACE seconds × the slowest unit's factor
+     (infantry: 15 minutes per 1000 map pixels; the screens call a map pixel a "hon"). */
   const SPEED = { spear: 1, sword: 1.2, axe: 1, archer: 1, scout: .4, lcav: .5, hcav: .6, ram: 1.8, barge: 1, cog: 1.25, galley: .7, noble: 1.6 };
   /* The region around the village (single-player for now; these become shared places on the server later).
-     x, y = position on the region map picture (1536 x 1024). secs = marching time one way for infantry.
-     camp: guarded loot that grows back within `regen` minutes after a raid.
+     x, y = position on the world map (map pixels). Marching time follows the distance from the village.
+     camp: keeps gathering loot: `loot` is what its store holds at most, and an empty store is full again after `regen`
+     minutes (so it yields loot / regen per minute). After a defeat the garrison is weak and is back in full after three times
+     `regen`: a store that has just filled up again is still thinly guarded, which is what makes going back worth it.
+     (The nearest camps had `regen` 20-100; raised so that one camp yields hundreds per hour, not thousands.)
      fort: neutral stronghold; beat its garrison and it is yours and gives `bonus` (share added to that output).
      site: a place where a second settlement can be founded later. */
   const REGION = [
-    { id: 'c1', kind: 'camp', x: 1997, y: 1443, secs: 60, wall: 0, regen: 20, guard: { spear: 5 }, loot: { wood: 300, stone: 100, silver: 100 } },
-    { id: 'c2', kind: 'camp', x: 1704, y: 1401, secs: 180, wall: 1, regen: 45, guard: { spear: 14, archer: 6 }, loot: { wood: 800, stone: 800, silver: 500 } },
-    { id: 'c3', kind: 'camp', x: 2932, y: 1862, secs: 300, wall: 2, regen: 60, guard: { spear: 20, axe: 12, archer: 8 }, loot: { wood: 1400, stone: 1000, silver: 1200 } },
-    { id: 'c4', kind: 'camp', x: 2883, y: 1247, secs: 600, wall: 4, regen: 120, guard: { spear: 25, sword: 25, archer: 14 }, loot: { wood: 1800, stone: 2800, silver: 3000 } },
-    { id: 'c5', kind: 'camp', x: 2932, y: 1108, secs: 1800, wall: 8, regen: 240, guard: { spear: 60, sword: 50, archer: 40, lcav: 12 }, loot: { wood: 10000, stone: 10000, silver: 8000 } },
-    { id: 'c6', kind: 'camp', x: 2625, y: 1094, secs: 3600, wall: 14, regen: 480, guard: { spear: 150, sword: 140, archer: 110, hcav: 40 }, loot: { wood: 40000, stone: 40000, silver: 36000 } },
-    { id: 'f1', kind: 'fort', x: 2206, y: 1561, secs: 240, wall: 3, guard: { spear: 20, sword: 10, archer: 10 }, bonus: { silver: .1 } },
-    { id: 'f2', kind: 'fort', x: 1711, y: 1129, secs: 480, wall: 5, guard: { archer: 40, sword: 20 }, bonus: { wood: .1 } },
-    { id: 'f3', kind: 'fort', x: 2206, y: 1129, secs: 900, wall: 6, guard: { spear: 40, sword: 40, archer: 25 }, bonus: { stone: .15 } },
+    { id: 'c1', kind: 'camp', x: 1997, y: 1443, wall: 0, regen: 45, guard: { spear: 5 }, loot: { wood: 300, stone: 100, silver: 100 } },
+    { id: 'c2', kind: 'camp', x: 1704, y: 1401, wall: 1, regen: 90, guard: { spear: 14, archer: 6 }, loot: { wood: 800, stone: 800, silver: 500 } },
+    { id: 'c3', kind: 'camp', x: 2932, y: 1862, wall: 2, regen: 120, guard: { spear: 20, axe: 12, archer: 8 }, loot: { wood: 1400, stone: 1000, silver: 1200 } },
+    { id: 'c4', kind: 'camp', x: 2883, y: 1247, wall: 4, regen: 180, guard: { spear: 25, sword: 25, archer: 14 }, loot: { wood: 1800, stone: 2800, silver: 3000 } },
+    { id: 'c5', kind: 'camp', x: 2932, y: 1108, wall: 8, regen: 240, guard: { spear: 60, sword: 50, archer: 40, lcav: 12 }, loot: { wood: 10000, stone: 10000, silver: 8000 } },
+    { id: 'c6', kind: 'camp', x: 2625, y: 1094, wall: 14, regen: 480, guard: { spear: 150, sword: 140, archer: 110, hcav: 40 }, loot: { wood: 40000, stone: 40000, silver: 36000 } },
+    { id: 'f1', kind: 'fort', x: 2206, y: 1561, wall: 3, guard: { spear: 20, sword: 10, archer: 10 }, bonus: { silver: .1 } },
+    { id: 'f2', kind: 'fort', x: 1711, y: 1129, wall: 5, guard: { archer: 40, sword: 20 }, bonus: { wood: .1 } },
+    { id: 'f3', kind: 'fort', x: 2206, y: 1129, wall: 6, guard: { spear: 40, sword: 40, archer: 25 }, bonus: { stone: .15 } },
     { id: 'c7', kind: 'camp', x: 3971, y: 1309, wall: 5, regen: 150, guard: { spear: 40, sword: 30, archer: 25 }, loot: { wood: 3000, stone: 4400, silver: 4000 } },
     { id: 'c8', kind: 'camp', x: 4388, y: 2691, wall: 10, regen: 300, guard: { spear: 90, sword: 80, archer: 60, lcav: 25 }, loot: { wood: 16000, stone: 18000, silver: 14000 } },
-    { id: 'c9', kind: 'camp', x: 3313, y: 2538, wall: 3, regen: 90, guard: { spear: 30, axe: 20, archer: 15 }, loot: { wood: 2400, stone: 1800, silver: 2200 } },
+    { id: 'c9', kind: 'camp', x: 3313, y: 2538, wall: 3, regen: 150, guard: { spear: 30, axe: 20, archer: 15 }, loot: { wood: 2400, stone: 1800, silver: 2200 } },
     { id: 'c10', kind: 'camp', x: 1843, y: 2373, wall: 6, regen: 180, guard: { sword: 45, axe: 35, archer: 30 }, loot: { wood: 5000, stone: 3600, silver: 7000 } },
-    { id: 'c11', kind: 'camp', x: 2260, y: 2779, wall: 2, regen: 100, guard: { spear: 25, axe: 25, archer: 10 }, loot: { wood: 1950, stone: 1000, silver: 2500 } },
+    { id: 'c11', kind: 'camp', x: 2260, y: 2779, wall: 2, regen: 150, guard: { spear: 25, axe: 25, archer: 10 }, loot: { wood: 1950, stone: 1000, silver: 2500 } },
     { id: 'c12', kind: 'camp', x: 4454, y: 1199, wall: 4, regen: 240, guard: { axe: 60, lcav: 50 }, loot: { wood: 4200, stone: 3500, silver: 6300 } },
     { id: 'f4', kind: 'fort', x: 4015, y: 1638, wall: 7, guard: { spear: 60, sword: 50, archer: 40 }, bonus: { silver: .15 } },
     { id: 'f5', kind: 'fort', x: 4432, y: 1496, wall: 8, guard: { spear: 70, sword: 70, archer: 50, lcav: 10 }, bonus: { wood: .15 } },
@@ -238,6 +254,32 @@
     { id: 'f15', sea: true, kind: 'fort', x: 9768, y: 1380, wall: 16, guard: { sword: 380, spear: 320, archer: 300, hcav: 90 }, bonus: { wood: .15, stone: .15, silver: .15 } }
   ];
   const HOME = { x: 2178, y: 1345 };
+  /* Small camps scattered over the whole world (positions from tools/gen_camps.py: seeded, on dry land, away from named
+     places; the third number marks a camp that needs ships). Everything else follows from the distance to the village:
+     the farther, the bigger the garrison, the store and the hourly yield. Three sorts by who lives there:
+     farm (spearmen and archers, mostly wood), den (axemen and spearmen, mostly silver), hunt (archers and swordsmen, stone). */
+  const WILD_AT = [[2283,1348],[2137,1245],[2090,1515],[2020,1121],[2377,1144],[2391,1558],[2505,1404],[1844,1406],[2245,962],[2048,960],[1928,1678],[2441,1707],[2245,1801],[1898,972],[2408,939],[2632,1548],[1648,1300],[2227,798],[1674,1568],[2731,1242],[2576,922],[2355,1909],[1792,832],[2050,709],[2827,1386],[2792,1103],[2804,1579],[2627,1849],[2177,2022],[1497,1476],[1886,1977],[2510,1959],[2767,1754],[2748,873],[2572,705],[2146,589],[2407,2076],[2007,2092],[1759,685],[1416,1162],[1371,1310],[2914,1004],[2660,1999],[2266,2165],[1602,752],[2947,1717],[1911,519],[2789,726],[3047,1259],[1772,2132],[2827,1960],[2548,2165],[2486,470],[2682,559],[3101,1517],[1365,843],[2971,791],[1602,488],[2252,2382],[2979,2036],[1968,297],[3148,1809],[2215,231],[2583,2388],[2972,533],[3271,1009],[1345,552],[2822,386],[1997,2492],[3352,1348],[3324,1686],[2927,2284],[1110,1954,1],[1704,171],[1792,2562],[3215,593],[2342,20],[3415,777],[830,1564,1],[2127,2710],[2648,2629],[2884,2520],[3322,2110],[3039,268],[1912,-9],[2456,2717],[3605,1553],[1025,464,1],[3282,388],[3612,1024],[2926,49],[1896,2833],[3615,1863],[3178,2500],[796,2004,1],[580,1280,1],[3544,2184],[3400,2384],[3047,2698],[2646,2893],[634,832,1],[963,259,1],[3818,1267],[3729,804],[598,1810,1],[3618,504],[1577,-213],[2904,2859],[3251,10],[3741,2060],[3480,210],[2073,3079],[3926,1521],[2454,3087],[3905,1775],[3426,2659],[418,903,1],[2802,3051],[3184,2865],[3095,-240],[923,4,1],[3846,542],[3620,2531],[1871,3192],[495,2180,1],[394,1974,1],[2394,-548],[1545,3163],[3681,140],[4072,975],[359,692,1],[4024,1956],[4130,1256],[3827,293],[4102,1699],[3901,2274],[2233,3302],[2810,-526],[1681,-596],[3457,2942],[134,1784,1],[2072,3437],[2004,-744],[346,298,1],[3121,3235],[3318,3131],[1655,3416],[3365,-433],[2863,3371],[1863,3470],[2401,3483],[3914,75],[130,678,1],[4326,1560],[4119,2290],[429,78,1],[4260,1924],[4349,1243],[2613,3490],[4319,858],[3769,2863],[4026,2627],[792,3167,1],[2604,-949],[4499,1712],[2153,3705],[3854,-324],[359,-240,1],[3428,3409],[1337,3617],[4554,797],[2501,3765],[3159,3628],[4521,440],[4693,1257],[1732,3889],[4446,2582],[-411,1338,1],[-403,1858,1],[4035,3224],[4722,2086],[4496,-24],[2943,3982],[4335,3053],[1994,4101],[719,3696,1],[2371,4129],[3448,3831],[3760,3675],[5020,1001],[5009,1795],[5072,1347],[4266,-675],[-688,844,1],[5008,592],[-398,2747,1],[4809,2683],[4175,3525],[-791,1417,1],[5014,2309],[-795,1969,1],[3189,4292],[4021,3877],[5301,761],[2100,4526],[2609,4521],[1754,4523],[-772,2628,1],[-909,408,1],[4798,3231],[4570,3537],[4492,-939],[3751,4196],[5435,1404],[1411,4518],[2941,4522],[773,4299],[5224,2575],[5463,1054],[5047,2986],[5337,336],[5459,1922],[-1171,1116,1],[5412,2260],[-906,-41,1],[-599,3296,1],[3514,4512],[4308,4045],[-463,3635,1],[-667,-748,1],[5669,688],[4047,4401],[5505,-12],[5400,2974],[4959,-966],[5802,1323],[4732,3921],[-1477,1361,1],[-1299,2487,1],[5157,3487],[5792,2076],[5662,2668],[5260,-762],[5944,1635],[-1108,3232,1],[5856,387],[-571,-1334],[-1647,848,1],[5489,3324],[4702,4292],[6015,740],[-329,4332,1],[5934,2454],[4450,4535],[5587,-609],[5159,3966],[6171,1391],[-1646,2601,1],[5939,-91],[5869,2957],[-1626,6,1],[6152,2127],[6200,353],[5934,-502],[5055,4387],[5827,3435],[6351,794],[-2011,708,1],[6246,2629],[-1567,3403,1],[6456,1690],[5834,-912],[-1109,4116,1],[5589,3985],[-2118,2327,1],[5437,4329],[6302,-258],[-2232,1734,1],[6514,2310],[6332,2956],[6710,988],[6781,1466],[-1810,3700,1],[6758,403,1],[6357,3444],[-2080,3305,1],[6119,3883],[5852,4333],[6682,2832],[6628,-392],[-2610,2307,1],[-2137,3635,1],[7059,1126,1],[6955,2486],[6812,3209],[6233,4264],[-2424,3323,1],[6607,3971],[-2074,4255,1],[6899,3656],[7073,-581],[-2602,4103,1],[6905,4350],[7250,3940],[7978,1830,1],[8055,1376,1],[7302,4531,1],[7920,3313,1],[8260,434,1],[7819,3908,1],[8330,2112,1],[8418,879,1],[8512,1401,1],[8468,2578,1],[7795,4486,1],[8710,1926,1],[8337,3614,1],[8329,-1067,1],[8836,2358,1],[8914,1226,1],[8881,359,1],[8715,-552,1],[9017,811,1],[8523,4139,1],[8941,3163,1],[8790,3777,1],[9346,1467,1],[9399,1892,1],[9357,2573,1],[9518,939,1],[8915,4518,1],[9370,-693,1],[9400,3291,1],[9581,257,1],[9215,4069,1],[9915,1127,1],[9802,2789,1],[9883,2347,1],[9988,1720,1],[9838,-263,1],[10021,719,1],[9784,3544,1],[10036,276,1],[9699,3994,1],[10069,3196,1],[10113,-592,1],[10334,2108,1],[9760,4483,1],[10283,2814,1],[10460,355,1],[10207,3607,1],[10518,1728,1],[10541,1234,1],[10544,789,1],[10129,4088,1],[10761,2408,1],[10727,3156,1],[10946,1049,1],[10931,1943,1],[10911,388,1],[10637,3834,1],[10415,4499,1],[11062,2732,1],[11189,1546,1],[11390,1078,1],[11370,243,1],[11191,3462,1],[10922,4430,1],[11475,666,1],[11607,2108,1],[11571,2534,1],[11295,4031,1],[11525,-519,1],[11838,1459,1],[11898,1036,1],[11802,2910,1],[11453,4459,1],[11943,467,1],[11769,3520,1],[11798,-969,1],[12045,-221,1],[11923,4028,1],[12294,1878,1],[12143,3253,1],[12237,2807,1],[12347,1092,1],[11923,4462,1],[12368,277,1],[12549,2220,1],[12536,-176,1],[12398,3905,1],[12413,-1284,1],[12747,2900,1],[12713,-610,1],[12429,4520,1],[12900,1900,1],[12958,1435,1],[12956,2332,1],[12995,445,1],[12957,-65,1],[12847,3554,1],[13148,1043,1],[12942,-1317,1],[12993,4441,1]];
+  const WILD_KINDS = [['Dvorec', 'Farmstead', 'farm'], ['Doupě', 'Den', 'den'], ['Chýše', 'Hut', 'hunt'], ['Mlýn', 'Mill', 'farm'], ['Skrýš', 'Hideout', 'den'], ['Hláska', 'Watchpost', 'hunt'], ['Salaš', 'Sheepfold', 'farm'], ['Tábor', 'Camp', 'den'], ['Srub', 'Cabin', 'hunt']];
+  const WILD_BY = [['u Tří dubů', 'by the Three Oaks'], ['u Černé skály', 'by the Black Rock'], ['u Vlčí rokle', 'by Wolf Gorge'], ['u Staré vrby', 'by the Old Willow'], ['u Suchého potoka', 'by the Dry Brook'],
+    ['u Kamenného kříže', 'by the Stone Cross'], ['u Liščí nory', 'by the Fox Den'], ['u Zlomené borovice', 'by the Broken Pine'], ['u Havraního vrchu', 'by Raven Hill'], ['u Bílého kamene', 'by the White Stone'],
+    ['u Jelení studánky', 'by the Deer Spring'], ['u Mokré louky', 'by the Wet Meadow'], ['u Dlouhé meze', 'by the Long Baulk'], ['u Křivé břízy', 'by the Crooked Birch'], ['u Medvědí stopy', 'by the Bear Track'],
+    ['u Starého brodu', 'by the Old Ford'], ['u Šibeničního vrchu', 'by Gallows Hill'], ['u Zelené tůně', 'by the Green Pool'], ['u Sovího hájku', 'by Owl Grove'], ['u Pusté stráně', 'by the Bare Slope'],
+    ['u Rezavé studny', 'by the Rusty Well'], ['u Kančího dolu', 'by Boar Hollow'], ['u Spálené lípy', 'by the Burnt Linden'], ['u Zaječí paseky', 'by Hare Clearing'], ['u Orlího hnízda', 'by the Eagle’s Nest'],
+    ['u Tiché vody', 'by the Still Water'], ['u Hadího kamene', 'by Snake Stone'], ['u Větrné hůrky', 'by Windy Knoll'], ['u Trnkového keře', 'by the Sloe Bush'], ['u Čertovy stěny', 'by the Devil’s Wall'],
+    ['u Jalovcové stráně', 'by Juniper Slope'], ['u Ztracené stezky', 'by the Lost Path'], ['u Mechové skály', 'by Mossy Rock'], ['u Dvou jedlí', 'by the Two Firs'], ['u Kozího hřbetu', 'by Goat Ridge'],
+    ['u Ptačí louky', 'by Bird Meadow'], ['u Slepého ramene', 'by the Oxbow'], ['u Krvavého pole', 'by the Bloody Field'], ['u Šedého balvanu', 'by the Grey Boulder'], ['u Starého milíře', 'by the Old Charcoal Pile'],
+    ['u Rysí skály', 'by Lynx Rock'], ['u Hluboké strže', 'by the Deep Ravine'], ['u Zlaté jámy', 'by the Gold Pit'], ['u Kapradinové rokle', 'by Fern Gorge'], ['u Pastýřova kříže', 'by the Shepherd’s Cross'],
+    ['u Tří pramenů', 'by the Three Springs'], ['u Vraního stromu', 'by the Crow Tree'], ['u Padlého obra', 'by the Fallen Giant'], ['u Mlžného sedla', 'by Misty Saddle'], ['u Posledního smrku', 'by the Last Spruce']];
+  const WILD_MIX = { farm: [{ spear: .6, archer: .4 }, { wood: .5, stone: .22, silver: .28 }], den: [{ axe: .6, spear: .4 }, { wood: .27, stone: .2, silver: .53 }], hunt: [{ archer: .6, sword: .4 }, { wood: .25, stone: .5, silver: .25 }] };
+  const WILD = WILD_AT.map((p, i) => {
+    const s = Math.hypot(p[0] - HOME.x, p[1] - HOME.y) / 1000, K = WILD_KINDS[i % WILD_KINDS.length], mix = WILD_MIX[K[2]], by = WILD_BY[(Math.floor(i / WILD_KINDS.length) * 17 + i % WILD_KINDS.length * 5) % WILD_BY.length];
+    const men = (2 + 24 * Math.pow(s, 1.35)) * (K[2] === 'hunt' ? .75 : 1), cap = 300 + 1500 * Math.pow(s, 1.6), n = { id: 'w' + (i + 1), kind: 'camp', wild: K[2], x: p[0], y: p[1], wall: Math.min(10, Math.floor(s * 1.2)), regen: Math.round(Math.min(480, 60 + 60 * s)), guard: {}, loot: {}, name: [K[0] + ' ' + by[0], K[1] + ' ' + by[1]] };
+    if (p[2]) n.sea = true;
+    for (const u of Object.keys(mix[0])) n.guard[u] = Math.max(1, Math.round(men * mix[0][u]));
+    if (K[2] === 'den' && s > 3) n.guard.lcav = Math.round(men * .15);   // far dens keep riders
+    for (const k of Object.keys(mix[1])) n.loot[k] = Math.round(cap * mix[1][k] / 10) * 10;
+    return n;
+  });
   /* Small villages: founded anywhere on dry land (or won from a neighbour), eight plots each, the player picks what stands where.
      Stock, food and people are shared with the realm; every barracks and stable trains on its own. */
   const HAM = {
@@ -549,12 +591,34 @@
       d_pware: 'Zboží z lodí se skládá tady. Zvětšuje sklady celé říše.', d_ptrade: 'Kupci vykupují zboží z lodí. Přináší stříbro.', d_pyard: 'Staví lodě, které vozí vojsko přes moře na ostrovy. Vyšší úroveň odemyká větší lodě a zrychluje stavbu i plavbu.', d_plight: 'Bezpečně navádí kupecké lodě. Obchodní stanice díky němu vydělá víc.',
       portName: 'Tichá zátoka', foundPort: 'Založit přístav', enterPort: 'Vstoupit do přístavu', toVillage: 'Do vesnice', toPort: 'Do přístavu', foundSub: 'Druhá osada tvé říše: vlastní stavby, rybáři, obchod a lodě na ostrovy.', founded: 'Přístav založen!', yourTown: 'Tvoje osada',
       needPHall: 'Nejdřív zvyš přístavní správu', needHomeHall: 'Přístavní správa nemůže být výš než radnice ve vesnici', needShips: 'Po moři – postav v přístavu loděnici', overSea: 'Leží za mořem', fx_sail: 'Rychlost plavby', fx_trade: 'Výnos obchodní stanice', siteNeed: 'Od úrovně osady {n}',
-      p_s1: 'Přístav', p_s2: 'Klášter s vinicemi', p_s3: 'Horní městečko', marching: 'Na pochodu', returning: 'Vrací se', tooMany: 'Na pochodu už jsou tři oddíly', pickSome: 'Vyber, koho poslat', needScout: 'Potřebuješ zvěda (stáje)',
+      p_s1: 'Přístav', p_s2: 'Klášter s vinicemi', p_s3: 'Horní městečko', marching: 'Na pochodu', returning: 'Vrací se', tooMany: 'Na cestě je už {n} výprav z {m} – víc jich dovolí vyšší úroveň osady', pickSome: 'Vyber, koho poslat', needScout: 'Potřebuješ zvěda (stáje)',
       scouted: 'Zvědové se vrátili', captured: 'Pevnost obsazena', raidsOnMap: 'Výpravy najdeš na mapě kraje', openMap: 'Otevřít mapu',
       att: 'útok', def: 'obrana', carry: 'unese', guards: 'Posádka', wall: 'hradby', f_sure: 'Jasná výhra', f_good: 'Dobré šance', f_even: 'Vyrovnané', f_bad: 'Nebezpečné', noArmy: 'Nemáš vojsko',
       report: 'Hlášení z výpravy', won: 'Vítězství', lostFight: 'Porážka', losses: 'Ztráty', loot: 'Kořist', nothing: 'nic', armyAtt: 'Útok', armyDef: 'Obrana osady',
       onRaid: 'Vojsko je na výpravě', noFood: 'Osada víc krků neuživí – rozšiř statek nebo rybárnu', noPeople: 'Osada potřebuje aspoň 5 obyvatel', weak: 'Slabé vojsko', needPower: 'potřeba síla {n}',
       raidBack: 'Vojsko se vrátilo: {t}', lost: 'padlo {n}', noLoss: 'beze ztrát',
+      /* raiding: hidden stock, the helper, the movement overview */
+      agoT: 'před {t}', speedPer: '{t} na 1000 honů', dist: '{n} honů', parties: 'Výpravy {n} / {m}', moves: 'Přehled pohybů', farm: 'Pomocník rabování', farmShort: 'Rabování',
+      mvOut: 'na cestě tam', mvBack: 'vrací se', mvHome: 'kořist na cestě domů', andMore: 'Další cíle: {n} – všechny najdeš v přehledu pohybů',
+      scoutStock: 'Co tam leží', scoutRate: 'Přirůstá za hodinu', haul_all: 'Odnesli jste všechno.', haul_some: 'Něco tam zbylo – vojáci se vrátili plní. Příště pošli víc.', haul_none: 'Tábor byl prázdný – nebylo co brát.',
+      haulS_all: 'vše odneseno', haulS_some: 'vrátili se plní, něco zbylo', haulS_none: 'bylo prázdno',
+      farmBeat1: 'Výprava prohrála: {b}', farmBeatN: 'Prohrané výpravy: {n} – podívej se do pomocníka rabování', incToast: 'Blíží se útok! {who}, dopad za {t}',
+      wild_farm: 'Obsazený statek', wild_den: 'Doupě lapků', wild_hunt: 'Tábor pytláků', mightL: 'síla', might1: 'nepatrná', might2: 'malá', might3: 'střední', might4: 'velká', might5: 'obrovská',
+      lootUnknown: 'neznámá – zjistí ji zvěd nebo výprava', seenAgo: 'viděno', campRate: 'Přirůstá', lastRaid: 'Poslední výprava',
+      carryAll: 'Unese celkem', paceBy: 'tempo určuje', wayBoth: 'tam a zpět', tplSend: 'Poslat oddíl {k}', tplNone: 'prázdný',
+      repOn: '↻ Oddíl {k} se opakuje – zastavit', repOff: '↻ Opakovat výpravu', farmOpen: 'Otevřít pomocníka', partiesHere: 'Sem míří výprav: {a} · vrací se odtud: {b}',
+      repStarted: 'Oddíl {k} se sem bude vracet, dokud ho nezastavíš nebo dokud někdo nepadne', repStopped: 'Všechna opakování zastavena', repStopped1: 'Opakování zastaveno', repEnded: 'opakování skončilo', repCount: 'opakuje se: {n}', repStopAll: 'Zastavit opakování',
+      farmOut: 'na cestě, dopad za', farmBack: 'vrací se, doma za', farmNever: 'ještě nevypleněno', farmWall: 'porážka – pošli silnější oddíl nebo zvěda', bySea: 'po moři',
+      farmHour: 'Za poslední hodinu výprav: {n}', tplTimes: 'doma na {n}×', tplHint: 'Nastav, kdo v oddílu pojede', tplDone: 'Hotovo', tplEdit: 'Upravit', tplTitle: 'Oddíl {k}', tplHome: 'doma {n}',
+      tplNote: 'Přes moře si oddíl vezme lodě sám. Hrdina a válečný roh s oddíly pomocníka nejezdí. „Poslat všem“ posílá jen tam, kde oddíl vyhraje beze ztrát.',
+      sendAll: 'Poslat {k} všem', fDist: 'Vzdálenost', fDistTo: 'do {n} honů', fDistAll: 'všechny vzdálenosti', fFree: 'Jen bez výpravy', fFull: 'Poslední výprava plná', fFresh: 'Nevypleněné', fShown: 'táborů: {n}',
+      farmSent: 'Vysláno {n}× oddíl {k}', farmStrong: 'moc silných táborů: {n}', farmStrongAll: 'Na oddíl {k} jsou všechny volné tábory moc silné – rozbij je nejdřív větším vojskem', farmNone: 'Není kam poslat – všude už výprava je',
+      tplEmpty: 'Oddíl {k} je prázdný – nastav ho v pomocníku rabování', tplLack: 'Na oddíl {k} teď nemáš doma dost vojáků',
+      incSiege: 'obléhání pevnosti', incRevenge: 'odvetný nájezd', incRaid: 'nájezd', incTarget: 'cíl:', incNone: 'Nikdo se neblíží.',
+      incHow: 'Sousedův nájezd je vidět pár minut předem. Stihneš naverbovat obránce, utratit suroviny nebo vyhlásit příměří.',
+      mv_out: 'Odchozí', mv_back: 'Návraty', mv_inc: 'Příchozí', mvExpand: 'rozbalit', mvFirstBack: 'první se vrátí', mvFirstHit: 'první dopad', mvNextHit: 'nejbližší dopad', mvNextBack: 'nejbližší návrat',
+      mvHomeLine: 'Na cestě domů: {w} dřeva, {s} kamene, {g} stříbra', mvSortBack: 'Řadit podle návratu', mvSortHit: 'Řadit podle dopadu', mvNoBack: 'Nikdo se nevrací.', mvNoOut: 'Žádná výprava není na cestě.',
+      mFarmSub: 'oddíly A a B, všechny tábory', mMovesSub: 'tam {a} · zpět {b}',
       trade: 'Směna', tradeDone: 'Vyměněno', noMarket: 'Postav tržiště'
     },
     en: {
@@ -649,7 +713,7 @@
       bot: 'Neighbour’s village', owner: 'Ruler', points: 'points', rank: 'Region ranking', you: 'You', shield: 'Protected for', stockNow: 'Stock to carry off', hallLv: 'Village level',
       raided: 'Raid!', heldOff: 'Attack repelled', plundered: 'Village plundered', attacker: 'Attacker', stolen: 'Taken', protect: 'You are under beginner protection until village level 3',
       region: 'Region map', backHome: 'Back to the village', camp: 'Camp', fort: 'Stronghold', site: 'Settlement site', held: 'Yours', unknown: 'Garrison unknown – send a scout',
-      scoutIt: 'Send a scout', attack: 'Attack', pickArmy: 'Who to send', all: 'All', none: 'None', travel: 'Travel time', lootNow: 'Loot', regrow: 'regrows in',
+      scoutIt: 'Send a scout', attack: 'Attack', pickArmy: 'Who to send', all: 'All', none: 'None', travel: 'One way', lootNow: 'Loot', regrow: 'regrows in',
       bonus: 'Bonus while held', b_wood: 'wood', b_stone: 'stone', b_silver: 'silver', siteSoon: 'A new settlement can be founded here. Coming soon.',
       mhall: 'Mountain Reeve', mmine: 'Stone Mine', msmelt: 'Silver Smelter', mhouses: 'Mountain Chalets', mpasture: 'Alpine Dairy', mtower: 'Watchtower', mmonk: 'Monastery',
       d_mhall: 'Runs the mountain town. Each level lets its buildings rise two levels higher and speeds up building.', d_mmine: 'The best stone in the region is quarried from this rock.', d_msmelt: 'Smelts ore from the surrounding adits into pure silver.',
@@ -673,15 +737,38 @@
       d_pware: 'Goods from the ships are stacked here. Enlarges the storage of your whole realm.', d_ptrade: 'Merchants buy up goods from the ships. Brings silver.', d_pyard: 'Builds the ships that carry your army across the sea to the islands. Higher levels unlock bigger ships and speed up building and sailing.', d_plight: 'Guides merchant ships in safely. The trading post earns more.',
       portName: 'Quiet Bay', foundPort: 'Found the harbour', enterPort: 'Enter the harbour', toVillage: 'To the village', toPort: 'To the harbour', foundSub: 'The second settlement of your realm: its own buildings, fishermen, trade and ships to the islands.', founded: 'Harbour founded!', yourTown: 'Your settlement',
       needPHall: 'Raise the harbour office first', needHomeHall: 'The harbour office cannot outrank the village hall', needShips: 'Across the sea – build a shipyard in the harbour', overSea: 'Lies across the sea', fx_sail: 'Sailing speed', fx_trade: 'Trading post income', siteNeed: 'From village level {n}',
-      p_s1: 'Harbour', p_s2: 'Monastery with vineyards', p_s3: 'Mining town', marching: 'Marching', returning: 'Returning', tooMany: 'Three parties are already out', pickSome: 'Choose who to send', needScout: 'You need a scout (stables)',
+      p_s1: 'Harbour', p_s2: 'Monastery with vineyards', p_s3: 'Mining town', marching: 'Marching', returning: 'Returning', tooMany: '{n} of {m} parties are already out – a higher village level allows more', pickSome: 'Choose who to send', needScout: 'You need a scout (stables)',
       scouted: 'The scouts are back', captured: 'Stronghold captured', raidsOnMap: 'Raids are on the region map', openMap: 'Open the map',
       att: 'attack', def: 'defence', carry: 'carries', guards: 'Garrison', wall: 'wall', f_sure: 'Certain win', f_good: 'Good odds', f_even: 'Even', f_bad: 'Dangerous', noArmy: 'You have no army',
       report: 'Raid report', won: 'Victory', lostFight: 'Defeat', losses: 'Losses', loot: 'Loot', nothing: 'nothing', armyAtt: 'Attack', armyDef: 'Village defence',
       onRaid: 'The army is away on a raid', noFood: 'The village cannot feed more mouths – enlarge the farm or fishery', noPeople: 'The village needs at least 5 villagers', weak: 'Army too weak', needPower: 'needs power {n}',
       raidBack: 'The army is back: {t}', lost: '{n} fell', noLoss: 'no losses',
+      /* raiding: hidden stock, the helper, the movement overview */
+      agoT: '{t} ago', speedPer: '{t} per 1000 furlongs', dist: '{n} furlongs', parties: 'Parties {n} / {m}', moves: 'Movements', farm: 'Raid helper', farmShort: 'Raiding',
+      mvOut: 'on the way out', mvBack: 'returning', mvHome: 'loot on the way home', andMore: 'More targets: {n} – all of them are in the movement overview',
+      scoutStock: 'What lies there', scoutRate: 'Grows per hour', haul_all: 'You carried off everything.', haul_some: 'Something was left – the men came back full. Send more next time.', haul_none: 'The camp was empty – nothing to take.',
+      haulS_all: 'took it all', haulS_some: 'came back full, some left', haulS_none: 'was empty',
+      farmBeat1: 'A party was beaten: {b}', farmBeatN: '{n} parties were beaten – see the raid helper', incToast: 'An attack is coming! {who}, impact in {t}',
+      wild_farm: 'Occupied farmstead', wild_den: 'Bandit den', wild_hunt: 'Poachers’ camp', mightL: 'strength', might1: 'tiny', might2: 'small', might3: 'medium', might4: 'great', might5: 'huge',
+      lootUnknown: 'unknown – a scout or a raid will tell', seenAgo: 'seen', campRate: 'Grows by', lastRaid: 'Last raid',
+      carryAll: 'Carries in all', paceBy: 'pace set by', wayBoth: 'there and back', tplSend: 'Send party {k}', tplNone: 'empty',
+      repOn: '↻ Party {k} repeats – stop', repOff: '↻ Repeat the raid', farmOpen: 'Open the helper', partiesHere: 'Heading here: {a} · returning from here: {b}',
+      repStarted: 'Party {k} will keep coming back here until you stop it or someone falls', repStopped: 'All repeats stopped', repStopped1: 'Repeat stopped', repEnded: 'repeat ended', repCount: 'repeating: {n}', repStopAll: 'Stop all repeats',
+      farmOut: 'on the way, impact in', farmBack: 'returning, home in', farmNever: 'not raided yet', farmWall: 'defeat – send a stronger party or a scout', bySea: 'by sea',
+      farmHour: 'Raids in the last hour: {n}', tplTimes: 'enough at home for {n}×', tplHint: 'Choose who rides in this party', tplDone: 'Done', tplEdit: 'Edit', tplTitle: 'Party {k}', tplHome: '{n} at home',
+      tplNote: 'Across the sea the party takes the ships it needs. The hero and the war horn do not ride with helper parties. “Send to all” only goes where the party wins without a loss.',
+      sendAll: 'Send {k} to all', fDist: 'Distance', fDistTo: 'within {n} furlongs', fDistAll: 'any distance', fFree: 'No party on the way', fFull: 'Last raid came back full', fFresh: 'Not raided yet', fShown: 'camps: {n}',
+      farmSent: 'Party {k} sent {n}×', farmStrong: 'camps too strong for it: {n}', farmStrongAll: 'Every free camp is too strong for party {k} – break them with a bigger force first', farmNone: 'Nowhere to send – a party is already on its way everywhere',
+      tplEmpty: 'Party {k} is empty – set it up in the raid helper', tplLack: 'Not enough soldiers at home for party {k}',
+      incSiege: 'siege of a stronghold', incRevenge: 'revenge raid', incRaid: 'raid', incTarget: 'target:', incNone: 'Nobody is coming.',
+      incHow: 'A neighbour’s raid is seen a few minutes ahead: time to recruit defenders, spend your stock or call a truce.',
+      mv_out: 'Outgoing', mv_back: 'Returning', mv_inc: 'Incoming', mvExpand: 'expand', mvFirstBack: 'first one home', mvFirstHit: 'first impact', mvNextHit: 'next impact', mvNextBack: 'next return',
+      mvHomeLine: 'On the way home: {w} wood, {s} stone, {g} silver', mvSortBack: 'Sort by return', mvSortHit: 'Sort by impact', mvNoBack: 'Nobody is returning.', mvNoOut: 'No party is on the way.',
+      mFarmSub: 'parties A and B, every camp', mMovesSub: 'out {a} · back {b}',
       trade: 'Exchange', tradeDone: 'Exchanged', noMarket: 'Build a market'
     }
   };
 
-  window.VillageData = Object.freeze({ BUILDINGS, ORDER, RES, TASKS, TEXT, UNITS, SPEED, REGION, HOME, BOTS, MOODS, REGION_SIZE, TOWNS, HAM, WORLD, EVENTS, DAILY, RESEARCH, ITEMS, TOTEMS, TRIBES, TITLES, CATS, HEROES, GEAR, FEATS });
+  for (const n of WILD) { TEXT.cs[n.id] = n.name[0]; TEXT.en[n.id] = n.name[1]; }   // the small camps are named like every other place
+  window.VillageData = Object.freeze({ WILD, BUILDINGS, ORDER, RES, TASKS, TEXT, UNITS, SPEED, REGION, HOME, BOTS, MOODS, REGION_SIZE, TOWNS, HAM, WORLD, EVENTS, DAILY, RESEARCH, ITEMS, TOTEMS, TRIBES, TITLES, CATS, HEROES, GEAR, FEATS });
 })();
