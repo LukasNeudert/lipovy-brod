@@ -23,9 +23,9 @@
       tile('hero', 'art/hero/' + G.heroInfo().cls + '.jpg', t('hero'), t('level') + ' ' + G.heroInfo().lv + (G.heroInfo().pts ? ' · ' + t('ptsFree', { n: G.heroInfo().pts }) : ''), (G.heroInfo().pts + G.heroInfo().bag.length) || '') +
       tile('buildings', 'art/tech/r_masonry.jpg', t('buildings'), t('mBuildSub')) +
       tile('army', 'art/units/sword.jpg', t('army'), num(p.army) + ' · ' + t('armyAtt').toLowerCase() + ' ' + num(p.attack)) +
-      tile('farm', 'art/units/lcav.jpg', t('farm'), t('mFarmSub')) +
+      tile('farm', 'art/units/lcav.jpg', t('farmH'), t('mFarmSub')) +
       tile('moves', 'art/units/scout.jpg', t('moves'), t('mMovesSub', { a: num(G.moves().out), b: num(G.moves().back) }), G.incoming().length || '') +
-      tile('realm', 'art/units/noble.jpg', t('realm'), V.many() ? t('mRealmSub', { n: G.places().length }) : t('hamCount', { n: G.hamInfo().list.length, m: G.hamInfo().max })) +
+      tile('realm', 'art/events/estate.jpg', t('pan'), V.many() ? t('mRealmSub', { n: G.places().length }) : t('hamCount', { n: G.hamInfo().list.length, m: G.hamInfo().max })) +
       tile('log', 'art/events/e_pilgrims.jpg', t('messages'), t('mLogSub'), unread || '') +
       tile('items', 'art/events/daily.jpg', t('inventory'), t('mItemsSub'), items || '') +
       tile('tribe', 'art/units/hcav.jpg', t('tribe'), T ? esc(T.name) + ' · ' + t('level') + ' ' + T.level : t('mTribeSub')) +
@@ -37,7 +37,7 @@
   function profile() {
     const p = G.profile(), st = p.stats, row = (label, value) => '<div class="stat"><span>' + label + '</span><b>' + value + '</b></div>';
     put(head(t('profile')) + '<div class="phead"><img src="art/ui/crest.png" alt=""><div><b>' + (p.name ? esc(p.name) : t('noName')) + '</b><span>' + t(p.title) + '</span></div><button class="mini" data-rename>' + t('rename') + '</button></div>' +
-      '<div class="stats">' + row(t('points'), num(p.points)) + row(t('rankIn'), p.rank + '. ' + t('ofN', { n: p.of })) + row(t('daysPlayed'), p.days) + row(t('settlements'), p.towns) + row(t('fortsHeld'), p.forts + ' / 12') + row(t('research'), p.tech + ' / 60') + '</div>' +
+      '<div class="stats">' + row(t('points'), num(p.points)) + row(t('rankIn'), p.rank + '. ' + t('ofN', { n: p.of })) + row(t('daysPlayed'), p.days) + row(t('settlements'), p.towns) + row(t('fortsHeld'), p.forts + ' / ' + D.REGION.filter(n => n.kind === 'fort').length) + row(t('research'), p.tech + ' / 60') + '</div>' +
       '<h3><span>' + t('army') + '</span></h3><div class="stats">' + row(t('soldiers'), num(p.army)) + row(t('armyAtt'), num(p.attack)) + row(t('armyDef'), num(p.defence)) + row(t('trainedAll'), num(st.trained || 0)) + '</div>' +
       '<h3><span>' + t('deeds') + '</span></h3><div class="stats">' + row(t('raidsMade'), num(st.raids || 0)) + row(t('raidsWon'), num(st.wins || 0)) + row(t('lootAll'), num(st.loot || 0)) + row(t('defendedAll'), num(st.defended || 0)) + row(t('plunderedAll'), num(st.plundered || 0)) + row(t('builtAll'), num(st.built || 0)) + '</div>' +
       '<h3><span>' + t('badges') + '</span></h3><div class="feats">' + G.feats().map(f => '<div class="feat' + (f.claimed ? ' got' : f.done ? ' ready' : '') + '"><img src="art/items/medal.jpg' + V.ARTV + '" alt=""><div><b>' + t('ft_' + f.key, { n: num(f.n) }) + '</b><span>' + num(Math.min(f.have, f.n)) + ' / ' + num(f.n) + ' · ' + (f.reward.item ? t(f.reward.item) : gains(f.reward)) + '</span></div>' + (f.claimed ? '<small>✓</small>' : '<button class="mini" data-feat="' + f.id + '"' + (f.done ? '' : ' disabled') + '>' + t('dailyTake') + '</button>') + '</div>').join('') + '</div>' +
@@ -131,7 +131,7 @@
     if ('menu' in d) { current = null; menu(); return; }
     if (d.go) {
       if (d.go === 'buildings') { V.drawList(); return; }
-      if (d.go === 'realm') { document.getElementById('modal').hidden = true; window.VillageHam.list(); return; }
+      if (d.go === 'realm') { document.getElementById('modal').hidden = true; window.VillagePan.open(); return; }
       if (d.go === 'army') { V.drawArmy(); return; }
       if (d.go === 'farm' || d.go === 'moves') { document.getElementById('modal').hidden = true; if (window.VillageRaids) window.VillageRaids[d.go](); return; }
       if (d.go === 'welcome') { V.welcomeBox(); return; }
@@ -155,5 +155,5 @@
   /* language or sound changed from the settings screen: stay there */
   document.addEventListener('click', e => { if (current === 'settings' && e.target.closest('[data-lang],[data-sound]')) setTimeout(settings, 0); });
 
-  window.VillageMenu = { line: n => { const [title, text] = logLine(n); return title + ': ' + text.replace(/<[^>]+>/g, ''); }, open: menu, badge: () => G.incoming().length + G.unread + Object.values(G.state.items).reduce((a, b) => a + b, 0) + G.heroInfo().pts + G.feats().filter(f => f.done && !f.claimed).length };
+  window.VillageMenu = { go: k => { if (screens[k]) { current = k; screens[k](); } }, line: n => { const [title, text] = logLine(n); return title + ': ' + text.replace(/<[^>]+>/g, ''); }, open: menu, badge: () => G.incoming().length + G.unread + Object.values(G.state.items).reduce((a, b) => a + b, 0) + G.heroInfo().pts + G.feats().filter(f => f.done && !f.claimed).length };
 })();

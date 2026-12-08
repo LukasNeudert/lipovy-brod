@@ -19,11 +19,15 @@
   const pname = p => p === 'home' || !p ? t('village') : D.TOWNS[p] ? t(D.TOWNS[p].name) : (h => h ? esc(h.name) : '?')((G.state.hams || {})[p]);
   const many = () => G.places().length > 1;
   const bringBtn = c => window.VillageRealm ? window.VillageRealm.bringBtn(c) : '';
+  /* what the land gives a small village: icons with percentages (long: with words) */
+  const TBI = { wood: 'wood', stone: 'stone', silver: 'silver', food: 'food', cart: 'speed', build: 'hammer' };
+  const tbHtml = (tb, long) => !tb ? '' : Object.keys(TBI).filter(k => tb[k]).map(k => '<span class="tb' + (tb[k] < 0 ? ' bad' : '') + '" title="' + t('tb_' + k) + '">' + icon(TBI[k]) + (tb[k] > 0 ? '+' : '−') + Math.abs(Math.round(tb[k] * 100)) + ' %' + (long ? ' ' + t('tb_' + k) : '') + '</span>').join('') +
+    (tb.coast ? '<span class="tb" title="' + t('tbCoastT') + '"><img class="ic" src="art/ui/m-ship.png" alt="">' + (long ? t('tbCoast') : '') + '</span>' : '');
   const lackText = c => c.why === 'lacking' && c.need ? t('lackOf') + ' ' + Object.keys(c.need).map(k => icon(k) + num(c.need[k])).join(' ') : t(c.why, c);   // which resource is short, and by how much
   const $ = id => document.getElementById(id);
   let lang = G.state.lang || ((navigator.language || 'en').toLowerCase().startsWith('cs') ? 'cs' : 'en');
   let open = null, toastTimer = 0, sig = '', scale = 1, zoom = innerHeight > innerWidth ? 1 : window.TOWN !== 'home' ? 1.15 : 1.5, panX = 0,   /* a phone held upright already sees the map large */ panY = 0, drag = null;
-  const ARTV = '?v=80', touches = new Map();   // ARTV: bump when pictures change so browsers fetch the new ones
+  const ARTV = '?v=90', touches = new Map();   // ARTV: bump when pictures change so browsers fetch the new ones
   let lastBuildings = '';
   let viewed = false;
   const shown = {};   // which picture each plot showed last time, so only a newly finished building fades in
@@ -262,8 +266,8 @@
       }
       if (mv.by.size > top.length) html += '<p class="desc">' + t('andMore', { n: mv.by.size - top.length }) + '</p>';
     }
-    if (many()) html += '<p class="desc">' + t('armyRealm', { n: num(st.army) }) + '</p><div class="acts2"><button class="mini" data-rmove="' + G.cur + '">' + t('moveArmy') + '</button><button class="mini" data-realm>' + t('realm') + '</button></div>';
-    $('sheet').innerHTML = html + '<div class="menu"><button data-moves>' + t('moves') + '</button><button data-farm>' + t('farm') + '</button><button data-region>' + t('openMap') + '</button></div>';
+    if (many()) html += '<p class="desc">' + t('armyRealm', { n: num(st.army) }) + '</p><div class="acts2"><button class="mini" data-rmove="' + G.cur + '">' + t('moveArmy') + '</button><button class="mini" data-realm>' + t('pan') + '</button></div>';
+    $('sheet').innerHTML = html + '<div class="menu"><button data-moves>' + t('moves') + '</button><button data-farm>' + t('farmH') + '</button><button data-region>' + t('openMap') + '</button></div>';
     $('modal').hidden = false;
   }
   function researchHtml() {
@@ -387,7 +391,7 @@
   /* ---------- loop ---------- */
   let incN = 0, agoAt = 0; const warned = new Set();
   const sign = () => { const s = G.state; return [lang, open, JSON.stringify(s.army), s.train.length, open ? Object.keys(D.UNITS).map(k => G.canRecruit(k).ok ? 1 : 0).join('') + G.powerOf(s.army) + (open === 'market' ? D.RES.map(k => s.res[k] >= G.tradeLot() ? 1 : 0).join('') : '') : '', JSON.stringify(s.lv), window.VillageMenu ? window.VillageMenu.badge() : 0, JSON.stringify(s.tech), s.study && s.study.id, open === 'smithy' ? Object.keys(D.RESEARCH).map(id => G.techInfo(id).ok ? 1 : 0).join('') : '', s.job && s.job.id, JSON.stringify(s.jobs), JSON.stringify(s.towns), s.task, D.ORDER.map(id => G.check(id).ok ? 1 : 0).join('')].join('|'); };
-  function render() { hud(); drawMap(); drawPanel(); sig = sign(); $('listBtn').innerHTML = t('menu') + (window.VillageMenu && window.VillageMenu.badge() ? '<em>' + window.VillageMenu.badge() + '</em>' : ''); $('regionBtn').innerHTML = t('region') + (incN ? '<em class="alarm">' + incN + '</em>' : ''); document.documentElement.lang = lang; }
+  function render() { hud(); drawMap(); drawPanel(); sig = sign(); $('listBtn').innerHTML = t('menu') + (window.VillageMenu && window.VillageMenu.badge() ? '<em>' + window.VillageMenu.badge() + '</em>' : ''); $('regionBtn').innerHTML = t('region') + (incN ? '<em class="alarm">' + incN + '</em>' : ''); $('panBtn').innerHTML = '<img src="art/events/estate.jpg' + ARTV + '" alt=""><b>' + t('pan') + '</b>' + (incN ? '<em class="alarm">' + incN + '</em>' : ''); document.documentElement.lang = lang; }
   function tick() {
     if (document.hidden) return;
     const finished = G.sync();
@@ -405,7 +409,7 @@
     if (beaten) { toast(beaten === 1 ? t('farmBeat1', { b: t(beatenAt) }) : t('farmBeatN', { n: beaten })); snd('horn'); }
     const inc = G.incoming();   // an attack seen coming: say it once, and keep a red mark on the map button while it lasts
     for (const x of inc) { const key = x.bot + ':' + x.at; if (!warned.has(key)) { warned.add(key); if (x.at - Date.now() > 5000) { const b = D.BOTS.find(y => y.id === x.bot); toast(t(x.noble ? 'incToastN' : x.kind === 'raid' && many() ? 'incToastAt' : 'incToast', { who: b.who, t: clock(x.at - Date.now()), b: x.kind === 'raid' ? pname(x.target) : '' })); snd('horn'); } } }
-    if (inc.length !== incN) { incN = inc.length; $('regionBtn').innerHTML = t('region') + (incN ? '<em class="alarm">' + incN + '</em>' : ''); }
+    if (inc.length !== incN) { incN = inc.length; render(); }
     if (!demo && !G.state.welcomed && $('modal').hidden) { if (G.state.task === 0 && G.state.lv.hall === 0) welcomeBox(); else G.welcomed(); }
     else if (!dailySeen && $('modal').hidden && G.dailyInfo().available) dailyBox();   // once a day, after any other message has been closed
     hud();
@@ -413,7 +417,7 @@
     document.querySelectorAll('[data-until]').forEach(el => { el.textContent = clock(Number(el.dataset.until) - now); });
     if (now - agoAt > 5000) { agoAt = now; document.querySelectorAll('[data-ago]').forEach(el => { const x = ago(Number(el.dataset.ago)); if (el.textContent !== x) el.textContent = x; }); }
     document.querySelectorAll('.prog i[data-from]').forEach(el => { const a = Number(el.dataset.from), b = Number(el.dataset.to); el.style.width = Math.min(100, (now - a) / (b - a) * 100) + '%'; });
-    if ((window.VillageRaids && window.VillageRaids.open) || ((r => r && !r.hidden)($('region')))) return;   // the village is covered by a full-screen layer: nothing of it needs redrawing (closing the layer redraws it)
+    if ((window.VillageRaids && window.VillageRaids.open) || (window.VillagePan && window.VillagePan.isOpen) || ((r => r && !r.hidden)($('region')))) return;   // the village is covered by a full-screen layer: nothing of it needs redrawing (closing the layer redraws it)
     if (sign() !== sig) render();
     else if (open) { const s = G.state, c = G.cost(open, Math.min(G.maxLevel(open), s.lv[open] + 1)), row = document.querySelector('#panel .cost'); if (row && !townJob()) row.innerHTML = costRow(c, s); }
   }
@@ -439,7 +443,7 @@
   stage.addEventListener('dblclick', e => zoomAt(zoom > 1.6 ? 1 / zoom : 1.8, e.clientX, e.clientY));
   document.addEventListener('click', e => {
     if (drag && drag.moved > 6) return;
-    const el = e.target.closest('[data-open],[data-close],[data-up],[data-shut],[data-lang],[data-reset],[data-wipe],[data-rec],[data-region],[data-trade],[data-daily],[data-event],[data-study],[data-sound],[data-qstep],[data-qmax],[data-army],[data-welcome],[data-unit],[data-farm],[data-moves],[data-realm],#task,#listBtn,#testBtn,#townBtn,#eventBtn');
+    const el = e.target.closest('[data-open],[data-close],[data-up],[data-shut],[data-lang],[data-reset],[data-wipe],[data-rec],[data-region],[data-trade],[data-daily],[data-event],[data-study],[data-sound],[data-qstep],[data-qmax],[data-army],[data-welcome],[data-unit],[data-farm],[data-moves],[data-realm],#task,#listBtn,#testBtn,#townBtn,#eventBtn,#panBtn');
     if (!el) { if (e.target === $('modal')) $('modal').hidden = true; return; }
     if (el.id === 'listBtn') { if (window.VillageMenu) window.VillageMenu.open(); else drawList(); return; }
     if (el.id === 'testBtn') { drawTest(); return; }
@@ -454,7 +458,7 @@
     if (el.dataset.qstep) { const [u, d] = el.dataset.qstep.split(':'); qty[u] = Math.max(1, Math.min(Math.max(1, G.maxRecruit(u)), (qty[u] || 1) + Number(d))); drawPanel(); return; }
     if (el.dataset.qmax) { qty[el.dataset.qmax] = Math.max(1, G.maxRecruit(el.dataset.qmax)); drawPanel(); return; }
     if ('army' in el.dataset) { drawArmy(); return; }
-    if ('realm' in el.dataset) { if (window.VillageHam) window.VillageHam.list(); return; }
+    if ('realm' in el.dataset || el.id === 'panBtn') { if (window.VillagePan) { $('modal').hidden = true; window.VillagePan.open(); } return; }
     if ('farm' in el.dataset) { if (window.VillageRaids) { $('modal').hidden = true; window.VillageRaids.farm(); } return; }
     if ('moves' in el.dataset) { if (window.VillageRaids) { $('modal').hidden = true; window.VillageRaids.moves(el.dataset.moves || ''); } return; }
     if (el.dataset.unit) { drawUnit(el.dataset.unit); return; }
@@ -485,7 +489,7 @@
   function nextTown() { const all = ['home'].concat(Object.keys(D.TOWNS).filter(k => G.state.towns[k])); return all[(all.indexOf(TOWN) + 1) % all.length]; }
   /* switch to another settlement: the same page with its pictures (the game itself is saved, so nothing is lost) */
   function goTown(town) { G.save(); const q = new URLSearchParams(location.search); if (town === 'home') q.delete('town'); else q.set('town', town); q.delete('view'); location.href = location.pathname + (q.toString() ? '?' + q : ''); }
-  window.VillageGame = { G, t, num, icon, clock, dur, toast, render, goTown, costRow, TOWN, uimg, unitChips, ARTV, drawList, drawArmy, welcomeBox, reportBox, ago, agoEl, unitStats, short, snd, pname, esc, many, bringBtn, lackText, get lang() { return lang; } };   // shared with region.js
+  window.VillageGame = { G, t, num, icon, clock, dur, toast, render, goTown, costRow, TOWN, uimg, unitChips, ARTV, drawList, drawArmy, welcomeBox, reportBox, ago, agoEl, unitStats, short, snd, pname, esc, many, bringBtn, lackText, tbHtml, get lang() { return lang; } };   // shared with region.js
   fit(); render();
   const a = G.away; if (a) awayBox(a);
   setInterval(tick, 500);

@@ -57,7 +57,7 @@
   function cards() {
     if (!G.has(fFrom)) fFrom = 'home';
     const fi = G.farmInfo(fFrom), s = G.farmSummary();
-    $('ftitle').textContent = t('farm');
+    $('ftitle').textContent = t('farmH');
     $('ffrom').hidden = !V.many();   // with one village there is nothing to choose
     if (V.many()) $('ffrom').innerHTML = '<label>' + t('fromL') + ' <select class="fsel" data-ffrom>' + G.settlements().map(p => '<option value="' + p.id + '"' + (p.id === fFrom ? ' selected' : '') + '>' + V.pname(p.id) + ' · ' + num(p.men) + ' ⚔</option>').join('') + '</select></label><span>' + t('farmFromHint') + '</span>';
     $('fsum').innerHTML = '<b>' + t('parties', { n: num(fi.n), m: num(fi.max) }) + '</b> · ' + t('farmHour', { n: num(s.n) }) + (s.n ? ' ' + res3(s) + (s.d ? ' · <span class="bad">' + t('lost', { n: num(s.d) }) + '</span>' : ' · ' + t('noLoss')) : '') + (s.rep ? ' · ↻ ' + t('repCount', { n: s.rep }) : '');

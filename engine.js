@@ -17,8 +17,18 @@
        whole realm at a time, only against a village older than `age`, only while you keep at least `keep` small villages, each
        won attack lowers loyalty by `drop`, loyalty grows back by `regen` an hour, the next attack comes after `again` hours,
        a held-off attack ends the attempt and nobody tries again for `rest`. on: false switches the whole thing off. */
-    take: { on: true, age: 24 * 3600000, keep: 2, level: 6, chance: .25, drop: [18, 28], regen: 2, again: [5, 8], rest: 24 * 3600000 }
+    take: { on: true, age: 24 * 3600000, keep: 2, level: 6, chance: .25, drop: [18, 28], regen: 2, again: [5, 8], rest: 24 * 3600000 },
+    /* Where a small village stands matters. The screen reads the land around the spot from the map picture (shares of forest,
+       rock, snow, water, open fields and sand within `radius` map pixels, and the share of water in the wider `wide` circle) and
+       terrain() turns them into bonuses that are fixed when the village is founded: each bonus is weight x share, rounded to
+       `step`, never above `max`; only the `keep` strongest count; together they give at most `sum` and at least `least` (so no
+       spot is useless and none absurd). Barren land (snow, sand) feeds worse: food may go down to `foodMin`. A village with
+       water at its door and the open sea around it is a coastal village: ships may lie there. */
+    land: { radius: 300, wide: 900, step: .05, max: .4, keep: 3, sum: .7, least: .2, foodMin: -.2, coast: [.12, .3],
+      w: { wood: { forest: 1.1, field: .1 }, stone: { rock: .6, sand: .15 }, silver: { snow: .9, rock: .15 }, food: { field: .4, water: .7 }, cart: { water: .7, sand: .3, field: .1 }, build: { field: .4, sand: .2 } } },
+    reach: 20                                       // "within easy reach" for the founding panel: minutes of infantry on the march
   };
+  const LANDS = ['forest', 'rock', 'snow', 'water', 'field', 'sand'], TB = ['wood', 'stone', 'silver', 'food', 'cart', 'build'];
   const PACE = .9, INTEL = 2 * 3600000, FARM_BUCKET = 300000, PARTY_CAP = 3000;   // seconds per map pixel for infantry; how long a look at a place stays fresh; raid summary grain; most parties ever
   /* steep growth up to level 12, gentler after it, so levels 20 and 30 stay reachable */
   const steps = (level, early, late) => Math.pow(early, Math.min(level, 12) - 1) * Math.pow(late, Math.max(0, level - 12));
@@ -29,7 +39,7 @@
       lv: Object.fromEntries(D.ORDER.map(id => [id, 0])), job: null, task: 0, created: time, lang: null,
       army: Object.fromEntries(Object.keys(D.UNITS).map(u => [u, 0])), train: [], region: { nodes: {}, marches: [] }, towns: {}, jobs: {},
       tech: Object.fromEntries(Object.keys(D.RESEARCH).map(id => [id, 0])), study: null, daily: { day: 0, streak: 0 },
-      stats: {}, log: [], items: {}, tribe: null, name: '', hams: {}, trips: [], hamSeq: 0, hauls: [], shifts: [], farm: { A: { spear: 10 }, B: { lcav: 10 } }, farmLog: [] };
+      stats: {}, log: [], items: {}, tribe: null, name: '', hams: {}, trips: [], hamSeq: 0, hauls: [], shifts: [], farm: { A: { spear: 10 }, B: { lcav: 10 } }, farmLog: [], fav: {} };
   }
 
   function create(options = {}) {
@@ -97,7 +107,7 @@
     const workers = (id, level) => (D.BUILDINGS[id].workers || 0) * level;
     const beds = lv => 6 + curve(D.BUILDINGS.houses.beds, lv.houses) + curve(D.BUILDINGS.phouses.beds, lv.phouses) + curve(D.BUILDINGS.mhouses.beds, lv.mhouses) + curve(D.BUILDINGS.dhouses.beds, lv.dhouses) + hamSum(s => s.b === 'hhouses' ? curve(HB.hhouses.beds, s.lv) : 0);
     /* food for the whole realm; the delta's salt works make every store of food go further */
-    const feeds = lv => Math.round((curve(D.BUILDINGS.mpasture.feeds, lv.mpasture) + 8 + Math.round((curve(D.BUILDINGS.farm.feeds, lv.farm) + curve(D.BUILDINGS.fishery.feeds, lv.fishery)) * (1 + .1 * lv.windmill)) + curve(D.BUILDINGS.pdock.feeds, lv.pdock) + curve(D.BUILDINGS.dfish.feeds, lv.dfish) + hamSum(s => s.b === 'hfarm' ? curve(HB.hfarm.feeds, s.lv) : 0)) * (1 + .02 * lv.dsalt));
+    const feeds = lv => Math.round((curve(D.BUILDINGS.mpasture.feeds, lv.mpasture) + 8 + Math.round((curve(D.BUILDINGS.farm.feeds, lv.farm) + curve(D.BUILDINGS.fishery.feeds, lv.fishery)) * (1 + .1 * lv.windmill)) + curve(D.BUILDINGS.pdock.feeds, lv.pdock) + curve(D.BUILDINGS.dfish.feeds, lv.dfish) + hamFood()) * (1 + .02 * lv.dsalt));
     const storage = (hall, depot) => Math.round(600 * steps(hall + 1, 1.6, 1.28) * (1 + .5 * depot) / 50) * 50;   // the home village's own storehouse
     const levelCap = hall => 2 + hall * 2;
     const totem = kind => state.tribe && state.tribe.totem === kind ? 1 + .08 + .01 * state.tribe.level : 1;   // the tribe's shared bonus
@@ -114,9 +124,33 @@
     const hamList = () => Object.keys(hams()).map(id => hams()[id]);
     const hamSum = f => hamList().reduce((a, h) => a + h.slots.reduce((x, s) => x + (s ? f(s) : 0), 0), 0);
     const hamLv = b => hamSum(s => s.b === b ? s.lv : 0);
+    /* what the land gives a small village (see RULE.land): a factor for one of wood / stone / silver / food / cart / build */
+    const tbx = (h, k) => 1 + ((h && h.tb && h.tb[k]) || 0);
+    const hamFood = () => hamList().reduce((a, h) => a + Math.round(h.slots.reduce((x, s) => x + (s && s.b === 'hfarm' ? curve(HB.hfarm.feeds, s.lv) : 0), 0) * tbx(h, 'food')), 0);
+    function terrain(sh) {
+      const L = RULE.land, s = {}, raw = {}, out = {}; let all = 0;
+      for (const k of LANDS) { s[k] = Math.max(0, Number((sh || {})[k]) || 0); all += s[k]; }
+      if (all > 0) for (const k of LANDS) s[k] /= all;
+      const water = Math.min(s.water, .3), r5 = v => Math.round(v / L.step) * L.step;
+      for (const k of TB) { let v = 0; for (const l of Object.keys(L.w[k])) v += L.w[k][l] * (l === 'water' ? water : s[l]); raw[k] = v; }
+      const barren = Math.max(0, s.snow + .6 * s.sand - .25);   // snow and sand feed nobody
+      raw.food -= barren * .8;
+      const top = TB.filter(k => raw[k] > 0).sort((a, b) => raw[b] - raw[a]).slice(0, L.keep);
+      for (const k of top) { const v = Math.min(L.max, r5(raw[k])); if (v >= 2 * L.step) out[k] = v; }
+      const sum = () => Object.keys(out).reduce((a, k) => a + Math.max(0, out[k]), 0);
+      while (sum() > L.sum + 1e-9) { const k = Object.keys(out).sort((a, b) => out[b] - out[a])[0]; out[k] = r5(out[k] - L.step); }
+      const best = top[0] || 'build';
+      while (sum() < L.least - 1e-9) out[best] = r5((out[best] || 0) + L.step);
+      if (raw.food < 0 && !out.food) { const v = Math.max(L.foodMin, r5(raw.food)); if (v <= -2 * L.step) out.food = v; }
+      for (const k of Object.keys(out)) out[k] = Math.round(out[k] * 100) / 100;
+      if (s.water >= L.coast[0] && (Number((sh || {}).sea) || 0) >= L.coast[1]) out.coast = 1;
+      return out;
+    }
+    const isCoast = p => p === 'port' || !!(hams()[p] && hams()[p].tb && hams()[p].tb.coast);   // where ships may lie
+    const stageOf = h => { const f = hamShape(h); return f.wall >= 7 || f.n >= 7 ? 3 : f.wall >= 3 || f.n >= 4 ? 2 : 1; };   // how big a small village looks on the map
     const hamOut = (b, lv) => lv ? Math.round(HB[b].out * lv * Math.pow(1.22, lv - 1)) : 0;
     const hamCost = (b, lv) => Object.fromEntries(Object.entries(HB[b].cost).map(([k, v]) => [k, Math.round(v * Math.pow(1.55, lv - 1) / 5) * 5]));
-    const hamSecs = (b, lv) => Math.max(3, Math.round(HB[b].secs * Math.pow(1.6, lv - 1) / tech('r_masonry')));
+    const hamSecs = (b, lv, h) => Math.max(3, Math.round(HB[b].secs * Math.pow(1.6, lv - 1) / tech('r_masonry') / tbx(h, 'build')));
     const hamMax = () => Math.floor((state.lv.hall + 1) / 2);
     const hamCount = () => hamList().length + trips().length;
     const hamFoundCost = () => { const k = Math.pow(1.6, hamCount()), r = v => Math.round(v * k / 100) * 100; return { wood: r(2500), stone: r(2500), silver: r(1500) }; };
@@ -172,7 +206,7 @@
     }
     const cartsOut = p => { let n = 0; for (const h of hauls()) if (h.from === p) n += h.carts; return n; };
     const onWayTo = p => { const r = { wood: 0, stone: 0, silver: 0 }; for (const h of hauls()) if (h.to === p && !h.done) for (const k of D.RES) r[k] += h.res[k] || 0; return r; };
-    const cartSecs = (a, b) => Math.max(30, Math.round(distance(a, b) * PACE * RULE.cartPace / wayBonus(false)));
+    const cartSecs = (a, b) => Math.max(30, Math.round(distance(a, b) * PACE * RULE.cartPace / wayBonus(false) / tbx(hams()[a], 'cart')));   // carts of a village by the water roll faster
     const slowest = units => { let f = 0; for (const u of Object.keys(units)) if (units[u] > 0 && D.SPEED[u] > f) f = D.SPEED[u]; return Math.max(.4, f); };
     const walkSecs = (a, b, units) => Math.max(30, Math.round(distance(a, b) * PACE * slowest(units) / wayBonus(false)));
     const foundFrom = (x, y) => { let best = null, d = 0; for (const p of placesOf()) if (armyOf(p).noble > 0) { const o = posOf(p), q = Math.hypot(o.x - x, o.y - y); if (!best || q < d) { best = p; d = q; } } return best || cur; };
@@ -534,7 +568,7 @@
         for (const m of home) {
           const res = m.result; res.at = m.backAt;
           const o = m.from && hasPlace(m.from) ? m.from : 'home', A = armyOf(o), R = storeOf(o), cap = caps[o] || (caps[o] = capOf(o) * 1.5);   // survivors and loot return where the party left from
-          for (const u of Object.keys(m.left)) (D.UNITS[u].ship && o !== 'port' && state.towns.port ? armyOf('port') : A)[u] += m.left[u];
+          for (const u of Object.keys(m.left)) (D.UNITS[u].ship && !isCoast(o) && state.towns.port ? armyOf('port') : A)[u] += m.left[u];
           for (const k of Object.keys(res.loot)) R[k] = Math.max(R[k], Math.min(cap, R[k] + res.loot[k]));
           if (o !== 'home') res.from = o;
           if (!res.scout) {
@@ -581,7 +615,7 @@
     /* what one settlement makes in an hour: its own buildings; the people's tax is paid in the home village */
     function rateOf(p, lv, eff, folk, mu) {
       const rate = { wood: 0, stone: 0, silver: 0 }, h = hams()[p];
-      if (h) { for (const x of h.slots) if (x && HB[x.b].makes) rate[HB[x.b].makes] += hamOut(x.b, x.lv) * eff; }
+      if (h) { for (const x of h.slots) if (x && HB[x.b].makes) rate[HB[x.b].makes] += hamOut(x.b, x.lv) * eff * tbx(h, HB[x.b].makes); }   // the land it stands on helps
       else for (const id of MAKERS[p] || []) rate[D.BUILDINGS[id].makes] += output(id, lv[id]) * eff * (id === 'ptrade' ? 1 + .05 * lv.plight : 1);   // the lighthouse brings more merchant ships
       for (const k of D.RES) rate[k] *= mu.m[k];
       if (p === 'home') rate.silver += folk * (TAX + lv.tavern);
@@ -667,8 +701,8 @@
         const tr = trips()[i]; if (tr.arriveAt > time) continue;
         state.hamSeq = (state.hamSeq || 0) + 1;
         const id = 'v' + state.hamSeq, name = D.HAM.names[(state.hamSeq - 1) % D.HAM.names.length] + (state.hamSeq > D.HAM.names.length ? ' ' + Math.ceil(state.hamSeq / D.HAM.names.length) : '');
-        hams()[id] = { id, x: tr.x, y: tr.y, land: tr.land, name, slots: Array(D.HAM.slots).fill(null), job: null, at: tr.arriveAt };
-        trips().splice(i, 1); stat('founded'); tell({ kind: 'ham', what: 'founded', ham: id, name, at: tr.arriveAt });
+        hams()[id] = { id, x: tr.x, y: tr.y, land: tr.land, name, slots: Array(D.HAM.slots).fill(null), job: null, at: tr.arriveAt }; if (tr.tb) hams()[id].tb = tr.tb;
+        trips().splice(i, 1); rev++; stat('founded'); tell({ kind: 'ham', what: 'founded', ham: id, name, at: tr.arriveAt });
       }
       moveStep(time);
       marchStep(time);
@@ -744,7 +778,7 @@
     function shiftCheck(from, to, want, hero) {
       if (!hasPlace(from) || !hasPlace(to) || from === to) return { ok: false, why: 'pickSome' };
       const A = armyOf(from), units = {}; let n = 0;
-      for (const u of UKEYS) { const k = Math.max(0, Math.min(A[u], Math.floor(Number((want || {})[u]) || 0))); if (!k) continue; if (D.UNITS[u].ship) return { ok: false, why: 'shipsStay' }; units[u] = k; n += k; }
+      for (const u of UKEYS) { const k = Math.max(0, Math.min(A[u], Math.floor(Number((want || {})[u]) || 0))); if (!k) continue; if (D.UNITS[u].ship && !isCoast(to)) return { ok: false, why: 'shipsStay' }; units[u] = k; n += k; }   // ships sail only to the harbour or to a village on the coast
       hero = !!hero && heroAt() === from && heroFit() && !heroAway();
       if (!n && !hero) return { ok: false, why: 'pickSome' };
       return { ok: true, units, hero, secs: walkSecs(from, to, n ? units : { lcav: 1 }) };
@@ -776,6 +810,55 @@
       }
       if (moved) rev++;
     }
+
+    /* ---- what the "Panství" screen asks about every settlement ---- */
+    let awayRev = -1, awayOut = null;
+    function awayBy() {   // soldiers out on raids, by the settlement they left from (one pass per change, not per question)
+      if (awayRev === rev && awayOut) return awayOut;
+      const o = {};
+      for (const m of state.region.marches) { const p = m.from && hasPlace(m.from) ? m.from : 'home', a = o[p] || (o[p] = { n: 0, parties: 0, units: {} }), u = m.left || m.sent; a.parties++; for (const k in u) if (u[k]) { a.units[k] = (a.units[k] || 0) + u[k]; a.n += u[k]; } }
+      awayRev = rev; return awayOut = o;
+    }
+    const SOLDIER = u => { const U = D.UNITS[u]; return !U.ship && !U.noble && !U.ram; };
+    const hamMaxRec = (id, x, u) => { const U = D.UNITS[u]; return !x || !(HB[x.b].trains || []).includes(u) || x.lv < U.need ? 0 : Math.max(0, Math.min(500, Math.floor(state.people) - 4, ...Object.keys(U.cost).map(k => Math.floor(storeOf(id)[k] / U.cost[k])))); };
+    /* recruiting in one settlement: n in the queue, when the queue ends, whether a soldiers' building stands idle (`free`) and
+       whether it could start training right now from the settlement's own stock (`can`) */
+    function trainInfo(p) {
+      const h = hams()[p]; let n = 0, end = 0, free = false, can = false;
+      if (h) {
+        h.slots.forEach(x => { if (!x || !HB[x.b].trains) return; const q = x.train || []; n += q.length; if (q.length) end = Math.max(end, q[q.length - 1].endAt); else { free = true; if (HB[x.b].trains.some(u => hamMaxRec(p, x, u) > 0)) can = true; } });
+      } else {
+        const mine = UKEYS.filter(u => townOf(D.UNITS[u].at) === p);
+        for (const x of state.train) if (mine.includes(x.type)) { n++; end = Math.max(end, x.endAt); }
+        const ready = mine.filter(u => SOLDIER(u) && state.lv[D.UNITS[u].at] >= D.UNITS[u].need);
+        if (ready.length && !n) { free = true; can = ready.some(u => api.maxRecruit(u) > 0); }
+      }
+      return { n, end, free, can };
+    }
+    /* building in one settlement: is the queue idle, the cheapest thing it could start right now (`can`), and the cheapest thing
+       that fits under its roof but that it cannot pay (`lack`, with what is missing) */
+    function buildInfo(p) {
+      const h = hams()[p], R = storeOf(p), cap = capOf(p); let can = null, lack = null;
+      const sumOf = c => Object.values(c).reduce((a, b) => a + b, 0);
+      const offer = (what, to, cost) => {
+        if (Object.keys(cost).some(k => cost[k] > cap)) return;
+        const need = lackOf(R, cost), miss = sumOf(need), all = sumOf(cost);
+        if (!miss) { if (!can || all < can.sum) can = { what, to, cost, sum: all }; }
+        else if (!lack || miss < lack.miss) lack = { what, to, cost, need, miss };
+      };
+      if (h) {
+        if (h.job) return { idle: false, can: null, lack: null };
+        h.slots.forEach(x => { if (x && x.lv < D.HAM.max) offer(x.b, x.lv + 1, hamCost(x.b, x.lv + 1)); });
+        if (h.slots.some(x => !x)) for (const b of Object.keys(HB)) if (!HB[b].one || !h.slots.some(x => x && x.b === b)) offer(b, 1, hamCost(b, 1));
+      } else {
+        if (jobOf(p)) return { idle: false, can: null, lack: null };
+        for (const id of D.ORDER) { if (townOf(id) !== p) continue; const c = check(id); if (c.ok || c.why === 'lacking') offer(id, state.lv[id] + 1, cost(id, state.lv[id] + 1)); }
+      }
+      return { idle: true, can, lack };
+    }
+    /* the soldiers' buildings one recruiting template speaks to: 'barr' = barracks and hunters' lodge, 'stable' = stables */
+    const recKind = u => D.UNITS[u].kind === 'cav' ? 'stable' : 'barr';
+    const recTpl = () => { const d = { barr: { u: 'spear', n: 10 }, stable: { u: 'lcav', n: 5 } }, tp = state.recTpl || (state.recTpl = d); for (const k of Object.keys(d)) if (!tp[k] || !D.UNITS[tp[k].u] || !SOLDIER(tp[k].u) || recKind(tp[k].u) !== k) tp[k] = d[k]; return tp; };
 
     const started = now(), gap = started - state.at, total = () => { const r = { wood: 0, stone: 0, silver: 0 }; for (const p in state.stores) for (const k of D.RES) r[k] += state.stores[p][k] || 0; return r; }, before = total(), peopleBefore = state.people;
     const finishedAway = sync(started);
@@ -944,9 +1027,9 @@
       hamView(id) {
         const h = hams()[id]; if (!h) return null;
         const f = hamShape(h);
-        return { h, res: storeOf(id), cap: capOf(id), army: armyOf(id), wall: f.wall, loy: Math.round(hamLoy(h, now())), hidden: hiddenOf(id), job: h.job, slots: h.slots.map(x => x ? { b: x.b, lv: x.lv, tier: x.lv >= 8 ? 3 : x.lv >= 4 ? 2 : 1, out: HB[x.b].makes ? hamOut(x.b, x.lv) : 0, outNext: HB[x.b].makes ? hamOut(x.b, x.lv + 1) : 0, train: x.train || [],
-          next: x.lv < D.HAM.max ? { cost: hamCost(x.b, x.lv + 1), secs: hamSecs(x.b, x.lv + 1) } : null } : null),
-          options: Object.keys(HB).filter(b => !HB[b].one || !h.slots.some(x => x && x.b === b)).map(b => ({ b, cost: hamCost(b, 1), secs: hamSecs(b, 1) })) };
+        return { h, tb: h.tb || null, coast: isCoast(id), stage: stageOf(h), res: storeOf(id), cap: capOf(id), army: armyOf(id), wall: f.wall, loy: Math.round(hamLoy(h, now())), hidden: hiddenOf(id), job: h.job, slots: h.slots.map(x => x ? { b: x.b, lv: x.lv, tier: x.lv >= 8 ? 3 : x.lv >= 4 ? 2 : 1, out: HB[x.b].makes ? Math.round(hamOut(x.b, x.lv) * tbx(h, HB[x.b].makes)) : 0, outNext: HB[x.b].makes ? Math.round(hamOut(x.b, x.lv + 1) * tbx(h, HB[x.b].makes)) : 0, feeds: x.b === 'hfarm' ? Math.round(curve(HB.hfarm.feeds, x.lv) * tbx(h, 'food')) : 0, train: x.train || [],
+          next: x.lv < D.HAM.max ? { cost: hamCost(x.b, x.lv + 1), secs: hamSecs(x.b, x.lv + 1, h) } : null } : null),
+          options: Object.keys(HB).filter(b => !HB[b].one || !h.slots.some(x => x && x.b === b)).map(b => ({ b, cost: hamCost(b, 1), secs: hamSecs(b, 1, h) })) };
       },
       /* settlers set out for a free spot (x, y in map pixels; the screen has checked it is dry land) */
       /* settlers leave from the nearest settlement that has a nobleman to lead them (it also pays for the journey) */
@@ -961,13 +1044,14 @@
         const c = hamFoundCost(); if (Object.keys(c).some(k => R[k] < c[k])) return { ok: false, why: 'lacking', at: from, need: lackOf(R, c) };
         return { ok: true, from };
       },
-      foundHam(x, y, land) {
+      foundHam(x, y, land, shares) {
         sync();
         const c = api.canFoundHam(x, y); if (!c.ok) return c;
         if (!D.HAM.lands.includes(land)) return { ok: false, why: 'pickSome' };
         const cost = hamFoundCost(), R = storeOf(c.from); for (const k of Object.keys(cost)) R[k] -= cost[k];
         armyOf(c.from).noble--;
-        trips().push({ x: Math.round(x), y: Math.round(y), land, startAt: now(), arriveAt: now() + api.foundSecs(x, y) * 1000 });
+        const tr = { x: Math.round(x), y: Math.round(y), land, from: c.from, startAt: now(), arriveAt: now() + api.foundSecs(x, y) * 1000 }; if (shares) tr.tb = terrain(shares);   // the land's bonuses are fixed now
+        trips().push(tr); rev++;
         save(); return { ok: true };
       },
       hamBuild(id, slot, b) {
@@ -982,7 +1066,7 @@
         if (Object.keys(cost).some(k => cost[k] > cap)) return { ok: false, why: 'hamNeedStore' };
         if (Object.keys(cost).some(k => R[k] < cost[k])) return { ok: false, why: 'lacking', at: id, need: lackOf(R, cost) };
         for (const k of Object.keys(cost)) R[k] -= cost[k];
-        h.job = { slot, b: what, to, startAt: now(), endAt: now() + hamSecs(what, to) * 1000 };
+        h.job = { slot, b: what, to, startAt: now(), endAt: now() + hamSecs(what, to, h) * 1000 };
         save(); return { ok: true };
       },
       hamRaze(id, slot) {
@@ -1160,7 +1244,13 @@
          support(place, at)      who can help: every other settlement with soldiers, what it could send, when it would arrive
                                  and whether that is before `at`
          fetchPlan(to, need)     the nearest settlements that can cover { resource: amount } with their free carts
-         cartLoad                what one cart carries */
+         cartLoad                what one cart carries
+         realm()                 settlements() plus what the Panství screen shows (see there): fill, fullIn, going, away, help,
+                                 train, build, threat, fav, and for small villages tb / coast / stage
+         star(place)             toggle a favourite
+         terrain(shares) / landRule / hamTerrain(id, shares) / spotInfo(x, y)   the land under a village (RULE.land)
+         recTpl() / setRecTpl(kind, unit, n) / recruitAll(go)   one recruiting template for every idle barracks and stable
+         surplusPlan(to, keep)   transports that send everything above a reserve to one settlement */
       focus, get cur() { return cur; }, distance, hauls, shifts, haulCheck, shiftCheck, defenceAt, get cartLoad() { return RULE.cart; },
       has: hasPlace, places: placesOf, posOf: p => { const o = posOf(p); return { x: o.x, y: o.y }; },
       travel: (a, b, what) => what === 'cart' ? cartSecs(a, b) : walkSecs(a, b, what || { spear: 1 }),
@@ -1173,6 +1263,67 @@
             job: h ? (h.job ? { id: h.job.b, to: h.job.to, startAt: h.job.startAt, endAt: h.job.endAt } : null) : jobOf(p), training: h ? h.slots.reduce((a, x) => a + (x && x.train ? x.train.length : 0), 0) : state.train.filter(x => townOf(D.UNITS[x.type].at) === p).length,
             loy: h ? Math.round(hamLoy(h, t)) : null, hero: heroAt() === p && !heroAway(), incoming: inc.filter(x => x.kind === 'raid' && x.target === p) };
         });
+      },
+      /* The same list with everything the "Panství" screen shows, one row per settlement:
+         fav (starred), tb (the land's bonuses) / coast / stage (small villages), fill (the fullest resource, 0-1) and fullIn (hours
+         until the first store overflows at the present output; 0 = already full, Infinity = never), going (goods on the way
+         out), away ({ n, parties, units } out on raids), help ({ n, first, units }: reinforcements walking here), train
+         (trainInfo), build (buildInfo), threat (a neighbour's nobleman is working on this village: { bot, at }) */
+      realm() {
+        const rows = api.settlements(), away = awayBy(), going = {}, help = {};
+        for (const h of hauls()) if (!h.done) { const g = going[h.from] || (going[h.from] = { wood: 0, stone: 0, silver: 0 }); for (const k of D.RES) g[k] += h.res[k] || 0; }
+        for (const x of shifts()) { const g = help[x.to] || (help[x.to] = { n: 0, first: x.arriveAt, units: {} }); g.first = Math.min(g.first, x.arriveAt); for (const u of Object.keys(x.units)) { g.units[u] = (g.units[u] || 0) + x.units[u]; g.n += x.units[u]; } }
+        const tk = state.take && hams()[state.take.ham] ? state.take : null, fav = state.fav || {};
+        for (const r of rows) {
+          const h = hams()[r.id]; let fill = 0, fullIn = Infinity;
+          for (const k of D.RES) { fill = Math.max(fill, r.cap ? r.res[k] / r.cap : 0); if (r.res[k] >= r.cap) { if (r.rate[k] > 0) fullIn = 0; } else if (r.rate[k] > 0) fullIn = Math.min(fullIn, (r.cap - r.res[k]) / r.rate[k]); }
+          Object.assign(r, { fav: !!fav[r.id], tb: h ? h.tb || null : null, coast: isCoast(r.id), stage: h ? stageOf(h) : 0, fill: Math.min(1, fill), fullIn, going: going[r.id] || { wood: 0, stone: 0, silver: 0 }, away: away[r.id] || { n: 0, parties: 0, units: {} },
+            help: help[r.id] || { n: 0, first: 0, units: {} }, train: trainInfo(r.id), build: buildInfo(r.id), threat: tk && tk.ham === r.id ? { bot: tk.bot, at: (state.region.nodes[tk.bot] || {}).nextAttack || 0 } : null });
+        }
+        return rows;
+      },
+      star(p) { const f = state.fav || (state.fav = {}); if (f[p]) delete f[p]; else if (hasPlace(p)) f[p] = 1; save(); return !!f[p]; },
+      /* ---- the land under a village ---- */
+      landRule: RULE.land, terrain,
+      /* a village founded (or won) before the land counted gets its bonuses once, from where it stands */
+      hamTerrain(id, shares) { const h = hams()[id]; if (!h || h.tb || !shares) return false; h.tb = terrain(shares); rev++; save(); return true; },
+      /* everything about a spot for a new village except the land itself (the screen reads that from the picture) */
+      spotInfo(x, y) {
+        const from = foundFrom(x, y), wb = wayBonus(false), d = a => Math.hypot(a.x - x, a.y - y), reach = RULE.reach * 60 / PACE * wb;
+        const own = placesOf().map(p => { const dd = d(posOf(p)); return { id: p, dist: Math.round(dd), cart: Math.max(30, Math.round(dd * PACE * RULE.cartPace / wb / tbx(hams()[p], 'cart'))), walk: Math.max(30, Math.round(dd * PACE / wb)) }; }).sort((a, b) => a.dist - b.dist);
+        const bots = D.BOTS.filter(b => !gone(b.id)).map(b => ({ id: b.id, dist: Math.round(d(b)), mood: b.mood, level: botNow(b.id).level, points: botNow(b.id).points })).sort((a, b) => a.dist - b.dist).slice(0, 3);
+        let n = 0, rate = 0; for (const c of CAMPS) if (!c.sea && d(c) <= reach) { n++; for (const k of Object.keys(c.loot)) rate += c.loot[k] / c.regen * 60; }
+        const forts = FORTS.map(f => ({ id: f.id, dist: Math.round(d(f)), sea: !!f.sea, held: !!(state.region.nodes[f.id] || {}).held })).filter(f => f.dist <= 2 * reach).sort((a, b) => a.dist - b.dist).slice(0, 3);
+        return { from, dist: Math.round(d(posOf(from))), secs: api.foundSecs(x, y), own: own.slice(0, 3), bots, camps: { n, rate: Math.round(rate), mins: RULE.reach }, forts, help: own.length ? own[0].walk : 0 };
+      },
+      /* ---- things done in many settlements at once ---- */
+      recTpl: () => JSON.parse(JSON.stringify(recTpl())),
+      setRecTpl(kind, u, n) { const tp = recTpl(); if (!tp[kind] || !D.UNITS[u] || !SOLDIER(u) || recKind(u) !== kind) return; tp[kind] = { u, n: Math.max(1, Math.min(500, Math.floor(Number(n) || 1))) }; save(); },
+      /* the template goes to every soldiers' building that stands idle: as many as the template says, or as many as that
+         settlement can pay and the realm can spare people for. `go` false only tells what would happen. */
+      recruitAll(go) {
+        if (go) sync();
+        const tp = recTpl(), rows = []; let people = Math.floor(state.people) - 4, men = 0;
+        const take = (p, u, max, run) => { const U = D.UNITS[u], R = storeOf(p), n = Math.max(0, Math.min(tp[recKind(u)].n, max, people, ...Object.keys(U.cost).map(k => Math.floor(R[k] / U.cost[k])))); if (n < 1) return 0; if (go) { if (!run(n).ok) return 0; } people -= n; men += n; rows.push({ place: p, u, n }); return n; };
+        for (const p of placesOf()) {
+          const h = hams()[p];
+          if (h) h.slots.forEach((x, i) => { if (!x || !HB[x.b].trains || (x.train && x.train.length)) return; const u = tp[x.b === 'hstable' ? 'stable' : 'barr'].u; if (HB[x.b].trains.includes(u) && x.lv >= D.UNITS[u].need) take(p, u, 500, n => api.hamRecruit(p, i, u, n)); });
+          else if (!trainInfo(p).n) for (const k of ['barr', 'stable']) { const u = tp[k].u, U = D.UNITS[u]; if (townOf(U.at) === p && state.lv[U.at] >= U.need) take(p, u, 500, n => api.recruit(u, n)); }
+        }
+        return { ok: men > 0, men, rows, places: new Set(rows.map(r => r.place)).size };
+      },
+      /* everything above a reserve (a share of each sender's own storage) goes to one settlement, as far as free carts and
+         the room under the target's roof allow; nearest senders first. Returns the transports to send with haul(). */
+      surplusPlan(to, keep = .5) {
+        if (!hasPlace(to)) return { list: [], total: 0 };
+        const T = storeOf(to), cap = capOf(to), way = onWayTo(to), room = {}, list = []; let total = 0;
+        for (const k of D.RES) room[k] = Math.max(0, Math.floor(cap - T[k] - way[k]));
+        for (const q of placesOf().filter(q => q !== to).sort((a, b) => distance(a, to) - distance(b, to))) {
+          const R = storeOf(q), qc = capOf(q), res = {}; let carts = Math.max(0, cartsOf(q) - cartsOut(q)) * RULE.cart, sum = 0;
+          for (const k of D.RES) { const v = Math.max(0, Math.min(Math.floor(R[k] - keep * qc), carts, room[k])); if (v >= 50) { res[k] = v; carts -= v; room[k] -= v; sum += v; } }
+          if (sum) { list.push({ from: q, res, sum, secs: cartSecs(q, to) }); total += sum; }
+        }
+        return { list, total };
       },
       incomingAt: p => incoming().filter(x => x.kind === 'raid' && x.target === p),
       haul(from, to, res) {

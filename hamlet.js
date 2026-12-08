@@ -10,9 +10,13 @@
     plain: [[307, 276], [614, 269], [922, 269], [1221, 276], [238, 603], [576, 611], [960, 611], [1298, 603]],
     forest: [[346, 257], [622, 257], [910, 257], [1187, 257], [292, 603], [614, 611], [922, 611], [1236, 603]],
     coast: [[307, 146], [614, 146], [922, 146], [1221, 146], [288, 430], [614, 434], [922, 434], [1236, 430]],
-    rock: [[346, 257], [607, 257], [902, 257], [1160, 257], [292, 576], [607, 584], [914, 584], [1210, 576]]
+    rock: [[346, 257], [607, 257], [902, 257], [1160, 257], [292, 576], [607, 584], [914, 584], [1210, 576]],
+    desert: [[318, 270], [610, 270], [928, 270], [1224, 270], [271, 602], [594, 602], [949, 604], [1269, 603]],
+    snow: [[292, 295], [588, 292], [952, 294], [1244, 295], [221, 611], [568, 611], [972, 611], [1314, 611]],
+    tropic: [[366, 229], [624, 229], [910, 231], [1176, 229], [329, 546], [610, 546], [921, 546], [1197, 546]],
+    river: [[295, 295], [601, 295], [933, 296], [1243, 296], [231, 634], [585, 634], [954, 634], [1307, 634]]
   };
-  let id = null, sel = null, scale = 1, zoom = 1, panX = 0, panY = 0, drag = null, pinch = 0, sig = '', sharp = '', back = false;
+  let id = null, sel = null, scale = 1, zoom = 1, panX = 0, panY = 0, drag = null, pinch = 0, sig = '', sharp = '', back = false, backPan = false;
   const qty = {}, touches = new Map();
   const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
   const snd = n => window.VillageSound && window.VillageSound.play(n);
@@ -54,11 +58,11 @@
     $('hslots').innerHTML = html;
     const built = v.slots.filter(Boolean).length;
     const men = Object.values(v.army).reduce((a, b) => a + b, 0), inc = G.incomingAt(id)[0];
-    $('hhead').innerHTML = '<b>' + esc(v.h.name) + '</b><span>' + t('land_' + v.h.land) + ' · ' + built + ' / ' + D.HAM.slots + ' ' + t('hamSlots') + '</span>' +
+    $('hhead').innerHTML = '<b>' + esc(v.h.name) + '</b><span>' + t('land_' + v.h.land) + ' · ' + built + ' / ' + D.HAM.slots + ' ' + t('hamSlots') + '</span>' + (v.tb ? '<span class="htb" title="' + t('tbHow') + '">' + V.tbHtml(v.tb) + '</span>' : '') +
       '<span>⚔ ' + num(men) + ' · ' + t('armyDef') + ' ' + num(G.defenceAt(id)) + (v.wall ? ' · ' + t('wall') + ' ' + v.wall : '') + (v.loy < 100 ? ' · <i class="bad">' + t('loyalty') + ' ' + v.loy + '</i>' : '') + '</span>' +
       (inc ? '<span class="bad">' + t(inc.noble ? 'incNoble' : 'incRaid') + ' · <i data-until="' + inc.at + '">' + clock(inc.at - now) + '</i></span>' : '') +
-      '<div class="hacts"><button class="mini" data-hrename>' + t('hamRename') + '</button><button class="mini" data-rsend="' + id + '">' + t('sendRes') + '</button><button class="mini" data-rsend data-rto="' + id + '">' + t('bringT') + '</button><button class="mini" data-rmove="' + id + '">' + t('moveArmy') + '</button>' + (inc ? '<button class="mini alarm" data-hhelp>' + t('findHelp') + '</button>' : '') + '</div>';
-    $('hback').textContent = t(back ? 'backMap' : 'backHome');
+      '<div class="hacts"><button class="mini" data-realm>' + t('pan') + '</button><button class="mini" data-hrename>' + t('hamRename') + '</button><button class="mini" data-rsend="' + id + '">' + t('sendRes') + '</button><button class="mini" data-rsend data-rto="' + id + '">' + t('bringT') + '</button><button class="mini" data-rmove="' + id + '">' + t('moveArmy') + '</button>' + (inc ? '<button class="mini alarm" data-hhelp>' + t('findHelp') + '</button>' : '') + '</div>';
+    $('hback').textContent = t(backPan ? 'backPan' : back ? 'backMap' : 'backHome');
   }
   const costLine = c => '<div class="cost">' + V.costRow(c, G.state) + '</div>';
   /* under a cost this village cannot pay: what is short, and the button that fetches it from the nearest settlements */
@@ -93,7 +97,9 @@
     } else {
       const B = HB[x.b];
       html += '<h2>' + t(x.b) + '</h2><p class="tags"><span class="cat">' + esc(v.h.name) + '</span><span>' + t('level') + ' ' + x.lv + ' · ' + t('upTo') + ' ' + D.HAM.max + '</span></p><p class="desc">' + t('hd_' + x.b) + '</p>';
-      if (B.makes) html += '<div class="stats"><div class="stat"><span>' + icon(B.makes) + ' ' + t('perHour') + '</span><b>' + num(x.out) + (x.next ? ' → ' + num(x.outNext) : '') + '</b></div></div>';
+      const land = k => v.tb && v.tb[k] ? '<p class="desc more">' + t('tbIn', { n: (v.tb[k] > 0 ? '+' : '−') + Math.abs(Math.round(v.tb[k] * 100)) }) + '</p>' : '';   // the figures already hold what the land gives
+      if (B.makes) html += '<div class="stats"><div class="stat"><span>' + icon(B.makes) + ' ' + t('perHour') + '</span><b>' + num(x.out) + (x.next ? ' → ' + num(x.outNext) : '') + '</b></div></div>' + land(B.makes);
+      if (x.b === 'hfarm') html += '<div class="stats"><div class="stat"><span>' + icon('food') + ' ' + t('feeds') + '</span><b>' + num(x.feeds) + '</b></div></div>' + land('food');
       if (x.b === 'hstore') html += '<div class="stats"><div class="stat"><span>' + icon('wood') + t('storage') + '</span><b>' + num(v.cap) + '</b></div><div class="stat"><span>' + icon('stone') + t('fx_hide') + '</span><b>' + num(v.hidden) + '</b></div></div>';
       if (x.b === 'hwall') html += '<div class="stats"><div class="stat"><span>' + icon('stone') + t('fx_wall') + '</span><b>+' + 5 * v.wall + ' %</b></div><div class="stat"><span>' + t('armyDef') + '</span><b>' + num(G.defenceAt(id)) + '</b></div></div>';
       if (mine) html += prog(job);
@@ -114,7 +120,7 @@
     }
     const top = el.scrollTop; el.innerHTML = html; el.hidden = false; el.scrollTop = top;
   }
-  const sign = () => { const v = G.hamView(id), s = G.state; return v ? JSON.stringify([v.h.slots, v.job && v.job.endAt, sel, Math.floor(v.res.wood / 50), Math.floor(v.res.stone / 50), Math.floor(v.res.silver / 50), Math.floor(s.people), v.army, v.loy, G.incomingAt(id).length, G.places().length]) : ''; };
+  const sign = () => { const v = G.hamView(id), s = G.state; return v ? JSON.stringify([v.h.slots, v.job && v.job.endAt, sel, Math.floor(v.res.wood / 50), Math.floor(v.res.stone / 50), Math.floor(v.res.silver / 50), Math.floor(s.people), v.army, v.loy, v.tb, G.incomingAt(id).length, G.places().length]) : ''; };
   function refresh(force) {
     if (root.hidden) return;
     if (!G.hamView(id)) { close(); return; }
@@ -124,7 +130,7 @@
     for (const e of root.querySelectorAll('[data-until]')) e.textContent = clock(Number(e.dataset.until) - time);
     for (const e of root.querySelectorAll('.prog i')) { const a = Number(e.dataset.from), b = Number(e.dataset.to); e.style.width = Math.max(0, Math.min(100, (time - a) / (b - a) * 100)) + '%'; }
   }
-  function close() { root.hidden = true; id = null; sel = null; G.focus(V.TOWN); if (back && window.VillageRegion) window.VillageRegion.open(); V.render(); }   // the stock on screen is the settlement's underneath again
+  function close() { root.hidden = true; id = null; sel = null; G.focus(V.TOWN); if (backPan && window.VillagePan) window.VillagePan.open(); else if (back && window.VillageRegion) window.VillageRegion.open(); V.render(); }   // the stock on screen is the settlement's underneath again
 
   const spread = () => { const [a, b] = [...touches.values()]; return { d: Math.hypot(a.x - b.x, a.y - b.y), x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }; };
   root.addEventListener('pointerdown', e => {
@@ -166,42 +172,10 @@
   window.addEventListener('resize', () => { if (!root.hidden) fit(); });
   setInterval(() => { if (!root.hidden && !document.hidden) refresh(); }, 500);
 
-  /* the realm on one sheet: every settlement with its stock, its garrison and what it is building, the settlers on the way,
-     and the two things one does between settlements: sending goods and moving soldiers */
-  function list() {
-    const s = G.state, hi = G.hamInfo(), now = Date.now(), all = G.settlements(), many = all.length > 1, nobles = all.reduce((a, p) => a + (p.army.noble || 0), 0);
-    const res3 = p => D.RES.map(k => '<i class="' + (p.res[k] >= p.cap ? 'bad' : '') + '">' + icon(k) + V.short(p.res[k]) + '</i>').join(' ');
-    const card = (p, img, name, sub, btn) => '<div class="rcard' + (p.incoming.length ? ' hit' : '') + (p.id === G.cur ? ' cur' : '') + '"><div class="unit"><img class="uimg sm" src="' + img + V.ARTV + '" alt=""><div><b>' + name + '</b><span>' + sub + '</span></div>' + btn + '</div>' +
-      '<p class="rstock">' + res3(p) + ' <small>/ ' + V.short(p.cap) + '</small></p><p class="rstock"><span>⚔ ' + num(p.men) + (p.hero ? ' · ' + t('hero') : '') + ' · ' + t('armyDef') + ' ' + V.short(p.defence) + '</span>' + (p.training ? '<span>' + t('inTraining') + ' ' + p.training + '</span>' : '') +
-      (many ? '<span>' + icon('carry') + p.carts.free + ' / ' + p.carts.all + '</span>' : '') + (p.loy !== null && p.loy < 100 ? '<span class="bad">' + t('loyalty') + ' ' + p.loy + '</span>' : '') + '</p>' +
-      (p.job ? '<p class="rstock">' + icon('hammer') + t(p.job.id) + ' ' + p.job.to + ' · <span data-until="' + p.job.endAt + '">' + clock(p.job.endAt - now) + '</span></p>' : '') +
-      (p.incoming.length ? '<p class="rstock bad">' + t(p.incoming[0].noble ? 'incNoble' : 'incRaid') + ' · <span data-until="' + p.incoming[0].at + '">' + clock(p.incoming[0].at - now) + '</span> <button class="mini" data-rhelp="' + p.id + '">' + t('findHelp') + '</button></p>' : '') +
-      (many ? '<div class="acts2"><button class="mini" data-rsend="' + p.id + '">' + t('sendRes') + '</button><button class="mini" data-rmove="' + p.id + '">' + t('moveArmy') + '</button></div>' : '') + '</div>';
-    let html = '<button class="x" data-shut aria-label="close">✕</button><h2>' + t('realm') + '</h2><p class="desc">' + t('hamCount', { n: hi.count, m: hi.max }) + ' · ' + t('u_noble') + ' ×' + nobles + (many ? ' · ' + t('realmHow') : '') + '</p>';
-    for (const p of all) {
-      if (p.kind === 'ham' && !html.includes('<h3')) html += '<h3><span>' + t('hams') + '</span></h3>';
-      if (p.kind === 'home') html += card(p, 'art/ui/m-home.png', t('village'), t('level') + ' ' + p.level, '<button class="mini" data-htown="home">' + t('enterTown') + '</button>');
-      else if (p.kind === 'town') html += card(p, 'art/ui/m-site.png', t(D.TOWNS[p.id].name), t('level') + ' ' + p.level, '<button class="mini" data-htown="' + p.id + '">' + t('enterTown') + '</button>');
-      else html += card(p, 'art/ham/' + p.land + '-s.jpg', esc(p.name), p.level + ' / ' + D.HAM.slots + ' ' + t('hamSlots'), '<button class="mini" data-hopen="' + p.id + '">' + t('hamEnter') + '</button>');
-    }
-    if (hi.trips.length && !hi.list.length) html += '<h3><span>' + t('hams') + '</span></h3>';
-    for (const tr of hi.trips) html += '<div class="unit"><img class="uimg sm" src="art/ham/' + tr.land + '-s.jpg' + V.ARTV + '" alt=""><div><b>' + t('hamTrip') + '</b><span data-until="' + tr.arriveAt + '">' + clock(tr.arriveAt - now) + '</span></div></div>';
-    if (!hi.list.length && !hi.trips.length) html += '<p class="desc">' + t('hamEmpty') + '</p>';
-    html += '<button class="go" data-hmap>' + t('openMap') + '</button>';
-    $('sheet').innerHTML = html; $('modal').hidden = false;
-  }
-  document.addEventListener('click', e => { const el = e.target.closest('#sheet [data-rhelp]'); if (!el) return; const x = G.incomingAt(el.dataset.rhelp)[0]; if (x && window.VillageRealm) window.VillageRealm.support(x); });
-  document.addEventListener('click', e => {
-    const el = e.target.closest('#sheet [data-hopen],#sheet [data-htown],#sheet [data-hmap]'); if (!el) return;
-    $('modal').hidden = true;
-    if (el.dataset.hopen) api.open(el.dataset.hopen);
-    else if (el.dataset.htown) { if (el.dataset.htown !== V.TOWN) V.goTown(el.dataset.htown); }
-    else if (window.VillageRegion) window.VillageRegion.open();
-  });
-
   const api = window.VillageHam = {
-    open(hid) {
+    open(hid, fromPan) {
       const v = G.hamView(hid); if (!v) return;
+      backPan = !!fromPan;   // entered from the Panství screen: return there afterwards
       const region = document.getElementById('region');
       back = !!region && !region.hidden; if (back) region.hidden = true;   // return to the map afterwards
       id = hid; sel = null; G.focus(hid); V.render(); zoom = innerHeight > innerWidth ? 1 : 1.25; panX = panY = 0; sharp = '';
@@ -210,6 +184,6 @@
       panX = (root.clientWidth - W * scale) / 2; panY = (root.clientHeight - H * scale) / 2; move(0, 0);
       refresh(true);
     },
-    list, refresh: () => refresh(true)
+    list: () => window.VillagePan && window.VillagePan.open(), refresh: () => refresh(true)
   };
 })();

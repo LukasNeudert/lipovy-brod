@@ -94,7 +94,7 @@
   const draw = () => { if (mode === 'send') drawSend(); else if (mode === 'move') drawMove(); else if (mode === 'help') drawHelp(); else if (mode === 'bring') drawBring(); };
   /* the other end of a new transport: the nearest other settlement */
   const nearest = (p, pick = () => true) => G.places().filter(q => q !== p && pick(q)).sort((a, b) => G.distance(a, p) - G.distance(b, p))[0] || null;
-  const done = () => { $('modal').hidden = true; mode = null; V.render(); if (window.VillageRegion) window.VillageRegion.refresh(); if (window.VillageHam) window.VillageHam.refresh(); };
+  const done = () => { $('modal').hidden = true; mode = null; V.render(); if (window.VillageRegion) window.VillageRegion.refresh(); if (window.VillageHam) window.VillageHam.refresh(); if (window.VillagePan) window.VillagePan.refresh(); };
 
   document.addEventListener('click', e => {
     const b = e.target.closest('[data-bring]');
