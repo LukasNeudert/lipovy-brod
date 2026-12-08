@@ -167,12 +167,15 @@
   const MAIN = P.main || [[0, 503], [188, 589], [563, 683], [819, 776], [956, 751], [1195, 725], [1365, 657], [1502, 563], [1536, 512]];
   const ROUTES = [MAIN, MAIN].concat(P.side || []);
   const lengths = route => { let t = 0; const out = [0]; for (let i = 1; i < route.length; i++) { t += Math.hypot(route[i][0] - route[i - 1][0], route[i][1] - route[i - 1][1]); out.push(t); } return out; };
-  const SPRITES = (window.VillageArt && window.VillageArt.people) || [];
+  const SPRITES = window.VillagePeople || [], folkEl = document.getElementById('folk');
   const walkers = [], showPaths = /[?&]paths=1/.test(location.search);
-  const COATS = ['#7b3b2e', '#39506b', '#6a5a2c', '#4d6b3a', '#8a6a4a', '#5b3f5f', '#a8713a'];
   function spawn(anywhere) {
-    const route = pick(ROUTES), len = lengths(route), total = len[len.length - 1], cart = route === MAIN && Math.random() < .2;
-    walkers.push({ route, len, total, d: anywhere ? rnd(0, total) : 0, back: Math.random() < .5, v: cart ? rnd(20, 26) : rnd(11, 19), cart, coat: pick(COATS), ph: rnd(0, 6), side: rnd(-7, 7) });
+    const kind = pick(SPRITES), route = kind.cart ? MAIN : pick(ROUTES), len = lengths(route), total = len[len.length - 1];
+    const el = document.createElement('img');
+    el.src = 'art/people/' + kind.src + '.png'; el.alt = ''; el.draggable = false;
+    el.style.width = (kind.size / W * 100) + '%';
+    folkEl.appendChild(el);
+    walkers.push({ route, len, total, d: anywhere ? rnd(0, total) : 0, back: Math.random() < .5, v: kind.cart ? rnd(20, 26) : rnd(11, 18), kind, el, ph: rnd(0, 6), side: rnd(-6, 6) });
   }
   function place(w) {
     const d = w.back ? w.total - w.d : w.d;
@@ -180,34 +183,20 @@
     const a = w.route[i - 1], b = w.route[i], k = (d - w.len[i - 1]) / (w.len[i] - w.len[i - 1] || 1);
     return [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k + w.side, (b[0] - a[0]) * (w.back ? -1 : 1) >= 0 ? 1 : -1];
   }
-  function folk(dt) {
-    const want = SPRITES.length ? (calm ? 3 : Math.min(26, 5 + Math.floor(world.people / 10))) : 0;   // no painted figures yet: nobody walks
+  /* The figures are painted pictures placed over the map (not drawn on the effects canvas), so they stay sharp when zoomed in. */
+  function folk(dt, night) {
+    if (!folkEl || !SPRITES.length) return;
+    const want = calm ? 4 : Math.min(24, 6 + Math.floor(world.people / 10));
     while (walkers.length < want) spawn(walkers.length < want - 1 || time < 1);
-    const list = [];
+    folkEl.style.filter = night > .05 ? 'brightness(' + (1 - night * .55).toFixed(2) + ') saturate(' + (1 - night * .3).toFixed(2) + ')' : '';
     for (let i = walkers.length - 1; i >= 0; i--) {
-      const w = walkers[i]; w.d += w.v * dt; w.ph += dt * w.v * .55;
-      if (w.d >= w.total) { walkers.splice(i, 1); continue; }
-      const [x, y, face] = place(w); list.push([y, x, face, w]);
-    }
-    list.sort((a, b) => a[0] - b[0]);
-    for (const [y, x, face, w] of list) {
-      const bob = Math.abs(Math.sin(w.ph)) * 1.4;
-      c.fillStyle = 'rgba(10,18,12,.3)';
-      if (w.cart) {
-        c.beginPath(); c.ellipse(x, y + 2, 20, 5, 0, 0, 7); c.fill();
-        c.fillStyle = '#5b3d24'; c.fillRect(x - 13 * face - 8, y - 12, 16, 9);
-        c.fillStyle = '#d9b65c'; c.beginPath(); c.ellipse(x - 13 * face, y - 13, 8, 4.5, 0, Math.PI, 0); c.fill();
-        c.fillStyle = '#2b1c10'; c.beginPath(); c.arc(x - 13 * face - 5, y - 2, 3.4, 0, 7); c.arc(x - 13 * face + 5, y - 2, 3.4, 0, 7); c.fill();
-        c.fillStyle = '#6e4a2c'; c.beginPath(); c.ellipse(x + 9 * face, y - 8 - bob * .5, 8, 4.6, 0, 0, 7); c.fill();
-        c.beginPath(); c.ellipse(x + 17 * face, y - 12 - bob * .5, 3.4, 2.8, 0, 0, 7); c.fill();
-        c.fillRect(x + 4 * face, y - 5, 1.6, 5); c.fillRect(x + 13 * face, y - 5, 1.6, 5);
-      } else {
-        c.beginPath(); c.ellipse(x, y + 1, 5, 2, 0, 0, 7); c.fill();
-        c.fillStyle = w.coat; c.fillRect(x - 2.6, y - 11 - bob, 5.2, 9);
-        c.fillStyle = '#2c2118'; c.fillRect(x - 2.4, y - 2.5 - bob * .3, 1.9, 3); c.fillRect(x + .5, y - 2.5, 1.9, 3);
-        c.fillStyle = '#e2b993'; c.beginPath(); c.arc(x, y - 13.5 - bob, 2.8, 0, 7); c.fill();
-        c.fillStyle = '#3a2a1c'; c.beginPath(); c.arc(x, y - 14.6 - bob, 2.8, Math.PI, 0); c.fill();
-      }
+      const w = walkers[i]; w.d += w.v * dt; w.ph += dt * w.v * .5;
+      if (w.d >= w.total) { w.el.remove(); walkers.splice(i, 1); continue; }
+      const [x, y, face] = place(w), s = w.kind.size, bob = w.kind.cart ? 0 : Math.abs(Math.sin(w.ph)) * 1.2;
+      w.el.style.left = ((x - s / 2) / W * 100).toFixed(3) + '%';
+      w.el.style.top = ((y - s * .93 - bob) / H * 100).toFixed(3) + '%';
+      w.el.style.transform = face < 0 ? 'scaleX(-1)' : '';
+      w.el.style.zIndex = Math.round(y);
     }
   }
 
@@ -244,7 +233,7 @@
     const dt = Math.min(.05, (now - last) / 1000 || 0); last = now; time += dt;
     c.clearRect(0, 0, W, H);
     const n = darkness();
-    river(dt); falls(dt); folk(dt); smoke(dt); if (n < .6) { shadows(dt); flock(dt); } lights(n); yields(dt);
+    river(dt); falls(dt); folk(dt, n); smoke(dt); if (n < .6) { shadows(dt); flock(dt); } lights(n); yields(dt);
     if (showPaths) { c.strokeStyle = '#f0f'; c.lineWidth = 3; for (const r of ROUTES) { c.beginPath(); r.forEach((p, i) => i ? c.lineTo(p[0], p[1]) : c.moveTo(p[0], p[1])); c.stroke(); } }
   }
   requestAnimationFrame(frame);

@@ -14,7 +14,8 @@ RAW, OUT, B1 = ROOT + '/art/raw', ROOT + '/art/b', ROOT + '/art/raw/b1x'
 CACHE = RAW + '/shapes2.json'
 # building -> (folder of its pictures, the empty landscape they were painted on, x offset of that landscape on the map)
 GROUPS = [
-    (('sawmill', 'quarry', 'houses', 'farm', 'market', 'hall', 'fishery', 'smithy', 'store'), RAW, RAW + '/base.jpg', 0, 0),
+    (('sawmill', 'quarry', 'farm', 'market', 'hall', 'fishery', 'smithy', 'store'), RAW, RAW + '/base.jpg', 0, 0),
+    (('houses',), RAW + '/gen2', RAW + '/westN.jpg', 0, -256),          # repainted with room above, on a window that starts 256 px higher
     (('tavern', 'mine', 'stables', 'vineyard'), RAW + '/east1', RAW + '/eastA.jpg', 1280, 0),
     (('lodge', 'castle'), RAW + '/east1', RAW + '/eastB.jpg', 1536, 0),
     (('barracks',), RAW + '/gen2', RAW + '/eastB.jpg', 1536, 0),
