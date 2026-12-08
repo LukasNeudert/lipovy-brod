@@ -203,3 +203,5 @@ h3::before,h3::after{content:"";flex:1;height:1px;background:var(--line2)}
 .unit.me{background:#f2cf7322;border-radius:8px}
 .unit>b{font:17px Georgia,serif;color:var(--gold)}
 @media (max-width:859px){#rrank{left:auto;right:calc(10px + env(safe-area-inset-right));padding:12px;font-size:15px}.rnode{font-size:13px;padding:4px 8px 4px 5px}.rnode svg{width:18px;height:18px}}
+
+#region.far .rnode.bot b{display:none}#region.far .rnode.bot{padding:4px 6px;gap:4px}#region.far .rnode{font-size:13px;padding:4px 9px 4px 6px}#region.far .rnode svg{width:18px;height:18px}

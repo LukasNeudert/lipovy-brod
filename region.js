@@ -5,12 +5,13 @@
   const V = window.VillageGame, D = window.VillageData;
   if (!V) return;
   const { G, t, num, icon, clock, dur, toast } = V;
-  const W = 1536, H = 1024;
-  let node = null, pick = {}, scale = 1, panX = 0, panY = 0, drag = null, sig = '';
+  const W = (D.REGION_SIZE || [1536, 1024])[0], H = (D.REGION_SIZE || [1536, 1024])[1];
+  let node = null, pick = {}, scale = 1, zoom = 1.6, panX = 0, panY = 0, drag = null, sig = '';
+  const touches = new Map(); let pinch = 0;
 
   const root = document.createElement('div');
   root.id = 'region'; root.hidden = true;
-  root.innerHTML = '<div id="rmap"><img src="art/region.jpg" alt="" draggable="false"><svg id="rlines" viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="none"></svg><div id="rnodes"></div></div>' +
+  root.innerHTML = '<div id="rmap"><img src="art/region.jpg?v=35" alt="" draggable="false"><svg id="rlines" viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="none"></svg><div id="rnodes"></div></div>' +
     '<button id="rback" data-rclose></button><button id="rrank" data-rrank></button><aside id="rpanel" hidden></aside>';
   document.body.appendChild(root);
   const $ = id => document.getElementById(id);
@@ -20,7 +21,8 @@
 
   function fit() {
     const vw = root.clientWidth, vh = root.clientHeight;
-    scale = Math.max(vw / W, vh / H);
+    scale = Math.max(vw / W, vh / H) * zoom;
+    root.classList.toggle('far', zoom < 1.45);   // zoomed out: neighbours show only their badge
     $('rmap').style.width = W * scale + 'px'; $('rmap').style.height = H * scale + 'px';
     move(0, 0, true);
   }
@@ -31,6 +33,12 @@
     $('rmap').style.transform = 'translate(' + panX + 'px,' + panY + 'px)';
   }
 
+  function zoomAt(factor, cx, cy) {
+    const next = Math.min(4, Math.max(1, zoom * factor));
+    if (next === zoom) return;
+    const k = next / zoom, mx = cx - panX, my = cy - panY;
+    zoom = next; panX = cx - mx * k; panY = cy - my * k; fit();
+  }
   function drawNodes() {
     const s = G.state, now = Date.now();
     let html = '<span class="rnode home" style="' + pos(D.HOME.x, D.HOME.y) + '">' + svg('home') + '<b>' + t('village') + '</b></span>';
@@ -97,9 +105,23 @@
     if (force || now !== sig) { sig = now; drawPanel(); }
   }
 
-  root.addEventListener('pointerdown', e => { drag = { x: e.clientX, y: e.clientY, moved: 0 }; });
-  window.addEventListener('pointermove', e => { if (!drag || root.hidden) return; const dx = e.clientX - drag.x, dy = e.clientY - drag.y; drag.moved += Math.abs(dx) + Math.abs(dy); drag.x = e.clientX; drag.y = e.clientY; if (drag.moved > 6) move(dx, dy); });
-  window.addEventListener('pointerup', () => setTimeout(() => { drag = null; }, 0));
+  const spread = () => { const [a, b] = [...touches.values()]; return { d: Math.hypot(a.x - b.x, a.y - b.y), x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }; };
+  root.addEventListener('pointerdown', e => {
+    if (e.target.closest('#rpanel')) return;
+    touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (touches.size === 2) { pinch = spread().d; if (drag) drag.moved = 99; } else drag = { x: e.clientX, y: e.clientY, moved: 0 };
+  });
+  window.addEventListener('pointermove', e => {
+    if (root.hidden) return;
+    if (touches.has(e.pointerId)) touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (touches.size === 2 && pinch) { const s = spread(); zoomAt(s.d / pinch, s.x, s.y); pinch = s.d; return; }
+    if (!drag) return;
+    const dx = e.clientX - drag.x, dy = e.clientY - drag.y; drag.moved += Math.abs(dx) + Math.abs(dy); drag.x = e.clientX; drag.y = e.clientY;
+    if (drag.moved > 6) move(dx, dy);
+  });
+  const lift = e => { touches.delete(e.pointerId); if (touches.size < 2) pinch = 0; setTimeout(() => { if (!touches.size) drag = null; }, 0); };
+  window.addEventListener('pointerup', lift); window.addEventListener('pointercancel', lift);
+  root.addEventListener('wheel', e => { if (e.target.closest('#rpanel')) return; e.preventDefault(); zoomAt(e.deltaY < 0 ? 1.15 : 1 / 1.15, e.clientX, e.clientY); }, { passive: false });
   root.addEventListener('input', e => { const u = e.target.dataset.rcnt; if (!u) return; pick[u] = Math.max(0, Math.min(G.state.army[u], Math.floor(Number(e.target.value) || 0))); });
   root.addEventListener('change', e => { if (e.target.dataset.rcnt) drawPanel(); });
   root.addEventListener('click', e => {

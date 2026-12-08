@@ -57,11 +57,23 @@
     { id: 'f1', kind: 'fort', x: 670, y: 537, secs: 240, wall: 3, guard: { spear: 20, sword: 10, archer: 10 }, bonus: { silver: .1 } },
     { id: 'f2', kind: 'fort', x: 175, y: 105, secs: 480, wall: 5, guard: { archer: 40, sword: 20 }, bonus: { wood: .1 } },
     { id: 'f3', kind: 'fort', x: 670, y: 105, secs: 900, wall: 6, guard: { spear: 40, sword: 40, archer: 25 }, bonus: { stone: .15 } },
+    { id: 'c7', kind: 'camp', x: 2435, y: 285, wall: 5, regen: 150, guard: { spear: 40, sword: 30, archer: 25 }, loot: { wood: 1500, stone: 2200, silver: 2000 } },
+    { id: 'c8', kind: 'camp', x: 2852, y: 1667, wall: 10, regen: 300, guard: { spear: 90, sword: 80, archer: 60, lcav: 25 }, loot: { wood: 8000, stone: 9000, silver: 7000 } },
+    { id: 'c9', kind: 'camp', x: 1777, y: 1514, wall: 3, regen: 90, guard: { spear: 30, axe: 20, archer: 15 }, loot: { wood: 1200, stone: 900, silver: 1100 } },
+    { id: 'c10', kind: 'camp', x: 307, y: 1349, wall: 6, regen: 180, guard: { sword: 45, axe: 35, archer: 30 }, loot: { wood: 2500, stone: 1800, silver: 3500 } },
+    { id: 'c11', kind: 'camp', x: 724, y: 1755, wall: 2, regen: 100, guard: { spear: 25, axe: 25, archer: 10 }, loot: { wood: 1400, stone: 700, silver: 1800 } },
+    { id: 'c12', kind: 'camp', x: 2918, y: 175, wall: 4, regen: 240, guard: { axe: 60, lcav: 50 }, loot: { wood: 3000, stone: 2500, silver: 4500 } },
+    { id: 'f4', kind: 'fort', x: 2479, y: 614, wall: 7, guard: { spear: 60, sword: 50, archer: 40 }, bonus: { silver: .15 } },
+    { id: 'f5', kind: 'fort', x: 2896, y: 472, wall: 8, guard: { spear: 70, sword: 70, archer: 50, lcav: 10 }, bonus: { wood: .15 } },
+    { id: 'f6', kind: 'fort', x: 2699, y: 1185, wall: 9, guard: { spear: 90, sword: 80, archer: 70 }, bonus: { stone: .2 } },
+    { id: 'f7', kind: 'fort', x: 1909, y: 235, wall: 10, guard: { sword: 90, archer: 90, hcav: 15 }, bonus: { silver: .2 } },
+    { id: 's4', kind: 'site', x: 1141, y: 1185, needHall: 14 },
     { id: 's1', kind: 'site', x: 279, y: 698, secs: 600, needHall: 8 },
     { id: 's2', kind: 'site', x: 852, y: 782, secs: 500, needHall: 10 },
     { id: 's3', kind: 'site', x: 1061, y: 251, secs: 900, needHall: 12 }
   ];
   const HOME = { x: 642, y: 321 };
+  const REGION_SIZE = [3072, 2048];   // the painted region map (art/region.jpg)
   /* Simulated neighbours (stand-ins for real players until the game runs on a server). Everything about them is
      worked out from the clock: `base` + `rate` say how strong they are and how fast they grow; `mood` decides the
      kind of army they keep (def = defenders, att = raiders who also attack you, mix = a bit of both). */
@@ -77,7 +89,19 @@
     { id: 'b9', who: 'Světlana', town: 'Zlatá Stoka', x: 1020, y: 745, base: 3, rate: 1.1, mood: 'mix' },
     { id: 'b10', who: 'hrabě Kuno', town: 'Sokolí Hnízdo', x: 1455, y: 470, base: 8, rate: 2, mood: 'att' },
     { id: 'b11', who: 'Oldřich', town: 'Stará Huť', x: 355, y: 195, base: 2, rate: 1.3, mood: 'mix' },
-    { id: 'b12', who: 'Vlasta', town: 'Jelení Brod', x: 760, y: 640, base: 1, rate: 1, mood: 'def' }
+    { id: 'b12', who: 'Vlasta', town: 'Jelení Brod', x: 760, y: 640, base: 1, rate: 1, mood: 'def' },
+    { id: 'b13', who: 'Božena', town: 'Jezerná', x: 1700, y: 420, base: 3, rate: 1.1, mood: 'def' },
+    { id: 'b14', who: 'Jaromír', town: 'Dlouhá Mez', x: 2150, y: 330, base: 4, rate: 1.3, mood: 'mix' },
+    { id: 'b15', who: 'Drahoslav', town: 'Orlí Stráň', x: 2650, y: 330, base: 6, rate: 1.7, mood: 'att' },
+    { id: 'b16', who: 'Mlada', town: 'Vřesová', x: 2250, y: 760, base: 3, rate: 1, mood: 'def' },
+    { id: 'b17', who: 'Ctibor', town: 'Kamenice', x: 2800, y: 1000, base: 7, rate: 1.5, mood: 'mix' },
+    { id: 'b18', who: 'Vratislav', town: 'Dubina', x: 1900, y: 900, base: 5, rate: 1.4, mood: 'att' },
+    { id: 'b19', who: 'Zdislava', town: 'Rákosná', x: 1500, y: 1250, base: 2, rate: 1, mood: 'def' },
+    { id: 'b20', who: 'Kruto', town: 'Suchý Důl', x: 2150, y: 1300, base: 8, rate: 1.9, mood: 'att' },
+    { id: 'b21', who: 'Radana', town: 'Bělá', x: 950, y: 1450, base: 2, rate: .9, mood: 'mix' },
+    { id: 'b22', who: 'Slavoj', town: 'Zálesí', x: 1400, y: 1700, base: 4, rate: 1.2, mood: 'mix' },
+    { id: 'b23', who: 'Milíč', town: 'Rudná', x: 2300, y: 1700, base: 9, rate: 2.1, mood: 'att' },
+    { id: 'b24', who: 'Bohdana', town: 'Písečná', x: 620, y: 1180, base: 1, rate: .9, mood: 'def' }
   ];
   const MOODS = { def: { spear: 3, sword: 2, archer: 3 }, att: { spear: 1, axe: 4, lcav: 1 }, mix: { spear: 2, sword: 1, axe: 2, archer: 1 } };
 
@@ -155,6 +179,7 @@
       u_spear: 'Kopiník', u_sword: 'Šermíř', u_axe: 'Sekerník', u_archer: 'Lučištník', u_scout: 'Zvěd', u_lcav: 'Lehká jízda', u_hcav: 'Těžká jízda', u_ram: 'Beranidlo',
       needLevel: 'od úrovně {n}', c1: 'Lapkové v lese', c2: 'Tábor zbojníků', c3: 'Bažinní lupiči', c4: 'Vypálená tvrz', c5: 'Vlčí průsmyk', c6: 'Dračí sluj',
       f1: 'Starý brod', f2: 'Strážní věž', f3: 'Opuštěná štola', s1: 'Tichá zátoka', s2: 'Vinný vrch', s3: 'Horská louka',
+      c7: 'Menhiry', c8: 'Rudý kaňon', c9: 'Kamenný kruh', c10: 'Zřícený maják', c11: 'Pašerácká zátoka', c12: 'Stepní nájezdníci', f4: 'Kamenný most', f5: 'Spálené hradiště', f6: 'Starý lom', f7: 'Jezerní ostrov', s4: 'Říční delta', p_s4: 'Rybářské město',
       bot: 'Osada souseda', owner: 'Vládce', points: 'body', rank: 'Žebříček kraje', you: 'Ty', shield: 'Pod ochranou ještě', stockNow: 'Zásoby k odnesení', hallLv: 'Úroveň osady',
       raided: 'Přepadení!', heldOff: 'Útok odražen', plundered: 'Osada vyrabována', attacker: 'Útočník', stolen: 'Odneseno', protect: 'Jsi pod ochranou nováčka do úrovně osady 3',
       region: 'Mapa kraje', backHome: 'Zpět do osady', camp: 'Tábor', fort: 'Pevnost', site: 'Místo pro sídlo', held: 'Je tvoje', unknown: 'Posádka neznámá – pošli zvěda',
@@ -206,6 +231,7 @@
       u_spear: 'Spearman', u_sword: 'Swordsman', u_axe: 'Axeman', u_archer: 'Archer', u_scout: 'Scout', u_lcav: 'Light cavalry', u_hcav: 'Heavy cavalry', u_ram: 'Ram',
       needLevel: 'from level {n}', c1: 'Bandits in the woods', c2: 'Outlaw camp', c3: 'Marsh robbers', c4: 'Burned keep', c5: 'Wolf pass', c6: 'Dragon’s lair',
       f1: 'Old ford', f2: 'Watchtower', f3: 'Abandoned mine', s1: 'Quiet bay', s2: 'Vine hill', s3: 'Mountain meadow',
+      c7: 'Standing stones', c8: 'Red canyon', c9: 'Stone ring', c10: 'Ruined lighthouse', c11: 'Smugglers’ cove', c12: 'Steppe raiders', f4: 'Stone bridge', f5: 'Burnt hill fort', f6: 'Old quarry', f7: 'Lake island', s4: 'River delta', p_s4: 'Fishing town',
       bot: 'Neighbour’s village', owner: 'Ruler', points: 'points', rank: 'Region ranking', you: 'You', shield: 'Protected for', stockNow: 'Stock to carry off', hallLv: 'Village level',
       raided: 'Raid!', heldOff: 'Attack repelled', plundered: 'Village plundered', attacker: 'Attacker', stolen: 'Taken', protect: 'You are under beginner protection until village level 3',
       region: 'Region map', backHome: 'Back to the village', camp: 'Camp', fort: 'Stronghold', site: 'Settlement site', held: 'Yours', unknown: 'Garrison unknown – send a scout',
@@ -221,5 +247,5 @@
     }
   };
 
-  window.VillageData = Object.freeze({ BUILDINGS, ORDER, RES, TASKS, TEXT, UNITS, SPEED, REGION, HOME, BOTS, MOODS });
+  window.VillageData = Object.freeze({ BUILDINGS, ORDER, RES, TASKS, TEXT, UNITS, SPEED, REGION, HOME, BOTS, MOODS, REGION_SIZE });
 })();

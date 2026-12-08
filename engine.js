@@ -81,7 +81,8 @@
     const homeDefence = () => Math.round(defenceOf(state.army, state.lv.castle, { inf: 1, cav: 1, total: 2, rams: 0 }, arms()));
     /* ---- the region: camps, strongholds, marches ---- */
     const botById = id => D.BOTS.find(b => b.id === id);
-    const place = id => D.REGION.find(n => n.id === id) || (botById(id) ? Object.assign({ kind: 'bot', secs: Math.max(40, Math.round(Math.hypot(botById(id).x - D.HOME.x, botById(id).y - D.HOME.y) * .9)) }, botById(id)) : null);
+    const far = n => Math.max(40, Math.round(Math.hypot(n.x - D.HOME.x, n.y - D.HOME.y) * .9));   // marching time when a place has no fixed one
+    const place = id => (D.REGION.find(n => n.id === id) && Object.assign({ secs: far(D.REGION.find(n => n.id === id)) }, D.REGION.find(n => n.id === id))) || (botById(id) ? Object.assign({ kind: 'bot', secs: Math.max(40, Math.round(Math.hypot(botById(id).x - D.HOME.x, botById(id).y - D.HOME.y) * .9)) }, botById(id)) : null);
     /* a neighbour at a given moment: strength grows with the age of the world; stock piles up between raids */
     function botNow(id, time = now()) {
       const b = botById(id), m = mem(id), hours = Math.max(0, (time - state.created) / 3600000);
