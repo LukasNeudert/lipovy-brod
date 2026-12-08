@@ -40,15 +40,28 @@
     hcav: { at: 'stables', need: 10, kind: 'cav', att: 110, dInf: 90, dCav: 50, carry: 35, cost: { wood: 200, stone: 150, silver: 600 }, secs: 60 },
     ram: { at: 'smithy', need: 5, kind: 'inf', att: 4, dInf: 12, dCav: 20, carry: 0, ram: true, cost: { wood: 300, stone: 200, silver: 100 }, secs: 80 }
   };
-  /* Camps the army can raid (computer-run for now). `guard` defends them behind a wall of level `wall`;
-     `loot` is what lies there, the army brings home only what the survivors can carry. */
-  const RAIDS = [
-    { id: 'r1', secs: 60, wall: 0, guard: { spear: 5 }, loot: { wood: 160, stone: 60, silver: 60 } },
-    { id: 'r2', secs: 180, wall: 1, guard: { spear: 14, archer: 6 }, loot: { wood: 400, stone: 400, silver: 250 } },
-    { id: 'r3', secs: 600, wall: 4, guard: { spear: 25, sword: 25, archer: 14 }, loot: { wood: 900, stone: 1400, silver: 1500 } },
-    { id: 'r4', secs: 1800, wall: 8, guard: { spear: 60, sword: 50, archer: 40, lcav: 12 }, loot: { wood: 5000, stone: 5000, silver: 4000 } },
-    { id: 'r5', secs: 3600, wall: 14, guard: { spear: 150, sword: 140, archer: 110, hcav: 40 }, loot: { wood: 20000, stone: 20000, silver: 18000 } }
+  /* How fast each unit marches: time to a place = its `secs` × the slowest unit's factor. */
+  const SPEED = { spear: 1, sword: 1.2, axe: 1, archer: 1, scout: .4, lcav: .5, hcav: .6, ram: 1.8 };
+  /* The region around the village (single-player for now; these become shared places on the server later).
+     x, y = position on the region map picture (1536 x 1024). secs = marching time one way for infantry.
+     camp: guarded loot that grows back within `regen` minutes after a raid.
+     fort: neutral stronghold; beat its garrison and it is yours and gives `bonus` (share added to that output).
+     site: a place where a second settlement can be founded later. */
+  const REGION = [
+    { id: 'c1', kind: 'camp', x: 461, y: 419, secs: 60, wall: 0, regen: 20, guard: { spear: 5 }, loot: { wood: 160, stone: 60, silver: 60 } },
+    { id: 'c2', kind: 'camp', x: 168, y: 377, secs: 180, wall: 1, regen: 45, guard: { spear: 14, archer: 6 }, loot: { wood: 400, stone: 400, silver: 250 } },
+    { id: 'c3', kind: 'camp', x: 1396, y: 838, secs: 300, wall: 2, regen: 60, guard: { spear: 20, axe: 12, archer: 8 }, loot: { wood: 700, stone: 500, silver: 600 } },
+    { id: 'c4', kind: 'camp', x: 1347, y: 223, secs: 600, wall: 4, regen: 120, guard: { spear: 25, sword: 25, archer: 14 }, loot: { wood: 900, stone: 1400, silver: 1500 } },
+    { id: 'c5', kind: 'camp', x: 1396, y: 84, secs: 1800, wall: 8, regen: 240, guard: { spear: 60, sword: 50, archer: 40, lcav: 12 }, loot: { wood: 5000, stone: 5000, silver: 4000 } },
+    { id: 'c6', kind: 'camp', x: 1089, y: 70, secs: 3600, wall: 14, regen: 480, guard: { spear: 150, sword: 140, archer: 110, hcav: 40 }, loot: { wood: 20000, stone: 20000, silver: 18000 } },
+    { id: 'f1', kind: 'fort', x: 670, y: 537, secs: 240, wall: 3, guard: { spear: 20, sword: 10, archer: 10 }, bonus: { silver: .1 } },
+    { id: 'f2', kind: 'fort', x: 175, y: 105, secs: 480, wall: 5, guard: { archer: 40, sword: 20 }, bonus: { wood: .1 } },
+    { id: 'f3', kind: 'fort', x: 670, y: 105, secs: 900, wall: 6, guard: { spear: 40, sword: 40, archer: 25 }, bonus: { stone: .15 } },
+    { id: 's1', kind: 'site', x: 279, y: 698, secs: 600, needHall: 8 },
+    { id: 's2', kind: 'site', x: 852, y: 782, secs: 500, needHall: 10 },
+    { id: 's3', kind: 'site', x: 1061, y: 251, secs: 900, needHall: 12 }
   ];
+  const HOME = { x: 642, y: 321 };
 
   const TASKS = [
     { id: 't1', kind: 'level', what: 'sawmill', n: 1, reward: { wood: 60, stone: 60 } },
@@ -122,7 +135,13 @@
       lang: 'English', done: 'Hotovo: {b} ({l})', claimed: 'Odměna vyzvednuta',
       army: 'Vojsko', power: 'síla', recruit: 'Verbovat', training: 'Ve výcviku', raids: 'Výpravy', march: 'Vyrazit', units: 'Jednotky',
       u_spear: 'Kopiník', u_sword: 'Šermíř', u_axe: 'Sekerník', u_archer: 'Lučištník', u_scout: 'Zvěd', u_lcav: 'Lehká jízda', u_hcav: 'Těžká jízda', u_ram: 'Beranidlo',
-      needLevel: 'od úrovně {n}', r1: 'Lapkové v lese', r2: 'Tábor zbojníků', r3: 'Vypálená tvrz', r4: 'Vlčí průsmyk', r5: 'Dračí sluj',
+      needLevel: 'od úrovně {n}', c1: 'Lapkové v lese', c2: 'Tábor zbojníků', c3: 'Bažinní lupiči', c4: 'Vypálená tvrz', c5: 'Vlčí průsmyk', c6: 'Dračí sluj',
+      f1: 'Starý brod', f2: 'Strážní věž', f3: 'Opuštěná štola', s1: 'Tichá zátoka', s2: 'Vinný vrch', s3: 'Horská louka',
+      region: 'Mapa kraje', backHome: 'Zpět do osady', camp: 'Tábor', fort: 'Pevnost', site: 'Místo pro sídlo', held: 'Je tvoje', unknown: 'Posádka neznámá – pošli zvěda',
+      scoutIt: 'Vyslat zvěda', attack: 'Zaútočit', pickArmy: 'Koho poslat', all: 'Vše', none: 'Nikoho', travel: 'Cesta tam', lootNow: 'Kořist', regrow: 'obnoví se za',
+      bonus: 'Bonus za držení', b_wood: 'dřevo', b_stone: 'kámen', b_silver: 'stříbro', siteSoon: 'Tady půjde založit nové sídlo. Připravujeme.', siteNeed: 'Od úrovně osady {n}',
+      p_s1: 'Přístav', p_s2: 'Klášter s vinicemi', p_s3: 'Horní městečko', marching: 'Na pochodu', returning: 'Vrací se', tooMany: 'Na pochodu už jsou tři oddíly', pickSome: 'Vyber, koho poslat', needScout: 'Potřebuješ zvěda (stáje)',
+      scouted: 'Zvědové se vrátili', captured: 'Pevnost obsazena', raidsOnMap: 'Výpravy najdeš na mapě kraje', openMap: 'Otevřít mapu',
       att: 'útok', def: 'obrana', carry: 'unese', guards: 'Posádka', wall: 'hradby', f_sure: 'Jasná výhra', f_good: 'Dobré šance', f_even: 'Vyrovnané', f_bad: 'Nebezpečné', noArmy: 'Nemáš vojsko',
       report: 'Hlášení z výpravy', won: 'Vítězství', lostFight: 'Porážka', losses: 'Ztráty', loot: 'Kořist', nothing: 'nic', armyAtt: 'Útok', armyDef: 'Obrana osady',
       onRaid: 'Vojsko je na výpravě', noFood: 'Osada víc krků neuživí – rozšiř statek nebo rybárnu', noPeople: 'Osada potřebuje aspoň 5 obyvatel', weak: 'Slabé vojsko', needPower: 'potřeba síla {n}',
@@ -165,7 +184,13 @@
       lang: 'Česky', done: 'Finished: {b} ({l})', claimed: 'Reward collected',
       army: 'Army', power: 'power', recruit: 'Recruit', training: 'In training', raids: 'Raids', march: 'March', units: 'Units',
       u_spear: 'Spearman', u_sword: 'Swordsman', u_axe: 'Axeman', u_archer: 'Archer', u_scout: 'Scout', u_lcav: 'Light cavalry', u_hcav: 'Heavy cavalry', u_ram: 'Ram',
-      needLevel: 'from level {n}', r1: 'Bandits in the woods', r2: 'Outlaw camp', r3: 'Burned keep', r4: 'Wolf pass', r5: 'Dragon’s lair',
+      needLevel: 'from level {n}', c1: 'Bandits in the woods', c2: 'Outlaw camp', c3: 'Marsh robbers', c4: 'Burned keep', c5: 'Wolf pass', c6: 'Dragon’s lair',
+      f1: 'Old ford', f2: 'Watchtower', f3: 'Abandoned mine', s1: 'Quiet bay', s2: 'Vine hill', s3: 'Mountain meadow',
+      region: 'Region map', backHome: 'Back to the village', camp: 'Camp', fort: 'Stronghold', site: 'Settlement site', held: 'Yours', unknown: 'Garrison unknown – send a scout',
+      scoutIt: 'Send a scout', attack: 'Attack', pickArmy: 'Who to send', all: 'All', none: 'None', travel: 'Travel time', lootNow: 'Loot', regrow: 'regrows in',
+      bonus: 'Bonus while held', b_wood: 'wood', b_stone: 'stone', b_silver: 'silver', siteSoon: 'A new settlement can be founded here. Coming soon.', siteNeed: 'From village level {n}',
+      p_s1: 'Harbour', p_s2: 'Monastery with vineyards', p_s3: 'Mining town', marching: 'Marching', returning: 'Returning', tooMany: 'Three parties are already out', pickSome: 'Choose who to send', needScout: 'You need a scout (stables)',
+      scouted: 'The scouts are back', captured: 'Stronghold captured', raidsOnMap: 'Raids are on the region map', openMap: 'Open the map',
       att: 'attack', def: 'defence', carry: 'carries', guards: 'Garrison', wall: 'wall', f_sure: 'Certain win', f_good: 'Good odds', f_even: 'Even', f_bad: 'Dangerous', noArmy: 'You have no army',
       report: 'Raid report', won: 'Victory', lostFight: 'Defeat', losses: 'Losses', loot: 'Loot', nothing: 'nothing', armyAtt: 'Attack', armyDef: 'Village defence',
       onRaid: 'The army is away on a raid', noFood: 'The village cannot feed more mouths – enlarge the farm or fishery', noPeople: 'The village needs at least 5 villagers', weak: 'Army too weak', needPower: 'needs power {n}',
@@ -174,5 +199,5 @@
     }
   };
 
-  window.VillageData = Object.freeze({ BUILDINGS, ORDER, RES, TASKS, TEXT, UNITS, RAIDS });
+  window.VillageData = Object.freeze({ BUILDINGS, ORDER, RES, TASKS, TEXT, UNITS, SPEED, REGION, HOME });
 })();

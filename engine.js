@@ -13,7 +13,7 @@
   function fresh(time) {
     return { v: 1, at: time, res: { wood: 220, stone: 160, silver: 60 }, people: 4, growAt: time,
       lv: Object.fromEntries(D.ORDER.map(id => [id, 0])), job: null, task: 0, created: time, lang: null,
-      army: Object.fromEntries(Object.keys(D.UNITS).map(u => [u, 0])), train: [], raid: null };
+      army: Object.fromEntries(Object.keys(D.UNITS).map(u => [u, 0])), train: [], region: { nodes: {}, marches: [] } };
   }
 
   function create(options = {}) {
@@ -28,14 +28,15 @@
     for (const u of Object.keys(D.UNITS)) if (!Number.isFinite(state.army[u])) state.army[u] = 0;
     for (const u of Object.keys(state.army)) if (!D.UNITS[u]) delete state.army[u];
     state.train = (Array.isArray(state.train) ? state.train : []).filter(t => D.UNITS[t.type]);
-    if (state.raid === undefined || (state.raid && Object.keys(state.raid.sent).some(u => !D.UNITS[u]))) state.raid = null;
+    delete state.raid;   // old single-raid system
+    if (!state.region || !Array.isArray(state.region.marches)) state.region = { nodes: {}, marches: [] };
     if (state.task > D.TASKS.length) state.task = D.TASKS.length;
     const news = [];   // things that happened since the screen last asked (raid results)
     if (options.demo) {   // showcase village (?demo=10 in the address): never saved, the real game is untouched
       const level = Math.max(1, Math.min(30, Math.floor(options.demo)));
       for (const id of D.ORDER) state.lv[id] = level;
       state.army = Object.fromEntries(Object.keys(D.UNITS).map((u, i) => [u, Math.max(0, 6 - i) * level]));
-      state.people = Math.min(40 * level, 6 + Math.round(D.BUILDINGS.houses.beds * level * Math.pow(1.2, Math.min(level, 12) - 1) * Math.pow(1.08, Math.max(0, level - 12)))); state.res = { wood: 6000 * level * level, stone: 6000 * level * level, silver: 4000 * level * level }; state.task = D.TASKS.length; state.train = []; state.raid = null; state.job = null;
+      state.people = Math.min(40 * level, 6 + Math.round(D.BUILDINGS.houses.beds * level * Math.pow(1.2, Math.min(level, 12) - 1) * Math.pow(1.08, Math.max(0, level - 12)))); state.res = { wood: 6000 * level * level, stone: 6000 * level * level, silver: 4000 * level * level }; state.task = D.TASKS.length; state.train = []; state.region = { nodes: {}, marches: [] }; state.job = null;
     }
     const save = () => { try { store.setItem(KEY, JSON.stringify(state)); } catch {} };
 
@@ -53,7 +54,8 @@
     const tradeRate = level => Math.min(.9, .5 + .02 * level);
     const tier = level => level >= 20 ? 5 : level >= 10 ? 4 : level >= 6 ? 3 : level >= 3 ? 2 : level >= 1 ? 1 : 0;   // which picture a building shows
     const unlocked = id => state.lv[id] > 0 || state.lv.hall >= (D.BUILDINGS[id].needHall || 0);
-    const soldiers = () => Object.keys(D.UNITS).reduce((a, u) => a + state.army[u], 0) + state.train.length + (state.raid ? Object.values(state.raid.sent).reduce((a, b) => a + b, 0) : 0);
+    const count = army => Object.values(army).reduce((a, b) => a + b, 0);
+    const soldiers = () => count(state.army) + state.train.length + state.region.marches.reduce((a, m) => a + count(m.left || m.sent), 0);
     /* ---- battle rules (own model): attack splits into infantry and cavalry; the defender's units answer each part
        with the matching defence value; walls multiply defence, rams knock part of that bonus down ---- */
     const arms = () => 1 + .03 * state.lv.smithy;
@@ -77,16 +79,57 @@
     }
     const powerOf = army => Math.round(attackOf(army, arms()).total);
     const homeDefence = () => Math.round(defenceOf(state.army, state.lv.castle, { inf: 1, cav: 1, total: 2, rams: 0 }, arms()));
-    function forecast(id) {
-      const raid = D.RAIDS.find(r => r.id === id), b = battle(state.army, raid.guard, raid.wall, arms());
+    /* ---- the region: camps, strongholds, marches ---- */
+    const place = id => D.REGION.find(n => n.id === id);
+    const mem = id => state.region.nodes[id] || (state.region.nodes[id] = {});
+    /* a raided camp is empty at first and fills up again; its garrison returns with it (never below a fifth) */
+    function campNow(id, time = now()) {
+      const n = place(id), m = mem(id), f = m.emptiedAt ? Math.min(1, (time - m.emptiedAt) / (n.regen * 60000)) : 1;
+      const guard = {}, loot = {};
+      for (const u of Object.keys(n.guard)) guard[u] = Math.max(1, Math.round(n.guard[u] * Math.max(.2, f)));
+      for (const k of Object.keys(n.loot || {})) loot[k] = Math.floor(n.loot[k] * f);
+      return { guard, loot, full: f >= 1, fullAt: m.emptiedAt ? m.emptiedAt + n.regen * 60000 : 0 };
+    }
+    const travelSecs = (id, sent) => Math.max(5, Math.round(place(id).secs * Math.max(.4, ...Object.keys(sent).filter(u => sent[u] > 0).map(u => D.SPEED[u]))));
+    function forecast(id, sent) {
+      const n = place(id), b = battle(sent, campNow(id).guard, n.wall, arms());
       return Object.assign(b, { label: !b.win ? 'f_bad' : b.attLoss < .12 ? 'f_sure' : b.attLoss < .4 ? 'f_good' : 'f_even' });
     }
-
+    function marchStep(time) {
+      for (const m of state.region.marches) {
+        if (m.left || m.arriveAt > time) continue;
+        const n = place(m.node), r = { node: m.node, kind: m.kind, loot: {}, lost: {} };
+        if (m.kind === 'scout') { mem(m.node).intelUntil = m.arriveAt + 2 * 3600000; m.left = Object.assign({}, m.sent); r.scout = true; }
+        else {
+          const here = campNow(m.node, m.arriveAt), b = battle(m.sent, here.guard, n.wall, arms());
+          let carry = 0; m.left = {};
+          for (const u of Object.keys(m.sent)) { const dead = Math.min(m.sent[u], Math.round(m.sent[u] * b.attLoss)); if (dead) r.lost[u] = dead; m.left[u] = m.sent[u] - dead; carry += m.left[u] * D.UNITS[u].carry; }
+          Object.assign(r, { win: b.win, attack: b.attack, defence: b.defence });
+          if (b.win && n.kind === 'camp') {
+            const all = Object.values(here.loot).reduce((x, y) => x + y, 0) || 1, part = Math.min(1, carry / all);
+            for (const k of Object.keys(here.loot)) r.loot[k] = Math.floor(here.loot[k] * part);
+            mem(m.node).emptiedAt = m.arriveAt;
+          }
+          if (b.win && n.kind === 'fort') { mem(m.node).held = true; r.captured = true; }
+          mem(m.node).intelUntil = m.arriveAt + 2 * 3600000;
+        }
+        m.result = r;
+      }
+      for (let i = state.region.marches.length - 1; i >= 0; i--) {
+        const m = state.region.marches[i];
+        if (!m.left || m.backAt > time) continue;
+        const cap = status().cap * 1.5;
+        for (const u of Object.keys(m.left)) state.army[u] += m.left[u];
+        for (const k of Object.keys(m.result.loot)) state.res[k] = Math.max(state.res[k], Math.min(cap, state.res[k] + m.result.loot[k]));
+        news.push(m.result); state.region.marches.splice(i, 1);
+      }
+    }
     function status(lv = state.lv) {
       const need = D.ORDER.reduce((a, id) => a + workers(id, lv[id]), 0), folk = Math.floor(state.people);
       const eff = need > 0 ? Math.min(1, folk / need) : 1;
       const rate = { wood: 0, stone: 0, silver: 0 };
       for (const id of D.ORDER) { const m = D.BUILDINGS[id].makes; if (m) rate[m] += output(id, lv[id]) * eff; }
+      for (const n of D.REGION) if (n.kind === 'fort' && (state.region.nodes[n.id] || {}).held) for (const k of Object.keys(n.bonus)) rate[k] *= 1 + n.bonus[k];   // strongholds you hold
       rate.silver += folk * (TAX + lv.tavern);
       const food = feeds(lv.farm, lv.fishery, lv.windmill), army = soldiers();
       return { need, eff, rate, cap: storage(lv.hall, lv.store), beds: beds(lv.houses), food, mouths: folk + army, army,
@@ -134,17 +177,7 @@
       run(from, time);
       state.at = time;
       while (state.train.length && state.train[0].endAt <= time) state.army[state.train.shift().type]++;
-      if (state.raid && state.raid.endAt <= time) {
-        const raid = D.RAIDS.find(r => r.id === state.raid.id), sent = state.raid.sent, b = battle(sent, raid.guard, raid.wall, arms());
-        const lost = {}, loot = {};
-        let carry = 0;
-        for (const u of Object.keys(sent)) { const dead = Math.min(sent[u], Math.round(sent[u] * b.attLoss)); if (dead) lost[u] = dead; state.army[u] += sent[u] - dead; carry += (sent[u] - dead) * D.UNITS[u].carry; }
-        if (b.win) {
-          const all = Object.values(raid.loot).reduce((x, y) => x + y, 0), part = Math.min(1, carry / all), cap = status().cap * 1.5;
-          for (const k of Object.keys(raid.loot)) { loot[k] = Math.floor(raid.loot[k] * part); state.res[k] = Math.max(state.res[k], Math.min(cap, state.res[k] + loot[k])); }
-        }
-        news.push({ raid: raid.id, win: b.win, loot, lost, attack: b.attack, defence: b.defence }); state.raid = null;
-      }
+      marchStep(time);
       return finished;
     }
     function check(id) {
@@ -174,7 +207,8 @@
       get state() { return state; },
       get away() { const a = away; away = null; return a; },
       sync(time) { const f = sync(time); if (f.length) save(); return f; },
-      save, status, effects, cost, secs, tier, check, taskInfo, unlocked, maxLevel, powerOf, soldiers, tradeRate, homeDefence, forecast,
+      save, status, effects, cost, secs, tier, check, taskInfo, unlocked, maxLevel, powerOf, soldiers, tradeRate, homeDefence, forecast, campNow, travelSecs,
+      placeInfo(id) { const m = mem(id); return { held: !!m.held, known: (m.intelUntil || 0) > now(), intelUntil: m.intelUntil || 0 }; },
       news() { return news.splice(0); },
       upgrade(id) {
         sync();
@@ -225,14 +259,19 @@
         save();
         return { ok: true };
       },
-      march(id) {
+      /* send part of the army to a place: kind 'raid' (attack a camp or stronghold) or 'scout' (scouts only, reveals the garrison) */
+      send(id, sent, kind = 'raid') {
         sync();
-        const raid = D.RAIDS.find(r => r.id === id);
-        if (!raid) return { ok: false, why: 'weak' };
-        if (state.raid) return { ok: false, why: 'onRaid' };
-        if (powerOf(state.army) <= 0) return { ok: false, why: 'noArmy' };
-        state.raid = { id, startAt: now(), endAt: now() + raid.secs * 1000, sent: Object.assign({}, state.army) };
-        for (const u of Object.keys(state.army)) state.army[u] = 0;
+        const n = place(id), party = {};
+        if (!n || n.kind === 'site') return { ok: false, why: 'pickSome' };
+        if (state.region.marches.length >= 3) return { ok: false, why: 'tooMany' };
+        for (const u of Object.keys(D.UNITS)) { const k = Math.max(0, Math.min(state.army[u], Math.floor(sent[u] || 0))); if (k) party[u] = k; }
+        if (kind === 'scout') { if (!party.scout) return { ok: false, why: 'needScout' }; for (const u of Object.keys(party)) if (u !== 'scout') delete party[u]; }
+        else if (attackOf(party).total <= 0) return { ok: false, why: 'pickSome' };
+        if (kind !== 'scout' && n.kind === 'fort' && mem(id).held) return { ok: false, why: 'pickSome' };
+        const t = travelSecs(id, party) * 1000;
+        for (const u of Object.keys(party)) state.army[u] -= party[u];
+        state.region.marches.push({ node: id, kind, sent: party, startAt: now(), arriveAt: now() + t, backAt: now() + 2 * t });
         save();
         return { ok: true };
       },

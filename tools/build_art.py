@@ -57,7 +57,7 @@ for names, folder, base, off, offy in GROUPS:
                 grown = set(c for part in imgtool.blobs(src3, src, min_cells=3) for c in part if inside(c))
                 blob = sorted(stage3[b] | grown)
                 if len(blob) < 20: print(name, 'nothing left on the site'); continue
-            x, y, w, h = imgtool.cutout(src, '%s/%s' % (B1, name), blob, base, pad=PAD.get(name, 0))
+            x, y, w, h = imgtool.cutout(src, '%s/%s' % (B1, name), blob, base, pad=PAD.get(name, 0), prev=src3 if tier >= 4 else None, prev_cells=stage3.get(b) if tier >= 4 else None)
             os.replace('%s/%s-m.png' % (B1, name), '%s/%s-m.png' % (OUT, name))
             cache[key] = {'box': {'x': x + off, 'y': y + offy, 'w': w, 'h': h}, 'changed': changed, 'name': name}
             json.dump(cache, open(CACHE, 'w'))
