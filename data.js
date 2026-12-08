@@ -139,7 +139,19 @@
     { id: 'c26', kind: 'camp', x: 6078, y: 300, wall: 12, regen: 420, guard: { sword: 200, archer: 180, spear: 150, hcav: 40 }, loot: { wood: 30000, stone: 50000, silver: 50000 } },
     { id: 'c27', kind: 'camp', x: 6828, y: 2460, wall: 12, regen: 420, guard: { axe: 220, sword: 180, archer: 150, lcav: 80 }, loot: { wood: 50000, stone: 40000, silver: 60000 } },
     { id: 'f13', kind: 'fort', x: 5628, y: 1140, wall: 14, guard: { sword: 220, spear: 200, archer: 180, hcav: 50 }, bonus: { stone: .2, silver: .1 } },
-    { id: 'f14', sea: true, kind: 'fort', x: 7158, y: 690, wall: 12, guard: { sword: 180, archer: 200, spear: 120 }, bonus: { silver: .25 } }
+    { id: 'f14', sea: true, kind: 'fort', x: 7158, y: 690, wall: 12, guard: { sword: 180, archer: 200, spear: 120 }, bonus: { silver: .25 } },
+    /* the land beyond the eastern strait (art/e2, map x 7488..10368); everything here is reached by ship */
+    { id: 'c28', sea: true, kind: 'camp', x: 7668, y: 1125, wall: 8, regen: 300, guard: { axe: 200, archer: 160, spear: 120 }, loot: { wood: 40000, stone: 30000, silver: 50000 } },
+    { id: 'c29', sea: true, kind: 'camp', x: 8208, y: 270, wall: 12, regen: 360, guard: { sword: 240, archer: 220, spear: 180 }, loot: { wood: 50000, stone: 70000, silver: 60000 } },
+    { id: 'c30', sea: true, kind: 'camp', x: 8508, y: 720, wall: 12, regen: 360, guard: { spear: 260, sword: 220, archer: 200, lcav: 60 }, loot: { wood: 70000, stone: 60000, silver: 70000 } },
+    { id: 'c31', sea: true, kind: 'camp', x: 8703, y: 1215, wall: 13, regen: 420, guard: { sword: 280, spear: 240, archer: 220, lcav: 80 }, loot: { wood: 60000, stone: 80000, silver: 90000 } },
+    { id: 'c32', sea: true, kind: 'camp', x: 8388, y: 1410, wall: 10, regen: 360, guard: { archer: 300, axe: 240, spear: 160 }, loot: { wood: 90000, stone: 40000, silver: 70000 } },
+    { id: 'c33', sea: true, kind: 'camp', x: 9708, y: 600, wall: 14, regen: 480, guard: { sword: 320, archer: 280, spear: 260, hcav: 60 }, loot: { wood: 80000, stone: 120000, silver: 100000 } },
+    { id: 'c34', sea: true, kind: 'camp', x: 10053, y: 1020, wall: 14, regen: 480, guard: { sword: 340, spear: 300, archer: 260, hcav: 80 }, loot: { wood: 100000, stone: 100000, silver: 130000 } },
+    { id: 'c35', sea: true, kind: 'camp', x: 9843, y: 1860, wall: 13, regen: 420, guard: { axe: 320, sword: 280, archer: 240, lcav: 100 }, loot: { wood: 120000, stone: 80000, silver: 110000 } },
+    { id: 'c36', sea: true, kind: 'camp', x: 8598, y: 2550, wall: 11, regen: 420, guard: { axe: 300, archer: 260, sword: 200 }, loot: { wood: 90000, stone: 70000, silver: 120000 } },
+    { id: 'c37', sea: true, kind: 'camp', x: 9558, y: 2700, wall: 12, regen: 420, guard: { lcav: 180, spear: 260, archer: 220 }, loot: { wood: 80000, stone: 90000, silver: 140000 } },
+    { id: 'f15', sea: true, kind: 'fort', x: 9768, y: 1380, wall: 16, guard: { sword: 380, spear: 320, archer: 300, hcav: 90 }, bonus: { wood: .15, stone: .15, silver: .15 } }
   ];
   const HOME = { x: 2178, y: 1345 };
   /* Small villages: founded anywhere on dry land (or won from a neighbour), eight plots each, the player picks what stands where.
@@ -159,7 +171,11 @@
     }
   };
   const WORLD = { left: 0, right: 0,   // regions of the world from west to east: overview picture, folder of sharp squares, width in map pixels
-    regions: [{ lo: 'art/region-lo.jpg', dir: 'art/rg', w: 4608, home: true }, { lo: 'art/e1/lo.jpg', dir: 'art/e1/t', w: 2880 }] };   // how many mirrored copies of the region lie to the west and east of the home one
+    regions: [
+      { lo: 'art/region-lo.jpg', dir: 'art/rg', x: 0, y: 0, w: 4608, h: 3072 },
+      { lo: 'art/e1/lo.jpg', dir: 'art/e1/t', x: 4608, y: 0, w: 2880, h: 3072 },
+      { lo: 'art/e2/lo.jpg', dir: 'art/e2/t', x: 7488, y: 0, w: 2880, h: 3072 }
+    ] };   // how many mirrored copies of the region lie to the west and east of the home one
   const REGION_SIZE = [4608, 3072];   // the painted region map (art/region-lo.jpg + the sharp squares in art/rg)
   /* Simulated neighbours (stand-ins for real players until the game runs on a server). Everything about them is
      worked out from the clock: `base` + `rate` say how strong they are and how fast they grow; `mood` decides the
@@ -397,6 +413,7 @@
       u_spear: 'Kopiník', u_sword: 'Šermíř', u_axe: 'Sekerník', u_archer: 'Lučištník', u_scout: 'Zvěd', u_lcav: 'Lehká jízda', u_hcav: 'Těžká jízda', u_ram: 'Beranidlo', u_noble: 'Šlechtic', ud_noble: 'Vede osadníky: založí vesnici kdekoli na souši. Po vyhrané bitvě u souseda sníží jeho loajalitu, a když klesne na nulu, vesnice je tvoje. Při tom zůstane na místě.', u_barge: 'Převozní loď', u_cog: 'Koga', u_galley: 'Válečná galéra',
       needLevel: 'od úrovně {n}', c1: 'Lapkové v lese', c2: 'Tábor zbojníků', c3: 'Bažinní lupiči', c4: 'Vypálená tvrz', c5: 'Vlčí průsmyk', c6: 'Medvědí jeskyně',
       f1: 'Starý brod', f2: 'Strážní věž', f3: 'Opuštěná štola', s1: 'Tichá zátoka', s2: 'Vinný vrch', s3: 'Horská louka',
+      c28: 'Ostrůvek v úžině', c29: 'Severní útesy', c30: 'Terasy', c31: 'Tříoblouký most', c32: 'Rákosová delta', c33: 'Vodopád', c34: 'Velký kamenný kruh', c35: 'Jižní most', c36: 'Borový ostrov', c37: 'Písečné duny', f15: 'Zřícené opatství',
       c19: 'Stepní jezdci', c20: 'Mýtníci u mostu', c21: 'Černý bor', c22: 'Skalní jehly', c23: 'Kamenné město', c24: 'Jezerní rákosiny', c25: 'Dlouhý most', c26: 'Orlí hnízdo', c27: 'Pirátská zátoka', f13: 'Skalní hrad', f14: 'Majákový ostrov',
       c7: 'Menhiry', c8: 'Rudý kaňon', c9: 'Kamenný kruh', c10: 'Zřícený maják', c11: 'Pašerácká zátoka', c12: 'Stepní nájezdníci', f4: 'Kamenný most', f5: 'Spálené hradiště', f6: 'Starý lom', f7: 'Jezerní ostrov', s4: 'Říční delta', p_s4: 'Rybářské město',
       c13: 'Sopečný ostrov', c14: 'Vrak na útesech', c15: 'Severní ostrov', c16: 'Dračí sluj', c17: 'Zamrzlá věž', c18: 'Obří schody', f8: 'Mořská pevnost', f9: 'Věž na útesu', f10: 'Trpasličí brána', f11: 'Horský klášter', f12: 'Orlí hrad', s5: 'Ostrovní zátoka', p_s5: 'Ostrovní přístav', s6: 'Skryté údolí', p_s6: 'Horské město',
@@ -414,7 +431,7 @@
       hd_hbarr: 'Cvičí pěchotu a lučištníky ve vlastní frontě. Vyšší úroveň odemyká lepší jednotky a zrychluje výcvik.', hd_hstable: 'Cvičí zvědy a jízdu ve vlastní frontě. Vyšší úroveň odemyká lepší jednotky a zrychluje výcvik.',
       land_plain: 'Louky', land_forest: 'Lesní mýtina', land_coast: 'Pobřeží', land_rock: 'Horská pláň',
       hams: 'Vesnice', realm: 'Říše', upTo: 'nejvýš', hamFree: 'Volná parcela', hamPick: 'Co tu postavit?', hamBuildB: 'Postavit', hamUp: 'Vylepšit', hamRaze: 'Zbourat', hamRazeSure: 'Opravdu zbourat? Suroviny se nevrátí.', hamBusy: 'Ve vesnici se už staví', hamTraining: 'Tady se ještě cvičí',
-      hamFoundT: 'Založit vesnici zde', hamLook: 'Vzhled vesnice', hamSend: 'Vyslat šlechtice s osadníky', hamTrip: 'Osadníci na cestě', hamNeedNoble: 'Potřebuješ šlechtice (radnice, úroveň 5)', hamLimit: 'Víc vesnic zatím nemůžeš mít – zvyš radnici', hamWater: 'Tady je voda – vyber místo na souši', tooClose: 'Moc blízko jiného místa', hamCount: 'Vesnice {n} / {m}',
+      hamFoundT: 'Založit vesnici zde', hamLook: 'Vzhled vesnice', hamSend: 'Vyslat šlechtice s osadníky', hamTrip: 'Osadníci na cestě', hamNeedNoble: 'Potřebuješ šlechtice (radnice, úroveň 5)', hamLimit: 'Víc vesnic zatím nemůžeš mít – zvyš radnici', hamWater: 'Tady je voda – vyber místo na souši', hamFog: 'Neprozkoumaný kraj – sem se zatím nedá dojít', tooClose: 'Moc blízko jiného místa', hamCount: 'Vesnice {n} / {m}',
       hamFounded: 'Osadníci dorazili: vesnice {b} je založena!', hamEnter: 'Vstoupit do vesnice', hamWay: 'Cesta potrvá', loyalty: 'Loajalita', loyDrop: 'Šlechtic snížil loajalitu o {n} na {l}', conquered: 'Vesnice je tvoje!', backMap: 'Zpět na mapu', hamEmpty: 'Zatím žádná vesnice. Vycvič v radnici šlechtice, na mapě kraje klikni na volné místo na souši a založ první.',
       hamRename: 'Přejmenovat', hamSlots: 'parcel zastavěno', needLevelB: 'od úrovně {n}', farLand: 'Daleký kraj', wildCamp: 'Tábor v dalekém kraji: silnější posádka, větší kořist.',
       fx_guard: 'Obrana říše', fx_study: 'Rychlost výzkumu', fx_salt: 'Jídlo v celé říši', fx_march: 'Rychlost výprav po souši',
@@ -511,6 +528,7 @@
       u_spear: 'Spearman', u_sword: 'Swordsman', u_axe: 'Axeman', u_archer: 'Archer', u_scout: 'Scout', u_lcav: 'Light cavalry', u_hcav: 'Heavy cavalry', u_ram: 'Ram', u_noble: 'Nobleman', ud_noble: 'Leads settlers: founds a village anywhere on dry land. After a won battle at a neighbour he lowers its loyalty; at zero the village is yours. He stays there.', u_barge: 'Ferry boat', u_cog: 'Cog', u_galley: 'War galley',
       needLevel: 'from level {n}', c1: 'Bandits in the woods', c2: 'Outlaw camp', c3: 'Marsh robbers', c4: 'Burned keep', c5: 'Wolf pass', c6: 'Bear cave',
       f1: 'Old ford', f2: 'Watchtower', f3: 'Abandoned mine', s1: 'Quiet bay', s2: 'Vine hill', s3: 'Mountain meadow',
+      c28: 'Islet in the strait', c29: 'Northern cliffs', c30: 'Terraces', c31: 'Three-arch bridge', c32: 'Reed delta', c33: 'Waterfall', c34: 'Great stone circle', c35: 'South bridge', c36: 'Pine island', c37: 'Sand dunes', f15: 'Ruined abbey',
       c19: 'Steppe riders', c20: 'Toll men at the bridge', c21: 'Black pinewood', c22: 'Rock needles', c23: 'Stone city', c24: 'Lake reeds', c25: 'Long bridge', c26: 'Eagle’s nest', c27: 'Pirate cove', f13: 'Rock keep', f14: 'Lighthouse island',
       c7: 'Standing stones', c8: 'Red canyon', c9: 'Stone ring', c10: 'Ruined lighthouse', c11: 'Smugglers’ cove', c12: 'Steppe raiders', f4: 'Stone bridge', f5: 'Burnt hill fort', f6: 'Old quarry', f7: 'Lake island', s4: 'River delta', p_s4: 'Fishing town',
       c13: 'Volcano island', c14: 'Wreck on the reef', c15: 'Northern island', c16: 'Dragon’s lair', c17: 'Frozen tower', c18: 'Giant’s stair', f8: 'Sea fortress', f9: 'Tower on the stack', f10: 'Dwarven gate', f11: 'Mountain monastery', f12: 'Eagle castle', s5: 'Island cove', p_s5: 'Island harbour', s6: 'Hidden valley', p_s6: 'Mountain town',
@@ -528,7 +546,7 @@
       hd_hbarr: 'Trains infantry and archers in its own queue. Higher levels unlock better units and train faster.', hd_hstable: 'Trains scouts and cavalry in its own queue. Higher levels unlock better units and train faster.',
       land_plain: 'Meadows', land_forest: 'Forest clearing', land_coast: 'Coast', land_rock: 'Mountain plateau',
       hams: 'Villages', realm: 'Realm', upTo: 'up to', hamFree: 'Free plot', hamPick: 'What to build here?', hamBuildB: 'Build', hamUp: 'Upgrade', hamRaze: 'Demolish', hamRazeSure: 'Really demolish? Resources are not returned.', hamBusy: 'The village is already building', hamTraining: 'Units are still training here',
-      hamFoundT: 'Found a village here', hamLook: 'Look of the village', hamSend: 'Send a nobleman with settlers', hamTrip: 'Settlers on the way', hamNeedNoble: 'You need a nobleman (hall, level 5)', hamLimit: 'You cannot have more villages yet – raise the hall', hamWater: 'This is water – pick a place on dry land', tooClose: 'Too close to another place', hamCount: 'Villages {n} / {m}',
+      hamFoundT: 'Found a village here', hamLook: 'Look of the village', hamSend: 'Send a nobleman with settlers', hamTrip: 'Settlers on the way', hamNeedNoble: 'You need a nobleman (hall, level 5)', hamLimit: 'You cannot have more villages yet – raise the hall', hamWater: 'This is water – pick a place on dry land', hamFog: 'Unexplored land – nobody can reach it yet', tooClose: 'Too close to another place', hamCount: 'Villages {n} / {m}',
       hamFounded: 'The settlers arrived: the village of {b} is founded!', hamEnter: 'Enter the village', hamWay: 'The journey takes', loyalty: 'Loyalty', loyDrop: 'The nobleman lowered loyalty by {n} to {l}', conquered: 'The village is yours!', backMap: 'Back to the map', hamEmpty: 'No village yet. Train a nobleman in the hall, tap a free spot of dry land on the region map and found the first one.',
       hamRename: 'Rename', hamSlots: 'plots built', needLevelB: 'from level {n}', farLand: 'Far land', wildCamp: 'A camp in a far land: stronger garrison, bigger loot.',
       fx_guard: 'Realm defence', fx_study: 'Research speed', fx_salt: 'Food across the realm', fx_march: 'Speed of raids over land',

@@ -7,10 +7,11 @@
   const { G, t, num, icon, clock, dur, toast } = V;
   const W = (D.REGION_SIZE || [1536, 1024])[0], H = (D.REGION_SIZE || [1536, 1024])[1];
   /* the world: painted regions side by side, the home one first (D.WORLD.regions: overview picture, folder of sharp squares, width) */
-  const RAWR = D.WORLD.regions || [{ lo: 'art/region-lo.jpg', dir: 'art/rg', w: W, home: true }];
-  const OX = RAWR.slice(0, Math.max(0, RAWR.findIndex(r => r.home))).reduce((a, r) => a + r.w, 0), WW = RAWR.reduce((a, r) => a + r.w, 0);   // OX: how far west of the home region the world starts
-  const REGS = RAWR.map((r, i, all) => Object.assign({ x0: all.slice(0, i).reduce((a, q) => a + q.w, 0) - OX }, r));   // x0 in map pixels, the home region at 0
-  const regAt = x => REGS.find(r => x >= r.x0 && x < r.x0 + r.w) || REGS[0];
+  /* the world: painted regions placed on one big sheet (D.WORLD.regions: overview picture, folder of sharp squares, position and
+     size in map pixels, the home region at 0,0); where nothing is painted yet the sheet shows unexplored fog */
+  const REGS = (D.WORLD.regions || [{ lo: 'art/region-lo.jpg', dir: 'art/rg', x: 0, y: 0, w: W, h: H }]).map(r => Object.assign({ x0: r.x, y0: r.y }, r));
+  const OX = -Math.min(...REGS.map(r => r.x)), OY = -Math.min(...REGS.map(r => r.y)), WW = Math.max(...REGS.map(r => r.x + r.w)) + OX, HH = Math.max(...REGS.map(r => r.y + r.h)) + OY;
+  const regAt = (x, y) => REGS.find(r => x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h) || null;
   let spot = null, look = 'plain';      // a free place the player tapped; the look picked for the new village
   /* across the sea: take all ships and only as many soldiers as fit aboard, the strongest attackers first */
   function fitHold() {
@@ -26,50 +27,51 @@
 
   const root = document.createElement('div');
   root.id = 'region'; root.hidden = true;
-  root.innerHTML = '<div id="rmap"><div id="rlos"></div><div id="rtiles"></div><svg id="rlines" viewBox="' + (-OX) + ' 0 ' + WW + ' ' + H + '" preserveAspectRatio="none"></svg><div id="rnodes"></div></div>' +
+  root.innerHTML = '<div id="rmap"><div id="rlos"></div><div id="rtiles"></div><svg id="rlines" viewBox="' + (-OX) + ' ' + (-OY) + ' ' + WW + ' ' + HH + '" preserveAspectRatio="none"></svg><div id="rnodes"></div></div>' +
     '<button id="rback" data-rclose></button><button id="rrank" data-rrank></button><aside id="rpanel" hidden></aside>';
   document.body.appendChild(root);
   const $ = id => document.getElementById(id);
-  const pos = (x, y) => 'left:' + ((x + OX) / WW * 100) + '%;top:' + (y / H * 100) + '%';
+  const pos = (x, y) => 'left:' + ((x + OX) / WW * 100) + '%;top:' + ((y + OY) / HH * 100) + '%';
   const glyph = { camp: '<path d="M3 20 12 4l9 16zM12 4v16"/>', fort: '<path d="M4 21V9h3V6h3v3h4V6h3v3h3v12zM10 21v-5h4v5"/>', site: '<path d="M6 22V3M6 4h12l-3 4 3 4H6"/>', home: '<path d="M3 12 12 4l9 8M6 10v10h12V10"/>' };
-  const svg = k => '<img class="rico" src="art/ui/m-' + k + '.png?v=69" alt="">';   // painted map icons (camp, fort, site, bot, home)
+  const svg = k => '<img class="rico" src="art/ui/m-' + k + '.png?v=71" alt="">';   // painted map icons (camp, fort, site, bot, home)
 
   function fit() {
     const vw = root.clientWidth, vh = root.clientHeight;
-    const base = Math.max(vw / WW, vh / H);
+    const base = Math.max(vw / WW, vh / HH);
     maxZoom = Math.max(2, 1.3 / base);                         // closest view: a bit past the painted detail
     if (!zoom) zoom = Math.min(maxZoom, Math.max(1, .5 / base));   // first view: a comfortable middle distance
     scale = base * zoom;
     root.classList.toggle('far', scale < .4);   // zoomed out: neighbours show only their badge
-    $('rmap').style.width = WW * scale + 'px'; $('rmap').style.height = H * scale + 'px';
+    $('rmap').style.width = WW * scale + 'px'; $('rmap').style.height = HH * scale + 'px';
     move(0, 0, true);
   }
   function move(dx, dy, centre) {
     const vw = root.clientWidth, vh = root.clientHeight;
-    if (centre && panX === 0 && panY === 0) { panX = vw / 2 - (D.HOME.x + OX) * scale; panY = vh / 2 - D.HOME.y * scale; }
-    panX = Math.min(0, Math.max(vw - WW * scale, panX + dx)); panY = Math.min(0, Math.max(vh - H * scale, panY + dy));
+    if (centre && panX === 0 && panY === 0) { panX = vw / 2 - (D.HOME.x + OX) * scale; panY = vh / 2 - (D.HOME.y + OY) * scale; }
+    panX = Math.min(0, Math.max(vw - WW * scale, panX + dx)); panY = Math.min(0, Math.max(vh - HH * scale, panY + dy));
     $('rmap').style.transform = 'translate(' + panX + 'px,' + panY + 'px)';
     if (!tilesDue) { tilesDue = true; requestAnimationFrame(tiles); }
   }
   /* The sharp map is cut into squares (art/rg/t-<col>-<row>.jpg, 512 map units each); only the ones in view are loaded,
      and only when the view is close enough for the soft overview picture to look blurry. */
-  const TILE = 512, ROWS = Math.ceil(H / TILE), shown = new Map();
+  const TILE = 512, shown = new Map();
   let tilesDue = false;
   function tiles() {
     tilesDue = false;
     if (root.hidden) return;
     const vw = root.clientWidth, vh = root.clientHeight, sharp = scale * (window.devicePixelRatio || 1) > .55, keep = new Set();
     if (sharp) {
-      const x0 = -panX / scale - OX, x1 = (vw - panX) / scale - OX, r0 = Math.max(0, Math.floor(-panY / scale / TILE)), r1 = Math.min(ROWS - 1, Math.floor((vh - panY) / scale / TILE));
+      const x0 = -panX / scale - OX, x1 = (vw - panX) / scale - OX, y0 = -panY / scale - OY, y1 = (vh - panY) / scale - OY;
       REGS.forEach((R, ri) => {
-        if (x1 < R.x0 || x0 > R.x0 + R.w) return;
-        const cols = Math.ceil(R.w / TILE), c0 = Math.max(0, Math.floor((x0 - R.x0) / TILE)), c1 = Math.min(cols - 1, Math.floor((x1 - R.x0) / TILE));
+        if (x1 < R.x || x0 > R.x + R.w || y1 < R.y || y0 > R.y + R.h) return;
+        const c0 = Math.max(0, Math.floor((x0 - R.x) / TILE)), c1 = Math.min(Math.ceil(R.w / TILE) - 1, Math.floor((x1 - R.x) / TILE));
+        const r0 = Math.max(0, Math.floor((y0 - R.y) / TILE)), r1 = Math.min(Math.ceil(R.h / TILE) - 1, Math.floor((y1 - R.y) / TILE));
         for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) {
           const key = ri + ':' + c + '-' + r; keep.add(key);
           if (shown.has(key)) continue;
-          const tw = Math.min(TILE, R.w - c * TILE), im = new Image(); im.draggable = false; im.alt = ''; im.decoding = 'async';
-          im.style.cssText = 'left:' + ((R.x0 + OX + c * TILE) / WW * 100) + '%;top:' + (r * TILE / H * 100) + '%;width:' + (tw / WW * 100 + .01) + '%;height:' + (TILE / H * 100 + .03) + '%';
-          im.src = R.dir + '/t-' + c + '-' + r + '.jpg?v=69';
+          const tw = Math.min(TILE, R.w - c * TILE), th = Math.min(TILE, R.h - r * TILE), im = new Image(); im.draggable = false; im.alt = ''; im.decoding = 'async';
+          im.style.cssText = 'left:' + ((R.x + OX + c * TILE) / WW * 100) + '%;top:' + ((R.y + OY + r * TILE) / HH * 100) + '%;width:' + (tw / WW * 100 + .01) + '%;height:' + (th / HH * 100 + .01) + '%';
+          im.src = R.dir + '/t-' + c + '-' + r + '.jpg?v=71';
           $('rtiles').appendChild(im); shown.set(key, im);
         }
       });
@@ -115,9 +117,10 @@
   /* is this spot of the world water? read from the small overview picture (mirrored copies read mirrored) */
   function isWater(x, y) {
     try {
-      const R = regAt(x);
-      if (!R.ctx) { if (!R.img || !R.img.complete || !R.img.naturalWidth) return false; const c = document.createElement('canvas'); c.width = Math.round(R.w / 8); c.height = 384; R.ctx = c.getContext('2d', { willReadFrequently: true }); R.ctx.drawImage(R.img, 0, 0, c.width, 384); }
-      const d = R.ctx.getImageData(Math.max(0, Math.min(Math.round(R.w / 8) - 1, Math.floor((x - R.x0) / 8))), Math.max(0, Math.min(383, Math.floor(y / H * 384))), 1, 1).data;
+      const R = regAt(x, y); if (!R) return false;
+      const cw = Math.round(R.w / 8), ch = Math.round(R.h / 8);
+      if (!R.ctx) { if (!R.img || !R.img.complete || !R.img.naturalWidth) return false; const c = document.createElement('canvas'); c.width = cw; c.height = ch; R.ctx = c.getContext('2d', { willReadFrequently: true }); R.ctx.drawImage(R.img, 0, 0, cw, ch); }
+      const d = R.ctx.getImageData(Math.max(0, Math.min(cw - 1, Math.floor((x - R.x) / 8))), Math.max(0, Math.min(ch - 1, Math.floor((y - R.y) / 8))), 1, 1).data;
       return d[2] > d[0] + 22 && d[2] > 70;
     } catch { return false; }
   }
@@ -125,7 +128,8 @@
   function drawSpot(el) {
     const s = G.state, hi = G.hamInfo(), c = G.canFoundHam(spot.x, spot.y), secs = G.foundSecs(spot.x, spot.y);
     let html = '<button class="x" data-rshut aria-label="close">✕</button><h2>' + t('hamFoundT') + '</h2><p class="desc">' + t('hamCount', { n: hi.count, m: hi.max }) + ' · ' + t('u_noble') + ' ×' + s.army.noble + '</p>';
-    if (spot.water) html += '<p class="why">' + t('hamWater') + '</p>';
+    if (spot.fog) html += '<p class="why">' + t('hamFog') + '</p>';
+    else if (spot.water) html += '<p class="why">' + t('hamWater') + '</p>';
     else {
       html += '<h3><span>' + t('hamLook') + '</span></h3><div class="looks">' + D.HAM.lands.map(l => '<button class="lookb' + (l === look ? ' on' : '') + '" data-rlook="' + l + '"><img src="art/ham/' + l + '-s.jpg' + V.ARTV + '" alt=""><b>' + t('land_' + l) + '</b></button>').join('') + '</div>' +
         '<h3><span>' + t('cost') + '</span></h3><div class="cost">' + V.costRow(hi.foundCost, s) + '</div><p class="time">' + t('hamWay') + ' <b>' + dur(secs) + '</b></p>' +
@@ -216,8 +220,8 @@
     if (el && el.dataset.rlook) { look = el.dataset.rlook; drawPanel(); return; }
     if (el && 'rsettle' in el.dataset) { const r = G.foundHam(spot.x, spot.y, look); if (r.ok) { toast(t('hamTrip')); spot = null; V.render(); } else toast(t(r.why, r)); refresh(true); return; }
     if (!el && !e.target.closest('#rpanel') && G.state.lv.hall >= 3) {   // a tap on the open map: a place for a new village
-      const x = Math.round((e.clientX - panX) / scale - OX), y = Math.round((e.clientY - panY) / scale);
-      spot = { x, y, water: isWater(x, y) }; node = null; refresh(true); return;
+      const x = Math.round((e.clientX - panX) / scale - OX), y = Math.round((e.clientY - panY) / scale - OY);
+      spot = { x, y, water: isWater(x, y), fog: !regAt(x, y) }; node = null; refresh(true); return;
     }
     if (el && 'rhero' in el.dataset) { G.heroLead(!G.heroInfo().lead); drawPanel(); return; }
     if (el && el.dataset.rall) { for (const u of Object.keys(D.UNITS)) pick[u] = el.dataset.rall === '1' && u !== 'scout' && u !== 'noble' ? G.state.army[u] : 0; fitHold(); drawPanel(); return; }
@@ -244,7 +248,7 @@
   setInterval(() => { if (!root.hidden && !document.hidden) refresh(); }, 500);
 
   window.VillageRegion = {
-    open() { root.hidden = false; if (!$('rlos').firstChild) for (const R of REGS) { const im = new Image(); im.alt = ''; im.draggable = false; im.style.cssText = 'left:' + ((R.x0 + OX) / WW * 100) + '%;width:' + (R.w / WW * 100 + .01) + '%'; im.src = R.lo + '?v=69'; $('rlos').appendChild(im); R.img = im; }
+    open() { root.hidden = false; if (!$('rlos').firstChild) for (const R of REGS) { const im = new Image(); im.alt = ''; im.draggable = false; im.style.cssText = 'left:' + ((R.x + OX) / WW * 100) + '%;top:' + ((R.y + OY) / HH * 100) + '%;width:' + (R.w / WW * 100 + .01) + '%;height:' + (R.h / HH * 100 + .01) + '%'; im.src = R.lo + '?v=71'; $('rlos').appendChild(im); R.img = im; }
       $('rback').textContent = t('backHome'); $('rrank').textContent = t('rank'); panX = panY = 0; fit(); refresh(true); },
     refresh: () => refresh(true)
   };

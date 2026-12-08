@@ -333,3 +333,7 @@ h3::before,h3::after{content:"";flex:1;height:1px;background:var(--line2)}
 #rpanel .lookb b{display:block;font:700 15px Georgia,serif;color:var(--text)}
 #rpanel .lookb{height:auto!important;min-height:0;max-height:none;overflow:visible;line-height:1.2}
 #rpanel .looks{grid-auto-rows:auto}
+
+/* unexplored parts of the world: a dark misty sheet under the painted regions */
+#rmap{background:radial-gradient(circle at 30% 40%,#2a3a33 0,#1a2620 40%,#121b17 100%)}
+#rlos img{height:auto}

@@ -16,10 +16,10 @@ from hires_match import match
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # ctx: (picture, crop width, crop height, y offset); nb: the neighbour's squares folder, its edge row, its overview picture
 CFG = {
-    's1': dict(side='S', ctx=('art/raw/region-huge.jpg', 4608, 1536, 1536), nb=('art/rg', 5, 'art/region-lo.jpg')),
-    's2': dict(side='S', ctx=('art/raw/s1/full-2x.jpg', 9216, 3072, 0), nb=('art/s1/t', 2, 'art/s1/lo.jpg')),
-    'n1': dict(side='N', ctx=('art/raw/region-huge.jpg', 4608, 1536, 0), nb=('art/rg', 0, 'art/region-lo.jpg')),
-    'n2': dict(side='N', ctx=('art/raw/n1/full-2x.jpg', 9216, 3072, 0), nb=('art/n1/t', 0, 'art/n1/lo.jpg')),
+    'sa': dict(side='S', ctx=('art/raw/region-huge.jpg', 4608, 1536, 1536), nb=('art/rg', 5, 'art/region-lo.jpg')),
+    'sb': dict(side='S', ctx=('art/raw/sa/full-2x.jpg', 9216, 3072, 0), nb=('art/sa/t', 2, 'art/sa/lo.jpg')),
+    'na': dict(side='N', ctx=('art/raw/region-huge.jpg', 4608, 1536, 0), nb=('art/rg', 0, 'art/region-lo.jpg')),
+    'nb': dict(side='N', ctx=('art/raw/na/full-2x.jpg', 9216, 3072, 0), nb=('art/na/t', 0, 'art/na/lo.jpg')),
 }
 NAME, CMD = sys.argv[1], sys.argv[2]
 C = CFG[NAME]; SOUTH = C['side'] == 'S'
@@ -33,12 +33,12 @@ sips = lambda *a: subprocess.run(['sips'] + [str(x) for x in a], check=True, cap
 
 if CMD == 'ctx':
     pic, cw, ch, off = C['ctx']
-    sips('-c', ch, cw, '--cropOffset', off, 0, ROOT + '/' + pic, '--out', RAW + '/_ctx.jpg')
+    imgtool.crop(ROOT + '/' + pic, RAW + '/_ctx.jpg', 0, off, cw, ch, 93)   # (sips ignores a crop offset of 0, so the cut is done here)
     sips('-s', 'format', 'jpeg', '-s', 'formatOptions', 90, '-z', 512, 1536, RAW + '/_ctx.jpg', '--out', SRC + '/ctx.jpg'); os.remove(RAW + '/_ctx.jpg')
     print(SRC + '/ctx.jpg')
 elif CMD == 'windows':
     for x in XS:
-        for y in YS: sips('-s', 'format', 'jpeg', '-s', 'formatOptions', 92, '-c', SH, SW, '--cropOffset', y, x, RAW + '/a.jpg', '--out', '%s/w/w-%d-%d.jpg' % (SRC, x, y))
+        for y in YS: imgtool.crop(RAW + '/a.jpg', '%s/w/w-%d-%d.jpg' % (SRC, x, y), x, y, SW, SH, 92)
     print(len(XS) * len(YS), 'windows in', SRC + '/w')
 elif CMD == 'build':
     def piece(x, y):

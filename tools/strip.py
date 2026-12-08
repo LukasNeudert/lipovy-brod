@@ -22,8 +22,8 @@ CFG = {
     'e2': dict(side='E', ctx=('art/raw/e1/full-2x.jpg', 5760, 6144, 0), nb=('art/e1/t', 5, 640, 'art/e1/lo.jpg')),
     'e3': dict(side='E', ctx=('art/raw/e2/full-2x.jpg', 5760, 6144, 0), nb=('art/e2/t', 5, 640, 'art/e2/lo.jpg')),
     'e4': dict(side='E', ctx=('art/raw/e3/full-2x.jpg', 5760, 6144, 0), nb=('art/e3/t', 5, 640, 'art/e3/lo.jpg')),
-    'w1': dict(side='W', ctx=('art/raw/region-huge.jpg', 2880, 3072, 0), nb=('art/rg', 0, 1024, 'art/region-lo.jpg')),
-    'w2': dict(side='W', ctx=('art/raw/w1/full-2x.jpg', 5760, 6144, 0), nb=('art/w1/t', 0, 1024, 'art/w1/lo.jpg')),
+    'wa': dict(side='W', ctx=('art/raw/region-huge.jpg', 2880, 3072, 0), nb=('art/rg', 0, 1024, 'art/region-lo.jpg')),
+    'wb': dict(side='W', ctx=('art/raw/wa/full-2x.jpg', 5760, 6144, 0), nb=('art/wa/t', 0, 1024, 'art/wa/lo.jpg')),
 }
 NAME, CMD = sys.argv[1], sys.argv[2]
 C = CFG[NAME]; EAST = C['side'] == 'E'
@@ -37,12 +37,12 @@ sips = lambda *a: subprocess.run(['sips'] + [str(x) for x in a], check=True, cap
 
 if CMD == 'ctx':
     pic, cw, ch, off = C['ctx']
-    sips('-c', ch, cw, '--cropOffset', 0, off, ROOT + '/' + pic, '--out', RAW + '/_ctx.jpg')
+    imgtool.crop(ROOT + '/' + pic, RAW + '/_ctx.jpg', off, 0, cw, ch, 93)   # (sips ignores a crop offset of 0, so the cut is done here)
     sips('-s', 'format', 'jpeg', '-s', 'formatOptions', 90, '-z', 1024, 960, RAW + '/_ctx.jpg', '--out', SRC + '/ctx.jpg'); os.remove(RAW + '/_ctx.jpg')
     print(SRC + '/ctx.jpg')
 elif CMD == 'windows':
     for x in XS:
-        for y in YS: sips('-s', 'format', 'jpeg', '-s', 'formatOptions', 92, '-c', SH, SW, '--cropOffset', y, x, RAW + '/a.jpg', '--out', '%s/w/w-%d-%d.jpg' % (SRC, x, y))
+        for y in YS: imgtool.crop(RAW + '/a.jpg', '%s/w/w-%d-%d.jpg' % (SRC, x, y), x, y, SW, SH, 92)
     print(len(XS) * len(YS), 'windows in', SRC + '/w')
 elif CMD == 'build':
     def piece(x, y):
