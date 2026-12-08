@@ -33,7 +33,7 @@
   const $ = id => document.getElementById(id);
   const pos = (x, y) => 'left:' + ((x + OX) / WW * 100) + '%;top:' + ((y + OY) / HH * 100) + '%';
   const glyph = { camp: '<path d="M3 20 12 4l9 16zM12 4v16"/>', fort: '<path d="M4 21V9h3V6h3v3h4V6h3v3h3v12zM10 21v-5h4v5"/>', site: '<path d="M6 22V3M6 4h12l-3 4 3 4H6"/>', home: '<path d="M3 12 12 4l9 8M6 10v10h12V10"/>' };
-  const svg = k => '<img class="rico" src="art/ui/m-' + k + '.png?v=77" alt="">';   // painted map icons (camp, fort, site, bot, home)
+  const svg = k => '<img class="rico" src="art/ui/m-' + k + '.png?v=78" alt="">';   // painted map icons (camp, fort, site, bot, home)
 
   function fit() {
     const vw = root.clientWidth, vh = root.clientHeight;
@@ -71,7 +71,7 @@
           if (shown.has(key)) continue;
           const tw = Math.min(TILE, R.w - c * TILE), th = Math.min(TILE, R.h - r * TILE), im = new Image(); im.draggable = false; im.alt = ''; im.decoding = 'async';
           im.style.cssText = 'left:' + ((R.x + OX + c * TILE) / WW * 100) + '%;top:' + ((R.y + OY + r * TILE) / HH * 100) + '%;width:' + (tw / WW * 100 + .01) + '%;height:' + (th / HH * 100 + .01) + '%';
-          im.src = R.dir + '/t-' + c + '-' + r + '.jpg?v=77';
+          im.src = R.dir + '/t-' + c + '-' + r + '.jpg?v=78';
           $('rtiles').appendChild(im); shown.set(key, im);
         }
       });
@@ -248,7 +248,7 @@
   setInterval(() => { if (!root.hidden && !document.hidden) refresh(); }, 500);
 
   window.VillageRegion = {
-    open() { root.hidden = false; if (!$('rlos').firstChild) for (const R of REGS) { const im = new Image(); im.alt = ''; im.draggable = false; im.style.cssText = 'left:' + ((R.x + OX) / WW * 100) + '%;top:' + ((R.y + OY) / HH * 100) + '%;width:' + (R.w / WW * 100 + .01) + '%;height:' + (R.h / HH * 100 + .01) + '%'; im.src = R.lo + '?v=77'; $('rlos').appendChild(im); R.img = im; }
+    open() { root.hidden = false; if (!$('rlos').firstChild) for (const R of REGS) { const im = new Image(); im.alt = ''; im.draggable = false; im.style.cssText = 'left:' + ((R.x + OX) / WW * 100) + '%;top:' + ((R.y + OY) / HH * 100) + '%;width:' + (R.w / WW * 100 + .01) + '%;height:' + (R.h / HH * 100 + .01) + '%'; im.src = R.lo + '?v=78'; $('rlos').appendChild(im); R.img = im; }
       $('rback').textContent = t('backHome'); $('rrank').textContent = t('rank'); panX = panY = 0; fit(); refresh(true); },
     refresh: () => refresh(true)
   };
