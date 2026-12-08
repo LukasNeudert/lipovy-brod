@@ -35,6 +35,11 @@ CFG = {
                 side=('art/ne2/t', 5, 640, 'art/ne2/lo.jpg'), vert=('art/e3/t', 0, 'art/e3/lo.jpg')),
     'se3': dict(at='BR', quarters=dict(TL=(FULL('e2'), 2, 0, 1536), TR=(FULL('e3'), 2, 0, 1536), BL=(FULL('se2'), 2, 0, 0)),
                 side=('art/se2/t', 5, 640, 'art/se2/lo.jpg'), vert=('art/e3/t', 5, 'art/e3/lo.jpg')),
+    # above and below the fourth eastern land
+    'ne4': dict(at='TR', quarters=dict(TL=(FULL('ne3'), 2, 0, 0), BL=(FULL('e3'), 2, 0, 0), BR=(FULL('e4'), 2, 0, 0)),
+                side=('art/ne3/t', 5, 640, 'art/ne3/lo.jpg'), vert=('art/e4/t', 0, 'art/e4/lo.jpg')),
+    'se4': dict(at='BR', quarters=dict(TL=(FULL('e3'), 2, 0, 1536), TR=(FULL('e4'), 2, 0, 1536), BL=(FULL('se3'), 2, 0, 0)),
+                side=('art/se3/t', 5, 640, 'art/se3/lo.jpg'), vert=('art/e4/t', 5, 'art/e4/lo.jpg')),
 }
 NAME, CMD = sys.argv[1], sys.argv[2]
 C = CFG[NAME]; LEFT, TOP = C['at'][1] == 'L', C['at'][0] == 'T'        # the new land is on the left / at the top of the sheet
