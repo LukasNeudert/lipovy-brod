@@ -11,7 +11,7 @@
 
   const root = document.createElement('div');
   root.id = 'region'; root.hidden = true;
-  root.innerHTML = '<div id="rmap"><img src="art/region-lo.jpg?v=37" alt="" draggable="false"><div id="rtiles"></div><svg id="rlines" viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="none"></svg><div id="rnodes"></div></div>' +
+  root.innerHTML = '<div id="rmap"><img src="art/region-lo.jpg?v=38" alt="" draggable="false"><div id="rtiles"></div><svg id="rlines" viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="none"></svg><div id="rnodes"></div></div>' +
     '<button id="rback" data-rclose></button><button id="rrank" data-rrank></button><aside id="rpanel" hidden></aside>';
   document.body.appendChild(root);
   const $ = id => document.getElementById(id);
@@ -52,7 +52,7 @@
         if (shown.has(key)) continue;
         const im = new Image(); im.draggable = false; im.alt = ''; im.decoding = 'async';
         im.style.cssText = 'left:' + (c * TILE / W * 100) + '%;top:' + (r * TILE / H * 100) + '%;width:' + (TILE / W * 100) + '%;height:' + (TILE / H * 100) + '%';
-        im.src = 'art/rg/t-' + key + '.jpg?v=37';
+        im.src = 'art/rg/t-' + key + '.jpg?v=38';
         $('rtiles').appendChild(im); shown.set(key, im);
       }
     }
@@ -70,7 +70,8 @@
     let html = '<span class="rnode home" style="' + pos(D.HOME.x, D.HOME.y) + '">' + svg('home') + '<b>' + t('village') + '</b></span>';
     for (const n of D.REGION) {
       const info = G.placeInfo(n.id), away = s.region.marches.some(m => m.node === n.id);
-      html += '<button class="rnode ' + n.kind + (info.held ? ' held' : '') + (node === n.id ? ' on' : '') + (away ? ' busy' : '') + '" data-rnode="' + n.id + '" style="' + pos(n.x, n.y) + '">' + svg(n.kind) + '<b>' + t(n.id) + '</b></button>';
+      const mine = n.kind === 'site' && Object.keys(D.TOWNS).some(k => D.TOWNS[k].site === n.id && s.towns[k]);   // a settlement you founded
+      html += '<button class="rnode ' + n.kind + (info.held ? ' held' : '') + (mine ? ' mine' : '') + (node === n.id ? ' on' : '') + (away ? ' busy' : '') + '" data-rnode="' + n.id + '" style="' + pos(n.x, n.y) + '">' + svg(mine ? 'home' : n.kind) + '<b>' + t(n.id) + '</b></button>';
     }
     for (const b of D.BOTS) {
       const away = s.region.marches.some(m => m.node === b.id), bn = G.botNow(b.id);
@@ -94,7 +95,11 @@
     const bn = bot ? G.botNow(node) : null;
     let html = '<button class="x" data-rshut aria-label="close">✕</button><h2>' + (bot ? bot.town : t(n.id)) + '</h2><p class="desc">' + (bot ? t('owner') + ' ' + bot.who + ' · ' + num(bn.points) + ' ' + t('points') + ' · ' + t('hallLv') + ' ' + bn.level : t(n.kind) + (n.kind === 'site' ? ' · ' + t('p_' + n.id) : '')) + '</p>';
     if (bot && bn.shieldUntil > now) html += '<p class="why">' + t('shield') + ' <span data-until="' + bn.shieldUntil + '">' + clock(bn.shieldUntil - now) + '</span></p>';
-    if (n.kind === 'site') html += '<p class="desc">' + t('siteSoon') + '</p><p class="why">' + t('siteNeed', { n: n.needHall }) + '</p>';
+    if (n.sea && s.lv.pyard < 1) html += '<p class="why">' + t('needShips') + '</p>';
+    const town = n.kind === 'site' ? Object.keys(D.TOWNS).find(k => D.TOWNS[k].site === n.id) : null;
+    if (town && s.towns[town]) html += '<p class="verdict win">' + t('yourTown') + '</p><button class="go" data-rtown="' + town + '">' + t('enterPort') + '</button>';
+    else if (town) { const c = G.canFound(town); html += '<p class="desc">' + t('foundSub') + '</p><h3><span>' + t('cost') + '</span></h3><div class="cost">' + V.costRow(D.TOWNS[town].cost, s) + '</div><button class="go" data-rfound="' + town + '"' + (c.ok ? '' : ' disabled') + '>' + t('foundPort') + '</button>' + (c.ok ? '' : '<p class="why">' + t(c.why, c) + '</p>'); }
+    else if (n.kind === 'site') html += '<p class="desc">' + t('siteSoon') + '</p><p class="why">' + t('siteNeed', { n: n.needHall + 1 }) + '</p>';
     else if (n.kind === 'fort' && info.held) html += '<p class="verdict win">' + t('held') + '</p><p class="desc">' + t('bonus') + ': ' + Object.keys(n.bonus).map(k => '+' + Math.round(n.bonus[k] * 100) + ' % ' + t('b_' + k)).join(', ') + '</p>';
     else {
       const here = G.campNow(node);
@@ -152,7 +157,9 @@
   root.addEventListener('change', e => { if (e.target.dataset.rcnt) drawPanel(); });
   root.addEventListener('click', e => {
     if (drag && drag.moved > 6) return;
-    const el = e.target.closest('[data-rnode],[data-rclose],[data-rshut],[data-rstep],[data-rscout],[data-rattack],[data-rrank]');
+    const el = e.target.closest('[data-rnode],[data-rclose],[data-rshut],[data-rstep],[data-rscout],[data-rattack],[data-rrank],[data-rfound],[data-rtown]');
+    if (el && el.dataset.rtown) { V.goTown(el.dataset.rtown); return; }
+    if (el && el.dataset.rfound) { const r = G.found(el.dataset.rfound); toast(r.ok ? t('founded') : t(r.why, r)); V.render(); refresh(true); return; }
     if (!el) return;
     if ('rrank' in el.dataset) {
       const rows = G.ranking();

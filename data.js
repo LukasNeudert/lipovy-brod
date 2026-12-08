@@ -22,9 +22,21 @@
     lodge: { cost: { wood: 90, stone: 40, silver: 30 }, secs: 30, max: 20, needHall: 2 },
     stables: { cost: { wood: 130, stone: 60, silver: 90 }, secs: 35, max: 20, needHall: 3 },
     vineyard: { cost: { wood: 140, silver: 90 }, secs: 40, workers: 2, max: 20, needHall: 3 },
-    castle: { cost: { wood: 400, stone: 600, silver: 300 }, secs: 120, max: 30, needHall: 4 }
+    castle: { cost: { wood: 400, stone: 600, silver: 300 }, secs: 120, max: 30, needHall: 4 },
+    /* the harbour (second settlement, `town: 'port'`): its own map, build queue and hall (needHall = harbour office level);
+       stock, people and food are shared with the village */
+    phall: { town: 'port', cost: { wood: 300, stone: 300, silver: 200 }, secs: 60, max: 20 },
+    pdock: { town: 'port', cost: { wood: 200, stone: 60 }, secs: 30, feeds: 16, workers: 1, max: 20 },
+    phouses: { town: 'port', cost: { wood: 220, stone: 140 }, secs: 30, beds: 9, max: 20 },
+    pware: { town: 'port', cost: { wood: 300, stone: 220 }, secs: 40, max: 20 },
+    ptrade: { town: 'port', cost: { wood: 260, stone: 180, silver: 160 }, secs: 45, makes: 'silver', out: 150, workers: 2, max: 20 },
+    pyard: { town: 'port', cost: { wood: 500, stone: 200, silver: 200 }, secs: 60, workers: 2, max: 20, needHall: 1 },
+    plight: { town: 'port', cost: { wood: 150, stone: 400, silver: 150 }, secs: 50, max: 20, needHall: 2 }
   };
-  const ORDER = ['sawmill', 'quarry', 'mine', 'houses', 'farm', 'fishery', 'hall', 'store', 'market', 'smithy', 'tavern', 'windmill', 'barracks', 'lodge', 'stables', 'vineyard', 'castle'];
+  const ORDER = ['sawmill', 'quarry', 'mine', 'houses', 'farm', 'fishery', 'hall', 'store', 'market', 'smithy', 'tavern', 'windmill', 'barracks', 'lodge', 'stables', 'vineyard', 'castle',
+    'phall', 'pdock', 'phouses', 'pware', 'ptrade', 'pyard', 'plight'];
+  /* settlements you can found: where on the region map, what it costs, which village level it needs */
+  const TOWNS = { port: { site: 's1', cost: { wood: 4000, stone: 4000, silver: 2500 }, needHall: 8 } };
   const RES = ['wood', 'stone', 'silver'];
 
   /* Soldiers: recruited from villagers in the building `at` once it reaches level `need`. Each eats like one villager.
@@ -67,18 +79,18 @@
     { id: 'f5', kind: 'fort', x: 4432, y: 1496, wall: 8, guard: { spear: 70, sword: 70, archer: 50, lcav: 10 }, bonus: { wood: .15 } },
     { id: 'f6', kind: 'fort', x: 4235, y: 2209, wall: 9, guard: { spear: 90, sword: 80, archer: 70 }, bonus: { stone: .2 } },
     { id: 'f7', kind: 'fort', x: 3445, y: 1259, wall: 10, guard: { sword: 90, archer: 90, hcav: 15 }, bonus: { silver: .2 } },
-    { id: 'c13', kind: 'camp', x: 706, y: 1526, wall: 8, regen: 300, guard: { sword: 110, axe: 90, archer: 80 }, loot: { wood: 4000, stone: 14000, silver: 12000 } },
-    { id: 'c14', kind: 'camp', x: 878, y: 2477, wall: 1, regen: 200, guard: { axe: 70, archer: 40 }, loot: { wood: 6000, stone: 1500, silver: 9000 } },
-    { id: 'c15', kind: 'camp', x: 432, y: 216, wall: 6, regen: 280, guard: { axe: 140, sword: 60, archer: 50 }, loot: { wood: 7000, stone: 6000, silver: 11000 } },
+    { id: 'c13', sea: true, kind: 'camp', x: 706, y: 1526, wall: 8, regen: 300, guard: { sword: 110, axe: 90, archer: 80 }, loot: { wood: 4000, stone: 14000, silver: 12000 } },
+    { id: 'c14', sea: true, kind: 'camp', x: 878, y: 2477, wall: 1, regen: 200, guard: { axe: 70, archer: 40 }, loot: { wood: 6000, stone: 1500, silver: 9000 } },
+    { id: 'c15', sea: true, kind: 'camp', x: 432, y: 216, wall: 6, regen: 280, guard: { axe: 140, sword: 60, archer: 50 }, loot: { wood: 7000, stone: 6000, silver: 11000 } },
     { id: 'c16', kind: 'camp', x: 3499, y: 706, wall: 14, regen: 480, guard: { spear: 200, sword: 220, archer: 180, hcav: 60 }, loot: { wood: 20000, stone: 25000, silver: 40000 } },
     { id: 'c17', kind: 'camp', x: 4320, y: 619, wall: 7, regen: 260, guard: { spear: 80, sword: 70, archer: 90 }, loot: { wood: 5000, stone: 9000, silver: 8000 } },
     { id: 'c18', kind: 'camp', x: 4032, y: 864, wall: 5, regen: 220, guard: { spear: 70, axe: 60, archer: 40 }, loot: { wood: 3500, stone: 7000, silver: 5000 } },
-    { id: 'f8', kind: 'fort', x: 274, y: 1763, wall: 12, guard: { spear: 120, sword: 110, archer: 120 }, bonus: { silver: .25 } },
-    { id: 'f9', kind: 'fort', x: 230, y: 2664, wall: 9, guard: { spear: 80, sword: 60, archer: 110 }, bonus: { wood: .2 } },
+    { id: 'f8', sea: true, kind: 'fort', x: 274, y: 1763, wall: 12, guard: { spear: 120, sword: 110, archer: 120 }, bonus: { silver: .25 } },
+    { id: 'f9', sea: true, kind: 'fort', x: 230, y: 2664, wall: 9, guard: { spear: 80, sword: 60, archer: 110 }, bonus: { wood: .2 } },
     { id: 'f10', kind: 'fort', x: 2117, y: 432, wall: 13, guard: { spear: 130, sword: 150, archer: 90 }, bonus: { stone: .3 } },
     { id: 'f11', kind: 'fort', x: 2808, y: 518, wall: 10, guard: { spear: 100, sword: 80, archer: 100 }, bonus: { silver: .2, wood: .1 } },
     { id: 'f12', kind: 'fort', x: 3859, y: 173, wall: 15, guard: { spear: 160, sword: 170, archer: 150, hcav: 30 }, bonus: { stone: .2, silver: .2 } },
-    { id: 's5', kind: 'site', x: 922, y: 1987, needHall: 16 },
+    { id: 's5', sea: true, kind: 'site', x: 922, y: 1987, needHall: 16 },
     { id: 's6', kind: 'site', x: 3139, y: 490, needHall: 18 },
     { id: 's4', kind: 'site', x: 2677, y: 2209, needHall: 14 },
     { id: 's1', kind: 'site', x: 1815, y: 1722, secs: 600, needHall: 8 },
@@ -198,7 +210,12 @@
       raided: 'Přepadení!', heldOff: 'Útok odražen', plundered: 'Osada vyrabována', attacker: 'Útočník', stolen: 'Odneseno', protect: 'Jsi pod ochranou nováčka do úrovně osady 3',
       region: 'Mapa kraje', backHome: 'Zpět do osady', camp: 'Tábor', fort: 'Pevnost', site: 'Místo pro sídlo', held: 'Je tvoje', unknown: 'Posádka neznámá – pošli zvěda',
       scoutIt: 'Vyslat zvěda', attack: 'Zaútočit', pickArmy: 'Koho poslat', all: 'Vše', none: 'Nikoho', travel: 'Cesta tam', lootNow: 'Kořist', regrow: 'obnoví se za',
-      bonus: 'Bonus za držení', b_wood: 'dřevo', b_stone: 'kámen', b_silver: 'stříbro', siteSoon: 'Tady půjde založit nové sídlo. Připravujeme.', siteNeed: 'Od úrovně osady {n}',
+      bonus: 'Bonus za držení', b_wood: 'dřevo', b_stone: 'kámen', b_silver: 'stříbro', siteSoon: 'Tady půjde založit nové sídlo. Připravujeme.',
+      phall: 'Přístavní správa', pdock: 'Rybářské molo', phouses: 'Rybářské domky', pware: 'Přístavní sklad', ptrade: 'Obchodní stanice', pyard: 'Loděnice', plight: 'Maják',
+      d_phall: 'Řídí přístav. Každá úroveň dovolí stavět ostatní přístavní budovy o dvě úrovně výš a zrychluje stavbu.', d_pdock: 'Rybáři z mola nakrmí další obyvatele i vojáky celé říše.', d_phouses: 'Domky pro rybáře a námořníky. Víc lůžek znamená víc lidí.',
+      d_pware: 'Zboží z lodí se skládá tady. Zvětšuje sklady celé říše.', d_ptrade: 'Kupci vykupují zboží z lodí. Přináší stříbro.', d_pyard: 'Staví lodě. Bez loděnice se vojsko nedostane na ostrovy; vyšší úroveň zrychluje plavbu.', d_plight: 'Bezpečně navádí kupecké lodě. Obchodní stanice díky němu vydělá víc.',
+      portName: 'Tichá zátoka', foundPort: 'Založit přístav', enterPort: 'Vstoupit do přístavu', toVillage: 'Do vesnice', toPort: 'Do přístavu', foundSub: 'Druhá osada tvé říše: vlastní stavby, rybáři, obchod a lodě na ostrovy.', founded: 'Přístav založen!', yourTown: 'Tvoje osada',
+      needPHall: 'Nejdřív zvyš přístavní správu', needHomeHall: 'Přístavní správa nemůže být výš než radnice ve vesnici', needShips: 'Po moři – postav v přístavu loděnici', overSea: 'Leží za mořem', fx_sail: 'Rychlost plavby', fx_trade: 'Výnos obchodní stanice', siteNeed: 'Od úrovně osady {n}',
       p_s1: 'Přístav', p_s2: 'Klášter s vinicemi', p_s3: 'Horní městečko', marching: 'Na pochodu', returning: 'Vrací se', tooMany: 'Na pochodu už jsou tři oddíly', pickSome: 'Vyber, koho poslat', needScout: 'Potřebuješ zvěda (stáje)',
       scouted: 'Zvědové se vrátili', captured: 'Pevnost obsazena', raidsOnMap: 'Výpravy najdeš na mapě kraje', openMap: 'Otevřít mapu',
       att: 'útok', def: 'obrana', carry: 'unese', guards: 'Posádka', wall: 'hradby', f_sure: 'Jasná výhra', f_good: 'Dobré šance', f_even: 'Vyrovnané', f_bad: 'Nebezpečné', noArmy: 'Nemáš vojsko',
@@ -251,7 +268,12 @@
       raided: 'Raid!', heldOff: 'Attack repelled', plundered: 'Village plundered', attacker: 'Attacker', stolen: 'Taken', protect: 'You are under beginner protection until village level 3',
       region: 'Region map', backHome: 'Back to the village', camp: 'Camp', fort: 'Stronghold', site: 'Settlement site', held: 'Yours', unknown: 'Garrison unknown – send a scout',
       scoutIt: 'Send a scout', attack: 'Attack', pickArmy: 'Who to send', all: 'All', none: 'None', travel: 'Travel time', lootNow: 'Loot', regrow: 'regrows in',
-      bonus: 'Bonus while held', b_wood: 'wood', b_stone: 'stone', b_silver: 'silver', siteSoon: 'A new settlement can be founded here. Coming soon.', siteNeed: 'From village level {n}',
+      bonus: 'Bonus while held', b_wood: 'wood', b_stone: 'stone', b_silver: 'silver', siteSoon: 'A new settlement can be founded here. Coming soon.',
+      phall: 'Harbour Office', pdock: 'Fishing Jetty', phouses: 'Fishermen’s Cottages', pware: 'Harbour Warehouse', ptrade: 'Trading Post', pyard: 'Shipyard', plight: 'Lighthouse',
+      d_phall: 'Runs the harbour. Each level lets the other harbour buildings rise two levels higher and speeds up building.', d_pdock: 'Fishermen from the jetty feed more villagers and soldiers across your realm.', d_phouses: 'Homes for fishermen and sailors. More beds, more people.',
+      d_pware: 'Goods from the ships are stacked here. Enlarges the storage of your whole realm.', d_ptrade: 'Merchants buy up goods from the ships. Brings silver.', d_pyard: 'Builds ships. Without it your army cannot reach the islands; higher levels sail faster.', d_plight: 'Guides merchant ships in safely. The trading post earns more.',
+      portName: 'Quiet Bay', foundPort: 'Found the harbour', enterPort: 'Enter the harbour', toVillage: 'To the village', toPort: 'To the harbour', foundSub: 'The second settlement of your realm: its own buildings, fishermen, trade and ships to the islands.', founded: 'Harbour founded!', yourTown: 'Your settlement',
+      needPHall: 'Raise the harbour office first', needHomeHall: 'The harbour office cannot outrank the village hall', needShips: 'Across the sea – build a shipyard in the harbour', overSea: 'Lies across the sea', fx_sail: 'Sailing speed', fx_trade: 'Trading post income', siteNeed: 'From village level {n}',
       p_s1: 'Harbour', p_s2: 'Monastery with vineyards', p_s3: 'Mining town', marching: 'Marching', returning: 'Returning', tooMany: 'Three parties are already out', pickSome: 'Choose who to send', needScout: 'You need a scout (stables)',
       scouted: 'The scouts are back', captured: 'Stronghold captured', raidsOnMap: 'Raids are on the region map', openMap: 'Open the map',
       att: 'attack', def: 'defence', carry: 'carries', guards: 'Garrison', wall: 'wall', f_sure: 'Certain win', f_good: 'Good odds', f_even: 'Even', f_bad: 'Dangerous', noArmy: 'You have no army',
@@ -262,5 +284,5 @@
     }
   };
 
-  window.VillageData = Object.freeze({ BUILDINGS, ORDER, RES, TASKS, TEXT, UNITS, SPEED, REGION, HOME, BOTS, MOODS, REGION_SIZE });
+  window.VillageData = Object.freeze({ BUILDINGS, ORDER, RES, TASKS, TEXT, UNITS, SPEED, REGION, HOME, BOTS, MOODS, REGION_SIZE, TOWNS });
 })();

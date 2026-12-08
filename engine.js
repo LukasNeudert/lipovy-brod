@@ -13,7 +13,7 @@
   function fresh(time) {
     return { v: 1, at: time, res: { wood: 220, stone: 160, silver: 60 }, people: 4, growAt: time,
       lv: Object.fromEntries(D.ORDER.map(id => [id, 0])), job: null, task: 0, created: time, lang: null,
-      army: Object.fromEntries(Object.keys(D.UNITS).map(u => [u, 0])), train: [], region: { nodes: {}, marches: [] } };
+      army: Object.fromEntries(Object.keys(D.UNITS).map(u => [u, 0])), train: [], region: { nodes: {}, marches: [] }, towns: {}, jobs: {} };
   }
 
   function create(options = {}) {
@@ -31,29 +31,34 @@
     delete state.raid;   // old single-raid system
     if (!state.region || !Array.isArray(state.region.marches)) state.region = { nodes: {}, marches: [] };
     if (state.task > D.TASKS.length) state.task = D.TASKS.length;
+    if (!state.towns) state.towns = {};   // settlements founded besides the village
+    if (!state.jobs) state.jobs = {};     // their build queues (the village keeps state.job)
     const news = [];   // things that happened since the screen last asked (raid results)
     if (options.demo) {   // showcase village (?demo=10 in the address): never saved, the real game is untouched
       const level = Math.max(1, Math.min(30, Math.floor(options.demo)));
       for (const id of D.ORDER) state.lv[id] = level;
       state.army = Object.fromEntries(Object.keys(D.UNITS).map((u, i) => [u, Math.max(0, 6 - i) * level]));
-      state.people = Math.min(40 * level, 6 + Math.round(D.BUILDINGS.houses.beds * level * Math.pow(1.2, Math.min(level, 12) - 1) * Math.pow(1.08, Math.max(0, level - 12)))); state.res = { wood: 6000 * level * level, stone: 6000 * level * level, silver: 4000 * level * level }; state.task = D.TASKS.length; state.train = []; state.region = { nodes: {}, marches: [] }; state.job = null; state.created = now() - level * 5 * 3600000;   // an older world, so the neighbours match the showcase level
+      state.people = Math.min(40 * level, 6 + Math.round(D.BUILDINGS.houses.beds * level * Math.pow(1.2, Math.min(level, 12) - 1) * Math.pow(1.08, Math.max(0, level - 12)))); for (const id of D.ORDER) state.lv[id] = Math.min(level, D.BUILDINGS[id].max); state.res = { wood: 6000 * level * level, stone: 6000 * level * level, silver: 4000 * level * level }; state.task = D.TASKS.length; state.train = []; state.region = { nodes: {}, marches: [] }; state.job = null; state.jobs = {}; state.towns = { port: { at: now() } }; state.created = now() - level * 5 * 3600000;   // an older world, so the neighbours match the showcase level
     }
     const save = () => { try { store.setItem(KEY, JSON.stringify(state)); } catch {} };
 
     const maxLevel = id => D.BUILDINGS[id].max;
     const cost = (id, level) => Object.fromEntries(Object.entries(D.BUILDINGS[id].cost).map(([k, v]) => [k, Math.round(v * steps(level, 1.6, 1.28) / 5) * 5]));
     const buildSpeed = hall => 1 + .05 * hall;
-    const secs = (id, level) => Math.max(3, Math.round(D.BUILDINGS[id].secs * steps(level, 1.7, 1.25) / buildSpeed(state.lv.hall)));
+    const townOf = id => D.BUILDINGS[id].town || 'home';
+    const hallOf = id => state.lv[townOf(id) === 'port' ? 'phall' : 'hall'];   // each settlement has its own hall
+    const jobOf = town => (town === 'home' ? state.job : state.jobs[town]) || null;
+    const secs = (id, level) => Math.max(3, Math.round(D.BUILDINGS[id].secs * steps(level, 1.7, 1.25) / buildSpeed(hallOf(id))));
     const output = (id, level) => level ? Math.round(D.BUILDINGS[id].out * level * steps(level, 1.25, 1.1)) : 0;
     const workers = (id, level) => (D.BUILDINGS[id].workers || 0) * level;
-    const beds = level => 6 + curve(D.BUILDINGS.houses.beds, level);
-    const feeds = (farm, fishery, mill = 0) => 8 + Math.round((curve(D.BUILDINGS.farm.feeds, farm) + curve(D.BUILDINGS.fishery.feeds, fishery)) * (1 + .1 * mill));
-    const storage = (hall, depot) => Math.round(600 * steps(hall + 1, 1.6, 1.28) * (1 + .5 * depot) / 50) * 50;
+    const beds = (level, port = 0) => 6 + curve(D.BUILDINGS.houses.beds, level) + curve(D.BUILDINGS.phouses.beds, port);
+    const feeds = (farm, fishery, mill = 0, dock = 0) => 8 + Math.round((curve(D.BUILDINGS.farm.feeds, farm) + curve(D.BUILDINGS.fishery.feeds, fishery)) * (1 + .1 * mill)) + curve(D.BUILDINGS.pdock.feeds, dock);
+    const storage = (hall, depot, ware = 0) => Math.round(600 * steps(hall + 1, 1.6, 1.28) * (1 + .5 * depot + .25 * ware) / 50) * 50;
     const hidden = (hall, depot) => Math.round(storage(hall, depot) * Math.min(.5, .03 * depot));
     const levelCap = hall => 2 + hall * 2;
     const tradeRate = level => Math.min(.9, .5 + .02 * level);
     const tier = level => level >= 20 ? 5 : level >= 10 ? 4 : level >= 6 ? 3 : level >= 3 ? 2 : level >= 1 ? 1 : 0;   // which picture a building shows
-    const unlocked = id => state.lv[id] > 0 || state.lv.hall >= (D.BUILDINGS[id].needHall || 0);
+    const unlocked = id => townOf(id) === 'port' ? !!state.towns.port && (state.lv[id] > 0 || state.lv.phall >= (D.BUILDINGS[id].needHall || 0)) : state.lv[id] > 0 || state.lv.hall >= (D.BUILDINGS[id].needHall || 0);
     const count = army => Object.values(army).reduce((a, b) => a + b, 0);
     const soldiers = () => count(state.army) + state.train.length + state.region.marches.reduce((a, m) => a + count(m.left || m.sent), 0);
     /* ---- battle rules (own model): attack splits into infantry and cavalry; the defender's units answer each part
@@ -136,7 +141,7 @@
       for (const k of Object.keys(n.loot || {})) loot[k] = Math.floor(n.loot[k] * f);
       return { guard, loot, full: f >= 1, fullAt: m.emptiedAt ? m.emptiedAt + n.regen * 60000 : 0 };
     }
-    const travelSecs = (id, sent) => Math.max(5, Math.round(place(id).secs * Math.max(.4, ...Object.keys(sent).filter(u => sent[u] > 0).map(u => D.SPEED[u]))));
+    const travelSecs = (id, sent) => Math.max(5, Math.round(place(id).secs * Math.max(.4, ...Object.keys(sent).filter(u => sent[u] > 0).map(u => D.SPEED[u])) / (place(id).sea ? 1 + .05 * state.lv.pyard : 1)));   // a better shipyard sails faster
     function forecast(id, sent) {
       const n = place(id), here = campNow(id), b = battle(sent, here.guard, here.wall !== undefined ? here.wall : n.wall, arms());
       return Object.assign(b, { label: !b.win ? 'f_bad' : b.attLoss < .12 ? 'f_sure' : b.attLoss < .4 ? 'f_good' : 'f_even' });
@@ -174,24 +179,26 @@
       const need = D.ORDER.reduce((a, id) => a + workers(id, lv[id]), 0), folk = Math.floor(state.people);
       const eff = need > 0 ? Math.min(1, folk / need) : 1;
       const rate = { wood: 0, stone: 0, silver: 0 };
-      for (const id of D.ORDER) { const m = D.BUILDINGS[id].makes; if (m) rate[m] += output(id, lv[id]) * eff; }
+      for (const id of D.ORDER) { const m = D.BUILDINGS[id].makes; if (m) rate[m] += output(id, lv[id]) * eff * (id === 'ptrade' ? 1 + .05 * lv.plight : 1); }   // the lighthouse brings more merchant ships
       for (const n of D.REGION) if (n.kind === 'fort' && (state.region.nodes[n.id] || {}).held) for (const k of Object.keys(n.bonus)) rate[k] *= 1 + n.bonus[k];   // strongholds you hold
       rate.silver += folk * (TAX + lv.tavern);
-      const food = feeds(lv.farm, lv.fishery, lv.windmill), army = soldiers();
-      return { need, eff, rate, cap: storage(lv.hall, lv.store), beds: beds(lv.houses), food, mouths: folk + army, army,
-        room: Math.max(0, Math.min(beds(lv.houses), food - army)), levelCap: levelCap(lv.hall), growMs: GROW_MS / (1 + .15 * lv.vineyard) };
+      const food = feeds(lv.farm, lv.fishery, lv.windmill, lv.pdock), army = soldiers();
+      return { need, eff, rate, cap: storage(lv.hall, lv.store, lv.pware), beds: beds(lv.houses, lv.phouses), food, mouths: folk + army, army,
+        room: Math.max(0, Math.min(beds(lv.houses, lv.phouses), food - army)), levelCap: levelCap(lv.hall), growMs: GROW_MS / (1 + .15 * lv.vineyard) };
     }
     /* What a building gives at a level, as rows the panel can compare (current level against the next). */
     function effects(id, level) {
       const lv = Object.assign({}, state.lv, { [id]: level }), B = D.BUILDINGS[id], rows = [];
       const pct = (key, icon, value) => rows.push({ key, icon, value, unit: '%', plus: true });
       if (B.makes) rows.push({ key: 'out_' + B.makes, icon: B.makes, value: output(id, level), unit: 'h' });
-      if (id === 'houses') rows.push({ key: 'beds', icon: 'people', value: beds(level) });
+      if (id === 'houses' || id === 'phouses') rows.push({ key: 'beds', icon: 'people', value: beds(lv.houses, lv.phouses) });
       if (id === 'windmill') pct('fx_food', 'food', 10 * level);
-      if (id === 'farm' || id === 'fishery' || id === 'windmill') rows.push({ key: 'feeds', icon: 'food', value: feeds(lv.farm, lv.fishery, lv.windmill) });
-      if (id === 'hall' || id === 'store') rows.push({ key: 'storage', icon: 'wood', value: storage(lv.hall, lv.store) });
+      if (id === 'farm' || id === 'fishery' || id === 'windmill' || id === 'pdock') rows.push({ key: 'feeds', icon: 'food', value: feeds(lv.farm, lv.fishery, lv.windmill, lv.pdock) });
+      if (id === 'hall' || id === 'store' || id === 'pware') rows.push({ key: 'storage', icon: 'wood', value: storage(lv.hall, lv.store, lv.pware) });
       if (id === 'store') rows.push({ key: 'fx_hide', icon: 'stone', value: hidden(lv.hall, lv.store) });
-      if (id === 'hall') { rows.push({ key: 'maxLevel', icon: 'hammer', value: levelCap(level) }); pct('fx_speed', 'hammer', Math.round((buildSpeed(level) - 1) * 100)); }
+      if (id === 'pyard') pct('fx_sail', 'hammer', 5 * level);
+      if (id === 'plight') pct('fx_trade', 'silver', 5 * level);
+      if (id === 'hall' || id === 'phall') { rows.push({ key: 'maxLevel', icon: 'hammer', value: levelCap(level) }); pct('fx_speed', 'hammer', Math.round((buildSpeed(level) - 1) * 100)); }
       if (id === 'market') rows.push({ key: 'fx_rate', icon: 'silver', value: Math.round(tradeRate(level) * 100), unit: '%' });
       if (id === 'smithy') pct('fx_arms', 'hammer', 3 * level);
       if (id === 'tavern') rows.push({ key: 'fx_tax', icon: 'silver', value: TAX + level, unit: 'h' });
@@ -215,10 +222,12 @@
       let from = Math.max(state.at, time - OFFLINE_MAX);
       const finished = [];
       if (state.growAt < from - OFFLINE_MAX) state.growAt = from;
-      if (state.job && state.job.endAt <= time) {
-        const at = Math.max(from, state.job.endAt);
+      const due = [['home', state.job]].concat(Object.keys(state.jobs).map(k => [k, state.jobs[k]])).filter(x => x[1] && x[1].endAt <= time).sort((a, b) => a[1].endAt - b[1].endAt);
+      for (const [town, job] of due) {   // every settlement builds on its own
+        const at = Math.max(from, job.endAt);
         run(from, at); from = at;
-        state.lv[state.job.id] = state.job.to; finished.push({ id: state.job.id, level: state.job.to }); state.job = null;
+        state.lv[job.id] = job.to; finished.push({ id: job.id, level: job.to });
+        if (town === 'home') state.job = null; else delete state.jobs[town];
       }
       run(from, time);
       state.at = time;
@@ -231,8 +240,10 @@
       const lv = state.lv[id], to = lv + 1, s = status();
       if (!unlocked(id)) return { ok: false, why: 'locked', n: (D.BUILDINGS[id].needHall || 0) + 1 };
       if (lv >= maxLevel(id)) return { ok: false, why: 'maxed' };
-      if (state.job) return { ok: false, why: state.job.id === id ? 'building' : 'busy' };
-      if (id !== 'hall' && to > s.levelCap) return { ok: false, why: 'needHall' };
+      const job = jobOf(townOf(id));
+      if (job) return { ok: false, why: job.id === id ? 'building' : 'busy' };
+      if (id === 'phall' && to > state.lv.hall) return { ok: false, why: 'needHomeHall' };
+      if (id !== 'hall' && id !== 'phall' && to > levelCap(hallOf(id))) return { ok: false, why: townOf(id) === 'port' ? 'needPHall' : 'needHall' };
       const c = cost(id, to);
       if (Object.keys(c).some(k => c[k] > s.cap)) return { ok: false, why: 'needStore' };
       if (Object.keys(c).some(k => state.res[k] < c[k])) return { ok: false, why: 'lacking' };
@@ -245,6 +256,7 @@
       return Object.assign({ have, done: have >= t.n }, t);
     }
 
+    if (options.demo) state.people = Math.max(state.people, status().need);   // the showcase is fully staffed
     const started = now(), gap = started - state.at, before = Object.assign({}, state.res), peopleBefore = state.people;
     const finishedAway = sync(started);
     if (gap > 60000) away = { ms: Math.min(gap, OFFLINE_MAX), gained: Object.fromEntries(D.RES.map(k => [k, Math.floor(state.res[k] - before[k])])), people: Math.floor(state.people - peopleBefore), finished: finishedAway };
@@ -257,13 +269,33 @@
       save, status, effects, cost, secs, tier, check, taskInfo, unlocked, maxLevel, powerOf, soldiers, tradeRate, homeDefence, forecast, campNow, travelSecs, botNow, ranking, myPoints,
       placeInfo(id) { const m = mem(id); return { held: !!m.held, known: (m.intelUntil || 0) > now(), intelUntil: m.intelUntil || 0 }; },
       news() { return news.splice(0); },
+      townOf, townJob: jobOf,
+      /* found a settlement on its site of the region map: pay once, its hall starts at level 1 */
+      canFound(town) {
+        const T = D.TOWNS[town];
+        if (!T || state.towns[town]) return { ok: false, why: 'busy' };
+        if (state.lv.hall < T.needHall) return { ok: false, why: 'siteNeed', n: T.needHall + 1 };
+        if (Object.keys(T.cost).some(k => state.res[k] < T.cost[k])) return { ok: false, why: 'lacking' };
+        return { ok: true };
+      },
+      found(town) {
+        sync();
+        const c = api.canFound(town);
+        if (!c.ok) return c;
+        const T = D.TOWNS[town];
+        for (const k of Object.keys(T.cost)) state.res[k] -= T.cost[k];
+        state.towns[town] = { at: now() }; state.lv.phall = Math.max(1, state.lv.phall);
+        save();
+        return { ok: true };
+      },
       upgrade(id) {
         sync();
         const c = check(id);
         if (!c.ok) return c;
         const to = state.lv[id] + 1, price = cost(id, to);
         for (const k of Object.keys(price)) state.res[k] -= price[k];
-        state.job = { id, to, startAt: now(), endAt: now() + secs(id, to) * 1000 };
+        const job = { id, to, startAt: now(), endAt: now() + secs(id, to) * 1000 };
+        if (townOf(id) === 'home') state.job = job; else state.jobs[townOf(id)] = job;
         save();
         return { ok: true };
       },
@@ -311,6 +343,7 @@
         sync();
         const n = place(id), party = {};
         if (!n || n.kind === 'site') return { ok: false, why: 'pickSome' };
+        if (n.sea && state.lv.pyard < 1) return { ok: false, why: 'needShips' };
         if (state.region.marches.length >= 3) return { ok: false, why: 'tooMany' };
         for (const u of Object.keys(D.UNITS)) { const k = Math.max(0, Math.min(state.army[u], Math.floor(sent[u] || 0))); if (k) party[u] = k; }
         if (kind === 'scout') { if (!party.scout) return { ok: false, why: 'needScout' }; for (const u of Object.keys(party)) if (u !== 'scout') delete party[u]; }

@@ -4,10 +4,15 @@
   const demo = Number(new URLSearchParams(location.search).get('demo')) || 0;
   const D = window.VillageData, G = window.Village.create(demo ? { memory: true, demo } : {}), ART = window.VillageArt || {};
   const W = (ART.size || [1536, 1024])[0], H = (ART.size || [1536, 1024])[1];
+  /* which settlement this page shows: the village, or (with ?town=port) the harbour; index.html swaps the pictures to match */
+  const TOWN = window.TOWN === 'port' && G.state.towns.port ? 'port' : 'home', DIR = TOWN === 'port' ? 'art/port/b/' : 'art/b/';
+  if (window.TOWN === 'port' && TOWN !== 'port') { const q = new URLSearchParams(location.search); q.delete('town'); location.replace(location.pathname + (q.toString() ? '?' + q : '')); }
+  const MINE = D.ORDER.filter(id => G.townOf(id) === TOWN), HALL = TOWN === 'port' ? 'phall' : 'hall', MAXZOOM = TOWN === 'port' ? 2.2 : 3;
+  const townJob = () => G.townJob(TOWN);
   const $ = id => document.getElementById(id);
   let lang = G.state.lang || ((navigator.language || 'en').toLowerCase().startsWith('cs') ? 'cs' : 'en');
-  let open = null, toastTimer = 0, sig = '', scale = 1, zoom = 1.5, panX = 0, panY = 0, drag = null;
-  const ARTV = '?v=37', touches = new Map();   // ARTV: bump when pictures change so browsers fetch the new ones
+  let open = null, toastTimer = 0, sig = '', scale = 1, zoom = window.TOWN === 'port' ? 1.15 : 1.5, panX = 0, panY = 0, drag = null;
+  const ARTV = '?v=38', touches = new Map();   // ARTV: bump when pictures change so browsers fetch the new ones
   let lastBuildings = '';
   let viewed = false;
   const shown = {};   // which picture each plot showed last time, so only a newly finished building fades in
@@ -44,7 +49,8 @@
     map.style.width = W * scale + 'px'; map.style.height = H * scale + 'px';
     if (panX === 0 && panY === 0) {
       const v = (new URLSearchParams(location.search).get('view') || '').split(',').map(Number);   // ?view=x,y,zoom opens the map at a given spot
-      if (v.length === 3 && v.every(Number.isFinite) && !viewed) { viewed = true; zoom = Math.min(3, Math.max(1, v[2])); scale = Math.max(vw / W, vh / H) * zoom; map.style.width = W * scale + 'px'; map.style.height = H * scale + 'px'; panX = vw / 2 - v[0] * scale; panY = vh / 2 - v[1] * scale; }
+      if (v.length === 3 && v.every(Number.isFinite) && !viewed) { viewed = true; zoom = Math.min(MAXZOOM, Math.max(1, v[2])); scale = Math.max(vw / W, vh / H) * zoom; map.style.width = W * scale + 'px'; map.style.height = H * scale + 'px'; panX = vw / 2 - v[0] * scale; panY = vh / 2 - v[1] * scale; }
+      else if (TOWN === 'port') { panX = vw / 2 - W / 2 * scale; panY = vh / 2 - H * .45 * scale; }
       else { panX = vw / 2 - 760 * scale; panY = vh / 2 - 1000 * scale; }   // start over the old village by the river
     }
     move(0, 0);
@@ -65,22 +71,22 @@
   }
   /* Zoom in or out around a point on the screen (mouse wheel, pinch, double tap). 1 = whole height of the valley visible. */
   function zoomAt(factor, cx, cy) {
-    const next = Math.min(3, Math.max(1, zoom * factor));
+    const next = Math.min(MAXZOOM, Math.max(1, zoom * factor));
     if (next === zoom) return;
     const k = next / zoom, mx = (cx - panX), my = (cy - panY);
     zoom = next; panX = cx - mx * k; panY = cy - my * k;
     fit();
   }
   function drawMap() {
-    const s = G.state;
+    const s = G.state, job_ = townJob();
     let html = '', spots = '';   // all buildings first, labels on top of them
-    for (const r of (ART.roads || [])) html += '<div class="bld" style="' + box(r) + ';background-image:url(art/b/' + r.name + '.jpg' + ARTV + ');-webkit-mask-image:url(art/b/' + r.name + '-m.png' + ARTV + ');mask-image:url(art/b/' + r.name + '-m.png' + ARTV + ')"></div>';   // footpaths lie under everything
+    for (const r of (ART.roads || [])) html += '<div class="bld" style="' + box(r) + ';background-image:url(' + DIR + r.name + '.jpg' + ARTV + ');-webkit-mask-image:url(' + DIR + r.name + '-m.png' + ARTV + ');mask-image:url(' + DIR + r.name + '-m.png' + ARTV + ')"></div>';   // footpaths lie under everything
     // far buildings first, near ones last, so a house in front overlaps the one behind it
-    const order = D.ORDER.filter(id => ART[id]).sort((p, q) => { const bp = ART[p].plot, bq = ART[q].plot; return (bp.y + bp.h) - (bq.y + bq.h); });   // by where the plot lies, so the order never changes as buildings grow
+    const order = MINE.filter(id => ART[id]).sort((p, q) => { const bp = ART[p].plot, bq = ART[q].plot; return (bp.y + bp.h) - (bq.y + bq.h); });   // by where the plot lies, so the order never changes as buildings grow
     for (const id of order) {
       const a = ART[id];
-      const lv = s.lv[id], tier = artTier(id, lv), job = s.job && s.job.id === id ? s.job : null, locked = !G.unlocked(id);
-      if (tier && a[tier]) html += '<div class="bld' + (shown[id] !== undefined && shown[id] !== tier ? ' fresh' : '') + '" style="' + box(a[tier]) + ';background-image:url(art/b/' + id + '-' + tier + '.jpg' + ARTV + ');-webkit-mask-image:url(art/b/' + id + '-' + tier + '-m.png' + ARTV + ');mask-image:url(art/b/' + id + '-' + tier + '-m.png' + ARTV + ')"></div>';
+      const lv = s.lv[id], tier = artTier(id, lv), job = job_ && job_.id === id ? job_ : null, locked = !G.unlocked(id);
+      if (tier && a[tier]) html += '<div class="bld' + (shown[id] !== undefined && shown[id] !== tier ? ' fresh' : '') + '" style="' + box(a[tier]) + ';background-image:url(' + DIR + id + '-' + tier + '.jpg' + ARTV + ');-webkit-mask-image:url(' + DIR + id + '-' + tier + '-m.png' + ARTV + ');mask-image:url(' + DIR + id + '-' + tier + '-m.png' + ARTV + ')"></div>';
       shown[id] = tier;
       const can = G.check(id).ok;
       spots += '<button class="spot' + (open === id ? ' on' : '') + '" data-open="' + id + '" style="' + box(a.plot) + '" aria-label="' + t(id) + '">' +
@@ -88,13 +94,14 @@
     }
     if (html !== lastBuildings) { $('layer').innerHTML = html; lastBuildings = html; }   // buildings are only redrawn when one changes
     $('spots').innerHTML = spots;
-    if (window.VillageFx) window.VillageFx.update({ shown: Object.assign({}, shown), job: s.job, rates: G.status().rate, people: s.people });
+    if (window.VillageFx) window.VillageFx.update({ shown: Object.assign({}, shown), job: job_, rates: G.status().rate, people: s.people });
   }
 
   /* ---------- hud ---------- */
   function hud() {
     const s = G.state, st = G.status();
-    $('vName').textContent = t('village'); $('vLevel').textContent = t('level') + ' ' + (s.lv.hall + 1);
+    $('vName').textContent = t(TOWN === 'port' ? 'portName' : 'village'); $('vLevel').textContent = t('level') + ' ' + (s.lv[HALL] + (TOWN === 'port' ? 0 : 1));
+    const tb = $('townBtn'); tb.hidden = !s.towns.port; tb.textContent = t(TOWN === 'port' ? 'toVillage' : 'toPort');
     $('res').innerHTML = D.RES.map(k => '<span class="' + (s.res[k] >= st.cap ? 'full' : '') + '" title="' + t(k) + ' · +' + num(st.rate[k]) + ' ' + t('perHour') + '">' + icon(k) + '<b>' + short(s.res[k]) + '</b><small>+' + short(st.rate[k]) + '</small></span>').join('') +
       '<span class="' + (st.mouths >= st.food ? 'full' : '') + '" title="' + t('food') + '">' + icon('food') + '<b>' + st.mouths + '</b><small>/ ' + st.food + '</small></span>' +
       '<span title="' + t('people') + '">' + icon('people') + '<b>' + Math.floor(s.people) + '</b><small>/ ' + st.beds + '</small></span>';
@@ -140,8 +147,8 @@
   function drawPanel() {
     const el = $('panel');
     if (!open) { el.hidden = true; return; }
-    const s = G.state, id = open, lv = s.lv[id], max = lv >= G.maxLevel(id), to = Math.min(G.maxLevel(id), lv + 1), chk = G.check(id), job = s.job && s.job.id === id ? s.job : null;
-    const thumb = (level, label) => { const tr = artTier(id, level); return '<figure>' + (tr ? '<img src="art/b/' + id + '-' + tr + '.jpg' + ARTV + '" alt="">' : '<div class="plot">' + t('empty') + '</div>') + '<figcaption>' + label + '</figcaption></figure>'; };
+    const s = G.state, id = open, lv = s.lv[id], max = lv >= G.maxLevel(id), to = Math.min(G.maxLevel(id), lv + 1), chk = G.check(id), job_ = townJob(), job = job_ && job_.id === id ? job_ : null;
+    const thumb = (level, label) => { const tr = artTier(id, level); return '<figure>' + (tr ? '<img src="' + DIR + id + '-' + tr + '.jpg' + ARTV + '" alt="">' : '<div class="plot">' + t('empty') + '</div>') + '<figcaption>' + label + '</figcaption></figure>'; };
     let html = '<button class="x" data-close aria-label="close">✕</button><h2>' + t(id) + '</h2><p class="desc">' + t('d_' + id) + '</p>' +
       '<div class="tiers">' + thumb(lv, lv ? t('level') + ' ' + lv : t('notBuilt')) + (max ? '' : '<span>➜</span>' + thumb(to, t('level') + ' ' + to)) + '</div>';
     if (!max) {
@@ -157,9 +164,9 @@
   }
   function drawList() {
     const s = G.state;
-    $('sheet').innerHTML = '<button class="x" data-shut aria-label="close">✕</button><h2>' + t('buildings') + '</h2>' + D.ORDER.filter(id => G.unlocked(id)).map(id => {
+    $('sheet').innerHTML = '<button class="x" data-shut aria-label="close">✕</button><h2>' + t('buildings') + '</h2>' + MINE.filter(id => G.unlocked(id)).map(id => {
       const tr = artTier(id, s.lv[id]);
-      return '<button class="item" data-open="' + id + '">' + (tr ? '<img src="art/b/' + id + '-' + tr + '.jpg' + ARTV + '" alt="">' : '<div class="plot"></div>') + '<div><b>' + t(id) + '</b><span>' + (s.lv[id] ? t('level') + ' ' + s.lv[id] : t('notBuilt')) + '</span></div>' + (G.check(id).ok ? '<em>▲</em>' : '') + '</button>';
+      return '<button class="item" data-open="' + id + '">' + (tr ? '<img src="' + DIR + id + '-' + tr + '.jpg' + ARTV + '" alt="">' : '<div class="plot"></div>') + '<div><b>' + t(id) + '</b><span>' + (s.lv[id] ? t('level') + ' ' + s.lv[id] : t('notBuilt')) + '</span></div>' + (G.check(id).ok ? '<em>▲</em>' : '') + '</button>';
     }).join('') + '<div class="menu"><button data-lang>' + t('lang') + '</button><button data-reset>' + t('reset') + '</button></div>';
     $('modal').hidden = false;
   }
@@ -205,7 +212,7 @@
   }
 
   /* ---------- loop ---------- */
-  const sign = () => { const s = G.state; return [lang, open, JSON.stringify(s.army), s.train.length, s.region.marches.length, open ? Object.keys(D.UNITS).map(k => G.canRecruit(k).ok ? 1 : 0).join('') + G.powerOf(s.army) + (open === 'market' ? D.RES.map(k => s.res[k] >= G.tradeLot() ? 1 : 0).join('') : '') : '', JSON.stringify(s.lv), s.job && s.job.id, s.task, D.ORDER.map(id => G.check(id).ok ? 1 : 0).join('')].join('|'); };
+  const sign = () => { const s = G.state; return [lang, open, JSON.stringify(s.army), s.train.length, s.region.marches.length, open ? Object.keys(D.UNITS).map(k => G.canRecruit(k).ok ? 1 : 0).join('') + G.powerOf(s.army) + (open === 'market' ? D.RES.map(k => s.res[k] >= G.tradeLot() ? 1 : 0).join('') : '') : '', JSON.stringify(s.lv), s.job && s.job.id, JSON.stringify(s.jobs), JSON.stringify(s.towns), s.task, D.ORDER.map(id => G.check(id).ok ? 1 : 0).join('')].join('|'); };
   function render() { hud(); drawMap(); drawPanel(); sig = sign(); $('listBtn').textContent = t('buildings'); $('regionBtn').textContent = t('region'); document.documentElement.lang = lang; }
   function tick() {
     if (document.hidden) return;
@@ -217,7 +224,7 @@
     document.querySelectorAll('[data-until]').forEach(el => { el.textContent = clock(Number(el.dataset.until) - now); });
     document.querySelectorAll('.prog i').forEach(el => { const a = Number(el.dataset.from), b = Number(el.dataset.to); el.style.width = Math.min(100, (now - a) / (b - a) * 100) + '%'; });
     if (sign() !== sig) render();
-    else if (open) { const s = G.state, c = G.cost(open, Math.min(G.maxLevel(open), s.lv[open] + 1)), row = document.querySelector('#panel .cost'); if (row && !s.job) row.innerHTML = costRow(c, s); }
+    else if (open) { const s = G.state, c = G.cost(open, Math.min(G.maxLevel(open), s.lv[open] + 1)), row = document.querySelector('#panel .cost'); if (row && !townJob()) row.innerHTML = costRow(c, s); }
   }
 
   /* ---------- input ---------- */
@@ -241,10 +248,11 @@
   stage.addEventListener('dblclick', e => zoomAt(zoom > 1.6 ? 1 / zoom : 1.8, e.clientX, e.clientY));
   document.addEventListener('click', e => {
     if (drag && drag.moved > 6) return;
-    const el = e.target.closest('[data-open],[data-close],[data-up],[data-shut],[data-lang],[data-reset],[data-wipe],[data-rec],[data-region],[data-trade],#task,#listBtn,#testBtn');
+    const el = e.target.closest('[data-open],[data-close],[data-up],[data-shut],[data-lang],[data-reset],[data-wipe],[data-rec],[data-region],[data-trade],#task,#listBtn,#testBtn,#townBtn');
     if (!el) { if (e.target === $('modal')) $('modal').hidden = true; return; }
     if (el.id === 'listBtn') { drawList(); return; }
     if (el.id === 'testBtn') { drawTest(); return; }
+    if (el.id === 'townBtn') { goTown(TOWN === 'port' ? 'home' : 'port'); return; }
     if (el.dataset.rec) { const r = G.recruit(el.dataset.rec); if (!r.ok) toast(t(r.why, r)); render(); return; }
     if (el.dataset.trade) { const [a, b] = el.dataset.trade.split(':'), r = G.trade(a, b); toast(r.ok ? t('tradeDone') : t(r.why, r)); render(); return; }
     if ('region' in el.dataset) { if (window.VillageRegion) window.VillageRegion.open(); return; }
@@ -266,7 +274,9 @@
   document.addEventListener('visibilitychange', () => { if (document.hidden) G.save(); else { G.sync(); render(); } });
   window.addEventListener('pagehide', () => G.save());
 
-  window.VillageGame = { G, t, num, icon, clock, dur, toast, render };   // shared with region.js
+  /* switch to another settlement: the same page with its pictures (the game itself is saved, so nothing is lost) */
+  function goTown(town) { G.save(); const q = new URLSearchParams(location.search); if (town === 'home') q.delete('town'); else q.set('town', town); q.delete('view'); location.href = location.pathname + (q.toString() ? '?' + q : ''); }
+  window.VillageGame = { G, t, num, icon, clock, dur, toast, render, goTown, costRow, TOWN };   // shared with region.js
   fit(); render();
   const a = G.away; if (a) awayBox(a);
   setInterval(tick, 500);
