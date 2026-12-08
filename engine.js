@@ -232,7 +232,7 @@
       for (const m of state.region.marches) {
         if (m.left || m.arriveAt > time) continue;
         const n = place(m.node), r = { node: m.node, kind: m.kind, loot: {}, lost: {} };
-        if (gone(m.node)) { m.left = Object.assign({}, m.sent); r.scout = true; }   // the village changed hands on the way: turn back
+        if (!n || gone(m.node)) { m.left = Object.assign({}, m.sent); r.scout = true; }   // the village changed hands on the way: turn back
         else if (m.kind === 'scout') { mem(m.node).intelUntil = m.arriveAt + 2 * 3600000; m.left = Object.assign({}, m.sent); r.scout = true; }
         else {
           const here = campNow(m.node, m.arriveAt), b = battle(m.sent, here.guard, here.wall !== undefined ? here.wall : n.wall, attB() * (m.bonus || 1) * (m.hero ? heroAtt() : 1));

@@ -146,7 +146,7 @@
       hstable: { cost: { wood: 500, stone: 400, silver: 400 }, secs: 60, trains: ['scout', 'lcav', 'hcav'] }
     }
   };
-  const WORLD = { left: 3, right: 3 };   // how many mirrored copies of the region lie to the west and east of the home one
+  const WORLD = { left: 0, right: 0 };   // how many mirrored copies of the region lie to the west and east of the home one
   const REGION_SIZE = [4608, 3072];   // the painted region map (art/region-lo.jpg + the sharp squares in art/rg)
   /* Simulated neighbours (stand-ins for real players until the game runs on a server). Everything about them is
      worked out from the clock: `base` + `rate` say how strong they are and how fast they grow; `mood` decides the
