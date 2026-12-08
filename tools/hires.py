@@ -82,9 +82,11 @@ if 'ground' in what:
     print('wrote art/base.jpg 6144x%d and art/base-1x.jpg' % len(out))
 
 if 'buildings' in what:
+    import json
     B1 = ROOT + '/art/raw/b1x'; hi = lo = 0
+    OV = ROOT + '/art/raw/overrides.json'; keep = set(json.load(open(OV))) if os.path.exists(OV) else set()
     for f in sorted(os.listdir(B1)):
-        if not f.endswith('.jpg'): continue
+        if not f.endswith('.jpg') or f[:-4] in keep: continue   # re-cut by tools/remask.py, leave alone
         sw, sh, srows = imgtool.load(B1 + '/' + f)
         up = UP + '/' + f
         if os.path.exists(up):

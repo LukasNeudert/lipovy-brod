@@ -126,7 +126,7 @@ def _erode(rows, r, full):
     return [v ^ full for v in _dilate([v ^ full for v in rows], r, full)]
 
 
-def cutout(src, out, blob, base, block=16, grow=1, thr=52):
+def cutout(src, out, blob, base, block=16, grow=1, thr=52, pad=0):
     """Save the changed region of `src` as <out>.jpg and its exact shape as <out>-m.png.
     The shape is found pixel by pixel (where `src` really differs from the empty landscape `base`), inside the
     rough block area `blob`, then closed and given a soft 4-pixel edge. Only the building itself is opaque, so
@@ -157,6 +157,7 @@ def cutout(src, out, blob, base, block=16, grow=1, thr=52):
         bits.append(v)
     core = _dilate(_erode(bits, 1, full), 1, full)          # drop single-pixel noise
     solid = _erode(_dilate(core, 8, full), 6, full)         # close gaps inside the building, keep a 2 px margin
+    if pad: solid = _dilate(solid, pad, full)             # extra margin for a picture whose upscale came back slightly larger
     soft1 = _dilate(solid, 2, full); soft2 = _dilate(soft1, 2, full)
     mask = []
     for y in range(ch):

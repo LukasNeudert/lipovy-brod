@@ -24,6 +24,7 @@ GROUPS = [
 # footpaths: whole-scene pictures with paths added; every separate path becomes its own always-visible overlay
 ROADS = [('roads-W', RAW + '/gen2/roads-W.jpg', RAW + '/base.jpg', 0, 0, 3072), ('roads-A', RAW + '/gen2/roads-A.jpg', RAW + '/eastA.jpg', 1280, 0, 2700),
          ('roads-B', RAW + '/gen2/roads-B.jpg', RAW + '/eastB.jpg', 1536, 2700, 3072)]   # last two numbers: keep paths whose centre lies in this x range of the map
+PAD = {'windmill-3': 12}   # its upscaled picture is about 5 % larger than the original, so its outline gets a wider margin
 only = [a for a in sys.argv[1:] if not a.startswith('-')]
 cache = json.load(open(CACHE)) if os.path.exists(CACHE) else {}
 os.makedirs(B1, exist_ok=True)
@@ -37,7 +38,7 @@ for names, folder, base, off, offy in GROUPS:
                 continue
             box, changed, total = imgtool.diff(base, src)
             if not box: print(name, 'NO CHANGE FOUND'); continue
-            x, y, w, h = imgtool.cutout(src, '%s/%s' % (B1, name), [tuple(c) for c in imgtool.LAST_BLOB], base)
+            x, y, w, h = imgtool.cutout(src, '%s/%s' % (B1, name), [tuple(c) for c in imgtool.LAST_BLOB], base, pad=PAD.get(name, 0))
             os.replace('%s/%s-m.png' % (B1, name), '%s/%s-m.png' % (OUT, name))
             cache[key] = {'box': {'x': x + off, 'y': y + offy, 'w': w, 'h': h}, 'changed': changed, 'name': name}
             json.dump(cache, open(CACHE, 'w'))
@@ -54,6 +55,11 @@ for name, box in sorted(latest.items()):
     b, tier = name.rsplit('-', 1)
     art.setdefault(b, {})[int(tier)] = dict(box, y=box['y'] + NORTH)
 roads = []   # footpaths are painted into the landscape by tools/bake_roads.py, no overlays needed
+OV = RAW + '/overrides.json'   # buildings re-cut by tools/remask.py keep their own position
+if os.path.exists(OV):
+    for name, v in json.load(open(OV)).items():
+        bb, tier = name.rsplit('-', 1)
+        if bb in art and int(tier) in art[bb]: art[bb][int(tier)] = v['box']
 art['roads'] = roads
 for b, tiers in art.items():
     if b not in ('size', 'roads'): tiers['plot'] = dict(tiers[min(tiers)])  # the click area stays the size of the smallest building
