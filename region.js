@@ -11,7 +11,7 @@
   const root = document.createElement('div');
   root.id = 'region'; root.hidden = true;
   root.innerHTML = '<div id="rmap"><img src="art/region.jpg" alt="" draggable="false"><svg id="rlines" viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="none"></svg><div id="rnodes"></div></div>' +
-    '<button id="rback" data-rclose></button><aside id="rpanel" hidden></aside>';
+    '<button id="rback" data-rclose></button><button id="rrank" data-rrank></button><aside id="rpanel" hidden></aside>';
   document.body.appendChild(root);
   const $ = id => document.getElementById(id);
   const pos = (x, y) => 'left:' + (x / W * 100) + '%;top:' + (y / H * 100) + '%';
@@ -38,10 +38,14 @@
       const info = G.placeInfo(n.id), away = s.region.marches.some(m => m.node === n.id);
       html += '<button class="rnode ' + n.kind + (info.held ? ' held' : '') + (node === n.id ? ' on' : '') + (away ? ' busy' : '') + '" data-rnode="' + n.id + '" style="' + pos(n.x, n.y) + '">' + svg(n.kind) + '<b>' + t(n.id) + '</b></button>';
     }
+    for (const b of D.BOTS) {
+      const away = s.region.marches.some(m => m.node === b.id), bn = G.botNow(b.id);
+      html += '<button class="rnode bot' + (node === b.id ? ' on' : '') + (away ? ' busy' : '') + '" data-rnode="' + b.id + '" style="' + pos(b.x, b.y) + '">' + svg('home') + '<b>' + b.town + '</b><em>' + bn.level + '</em></button>';
+    }
     $('rnodes').innerHTML = html;
     let lines = '';
     for (const m of s.region.marches) {
-      const n = D.REGION.find(x => x.id === m.node), back = !!m.left, a = back ? m.arriveAt : m.startAt, b = back ? m.backAt : m.arriveAt;
+      const n = D.REGION.find(x => x.id === m.node) || D.BOTS.find(x => x.id === m.node), back = !!m.left, a = back ? m.arriveAt : m.startAt, b = back ? m.backAt : m.arriveAt;
       const k = Math.min(1, Math.max(0, (now - a) / (b - a))), f = back ? 1 - k : k;
       const x = D.HOME.x + (n.x - D.HOME.x) * f, y = D.HOME.y + (n.y - D.HOME.y) * f;
       lines += '<line x1="' + D.HOME.x + '" y1="' + D.HOME.y + '" x2="' + n.x + '" y2="' + n.y + '"/><circle cx="' + x + '" cy="' + y + '" r="9" class="' + (m.kind === 'scout' ? 'sc' : '') + '"/>';
@@ -52,15 +56,17 @@
   function drawPanel() {
     const el = $('rpanel');
     if (!node) { el.hidden = true; return; }
-    const s = G.state, n = D.REGION.find(x => x.id === node), info = G.placeInfo(node), now = Date.now();
-    let html = '<button class="x" data-rshut aria-label="close">✕</button><h2>' + t(n.id) + '</h2><p class="desc">' + t(n.kind) + (n.kind === 'site' ? ' · ' + t('p_' + n.id) : '') + '</p>';
+    const s = G.state, bot = D.BOTS.find(x => x.id === node), n = bot ? Object.assign({ kind: 'bot' }, bot) : D.REGION.find(x => x.id === node), info = G.placeInfo(node), now = Date.now();
+    const bn = bot ? G.botNow(node) : null;
+    let html = '<button class="x" data-rshut aria-label="close">✕</button><h2>' + (bot ? bot.town : t(n.id)) + '</h2><p class="desc">' + (bot ? t('owner') + ' ' + bot.who + ' · ' + num(bn.points) + ' ' + t('points') + ' · ' + t('hallLv') + ' ' + bn.level : t(n.kind) + (n.kind === 'site' ? ' · ' + t('p_' + n.id) : '')) + '</p>';
+    if (bot && bn.shieldUntil > now) html += '<p class="why">' + t('shield') + ' <span data-until="' + bn.shieldUntil + '">' + clock(bn.shieldUntil - now) + '</span></p>';
     if (n.kind === 'site') html += '<p class="desc">' + t('siteSoon') + '</p><p class="why">' + t('siteNeed', { n: n.needHall }) + '</p>';
     else if (n.kind === 'fort' && info.held) html += '<p class="verdict win">' + t('held') + '</p><p class="desc">' + t('bonus') + ': ' + Object.keys(n.bonus).map(k => '+' + Math.round(n.bonus[k] * 100) + ' % ' + t('b_' + k)).join(', ') + '</p>';
     else {
       const here = G.campNow(node);
       html += '<div class="stats">' +
-        '<div class="stat"><span>' + t('guards') + '</span><b>' + (info.known ? unitsText(here.guard) + (n.wall ? ' · ' + t('wall') + ' ' + n.wall : '') : t('unknown')) + '</b></div>' +
-        (n.kind === 'camp' ? '<div class="stat"><span>' + t('lootNow') + '</span><b>' + Object.keys(here.loot).map(k => icon(k) + num(here.loot[k])).join(' ') + (here.full ? '' : ' · ' + t('regrow') + ' <span data-until="' + here.fullAt + '">' + clock(here.fullAt - now) + '</span>') + '</b></div>'
+        '<div class="stat"><span>' + t('guards') + '</span><b>' + (info.known ? unitsText(here.guard) + ((bot ? bn.wall : n.wall) ? ' · ' + t('wall') + ' ' + (bot ? bn.wall : n.wall) : '') : t('unknown')) + '</b></div>' +
+        (bot ? '<div class="stat"><span>' + t('stockNow') + '</span><b>' + (info.known ? Object.keys(here.loot).map(k => icon(k) + num(here.loot[k])).join(' ') : '?') + '</b></div>' : n.kind === 'camp' ? '<div class="stat"><span>' + t('lootNow') + '</span><b>' + Object.keys(here.loot).map(k => icon(k) + num(here.loot[k])).join(' ') + (here.full ? '' : ' · ' + t('regrow') + ' <span data-until="' + here.fullAt + '">' + clock(here.fullAt - now) + '</span>') + '</b></div>'
           : '<div class="stat"><span>' + t('bonus') + '</span><b>' + Object.keys(n.bonus).map(k => '+' + Math.round(n.bonus[k] * 100) + ' % ' + t('b_' + k)).join(', ') + '</b></div>') + '</div>';
       html += '<h3><span>' + t('pickArmy') + '</span></h3>';
       let any = false;
@@ -98,8 +104,13 @@
   root.addEventListener('change', e => { if (e.target.dataset.rcnt) drawPanel(); });
   root.addEventListener('click', e => {
     if (drag && drag.moved > 6) return;
-    const el = e.target.closest('[data-rnode],[data-rclose],[data-rshut],[data-rstep],[data-rscout],[data-rattack]');
+    const el = e.target.closest('[data-rnode],[data-rclose],[data-rshut],[data-rstep],[data-rscout],[data-rattack],[data-rrank]');
     if (!el) return;
+    if ('rrank' in el.dataset) {
+      const rows = G.ranking();
+      document.getElementById('sheet').innerHTML = '<button class="x" data-shut aria-label="close">✕</button><h2>' + t('rank') + '</h2>' + rows.map((r, i) => '<div class="unit' + (r.me ? ' me' : '') + '"><div><b>' + (i + 1) + '. ' + (r.me ? t('village') : r.town) + '</b><span>' + (r.me ? t('you') : r.who) + '</span></div><b>' + num(r.points) + '</b></div>').join('');
+      document.getElementById('modal').hidden = false; return;
+    }
     if (el.dataset.rnode) { node = el.dataset.rnode; pick = {}; refresh(true); }
     else if ('rclose' in el.dataset) { root.hidden = true; node = null; V.render(); }
     else if ('rshut' in el.dataset) { node = null; refresh(true); }
@@ -115,7 +126,7 @@
   setInterval(() => { if (!root.hidden && !document.hidden) refresh(); }, 500);
 
   window.VillageRegion = {
-    open() { root.hidden = false; $('rback').textContent = t('backHome'); panX = panY = 0; fit(); refresh(true); },
+    open() { root.hidden = false; $('rback').textContent = t('backHome'); $('rrank').textContent = t('rank'); panX = panY = 0; fit(); refresh(true); },
     refresh: () => refresh(true)
   };
 })();

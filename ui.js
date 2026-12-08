@@ -7,7 +7,7 @@
   const $ = id => document.getElementById(id);
   let lang = G.state.lang || ((navigator.language || 'en').toLowerCase().startsWith('cs') ? 'cs' : 'en');
   let open = null, toastTimer = 0, sig = '', scale = 1, zoom = 1.5, panX = 0, panY = 0, drag = null;
-  const ARTV = '?v=33', touches = new Map();   // ARTV: bump when pictures change so browsers fetch the new ones
+  const ARTV = '?v=34', touches = new Map();   // ARTV: bump when pictures change so browsers fetch the new ones
   let lastBuildings = '';
   let viewed = false;
   const shown = {};   // which picture each plot showed last time, so only a newly finished building fades in
@@ -177,6 +177,14 @@
   }
   function reportBox(n) {
     const lost = Object.keys(n.lost), loot = Object.keys(n.loot).filter(k => n.loot[k] > 0);
+    if (n.kind === 'defence') {
+      const b = D.BOTS.find(x => x.id === n.bot);
+      $('sheet').innerHTML = '<h2>' + t('raided') + '</h2><p class="desc">' + t('attacker') + ': ' + b.who + ' (' + b.town + ') · ' + t('att') + ' ' + num(n.attack) + ' / ' + t('def') + ' ' + num(n.defence) + '</p>' +
+        '<p class="verdict ' + (n.win ? 'win' : 'lose') + '">' + (n.win ? t('heldOff') : t('plundered')) + '</p>' +
+        (n.win ? '' : '<h3><span>' + t('stolen') + '</span></h3><div class="cost gains">' + (loot.length ? loot.map(k => '<span>' + icon(k) + '−' + num(n.loot[k]) + '</span>').join('') : t('nothing')) + '</div>') +
+        '<h3><span>' + t('losses') + '</span></h3><p class="desc">' + (lost.length ? lost.map(k => n.lost[k] + '× ' + t('u_' + k)).join(', ') : t('noLoss')) + '</p><button class="go" data-shut>' + t('ok') + '</button>';
+      $('modal').hidden = false; render(); return;
+    }
     let html = '<h2>' + t('report') + '</h2><p class="desc">' + t(n.node) + (n.scout ? '' : ' · ' + t('armyAtt').toLowerCase() + ' ' + num(n.attack) + ' / ' + t('def') + ' ' + num(n.defence)) + '</p>';
     if (n.scout) html += '<p class="verdict win">' + t('scouted') + '</p>';
     else {

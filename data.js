@@ -62,6 +62,24 @@
     { id: 's3', kind: 'site', x: 1061, y: 251, secs: 900, needHall: 12 }
   ];
   const HOME = { x: 642, y: 321 };
+  /* Simulated neighbours (stand-ins for real players until the game runs on a server). Everything about them is
+     worked out from the clock: `base` + `rate` say how strong they are and how fast they grow; `mood` decides the
+     kind of army they keep (def = defenders, att = raiders who also attack you, mix = a bit of both). */
+  const BOTS = [
+    { id: 'b1', who: 'Záviš', town: 'Dubová Lhota', x: 830, y: 430, base: 2, rate: 1.1, mood: 'mix' },
+    { id: 'b2', who: 'Jitřenka', town: 'Bílý Potok', x: 985, y: 575, base: 1, rate: .9, mood: 'def' },
+    { id: 'b3', who: 'Bivoj', town: 'Medvědí Laz', x: 470, y: 235, base: 3, rate: 1.4, mood: 'att' },
+    { id: 'b4', who: 'Dobromila', town: 'Tři Lípy', x: 1185, y: 405, base: 2, rate: 1, mood: 'def' },
+    { id: 'b5', who: 'Rarach', town: 'Vlčí Důl', x: 300, y: 545, base: 4, rate: 1.6, mood: 'att' },
+    { id: 'b6', who: 'Kazimír', town: 'Kamenný Újezd', x: 905, y: 205, base: 5, rate: 1.2, mood: 'mix' },
+    { id: 'b7', who: 'Ludmila', town: 'Rybná', x: 560, y: 905, base: 1, rate: .8, mood: 'def' },
+    { id: 'b8', who: 'Černý Petr', town: 'Havraní Skála', x: 1310, y: 655, base: 6, rate: 1.8, mood: 'att' },
+    { id: 'b9', who: 'Světlana', town: 'Zlatá Stoka', x: 1020, y: 745, base: 3, rate: 1.1, mood: 'mix' },
+    { id: 'b10', who: 'hrabě Kuno', town: 'Sokolí Hnízdo', x: 1455, y: 470, base: 8, rate: 2, mood: 'att' },
+    { id: 'b11', who: 'Oldřich', town: 'Stará Huť', x: 355, y: 195, base: 2, rate: 1.3, mood: 'mix' },
+    { id: 'b12', who: 'Vlasta', town: 'Jelení Brod', x: 760, y: 640, base: 1, rate: 1, mood: 'def' }
+  ];
+  const MOODS = { def: { spear: 3, sword: 2, archer: 3 }, att: { spear: 1, axe: 4, lcav: 1 }, mix: { spear: 2, sword: 1, axe: 2, archer: 1 } };
 
   const TASKS = [
     { id: 't1', kind: 'level', what: 'sawmill', n: 1, reward: { wood: 60, stone: 60 } },
@@ -137,6 +155,8 @@
       u_spear: 'Kopiník', u_sword: 'Šermíř', u_axe: 'Sekerník', u_archer: 'Lučištník', u_scout: 'Zvěd', u_lcav: 'Lehká jízda', u_hcav: 'Těžká jízda', u_ram: 'Beranidlo',
       needLevel: 'od úrovně {n}', c1: 'Lapkové v lese', c2: 'Tábor zbojníků', c3: 'Bažinní lupiči', c4: 'Vypálená tvrz', c5: 'Vlčí průsmyk', c6: 'Dračí sluj',
       f1: 'Starý brod', f2: 'Strážní věž', f3: 'Opuštěná štola', s1: 'Tichá zátoka', s2: 'Vinný vrch', s3: 'Horská louka',
+      bot: 'Osada souseda', owner: 'Vládce', points: 'body', rank: 'Žebříček kraje', you: 'Ty', shield: 'Pod ochranou ještě', stockNow: 'Zásoby k odnesení', hallLv: 'Úroveň osady',
+      raided: 'Přepadení!', heldOff: 'Útok odražen', plundered: 'Osada vyrabována', attacker: 'Útočník', stolen: 'Odneseno', protect: 'Jsi pod ochranou nováčka do úrovně osady 3',
       region: 'Mapa kraje', backHome: 'Zpět do osady', camp: 'Tábor', fort: 'Pevnost', site: 'Místo pro sídlo', held: 'Je tvoje', unknown: 'Posádka neznámá – pošli zvěda',
       scoutIt: 'Vyslat zvěda', attack: 'Zaútočit', pickArmy: 'Koho poslat', all: 'Vše', none: 'Nikoho', travel: 'Cesta tam', lootNow: 'Kořist', regrow: 'obnoví se za',
       bonus: 'Bonus za držení', b_wood: 'dřevo', b_stone: 'kámen', b_silver: 'stříbro', siteSoon: 'Tady půjde založit nové sídlo. Připravujeme.', siteNeed: 'Od úrovně osady {n}',
@@ -186,6 +206,8 @@
       u_spear: 'Spearman', u_sword: 'Swordsman', u_axe: 'Axeman', u_archer: 'Archer', u_scout: 'Scout', u_lcav: 'Light cavalry', u_hcav: 'Heavy cavalry', u_ram: 'Ram',
       needLevel: 'from level {n}', c1: 'Bandits in the woods', c2: 'Outlaw camp', c3: 'Marsh robbers', c4: 'Burned keep', c5: 'Wolf pass', c6: 'Dragon’s lair',
       f1: 'Old ford', f2: 'Watchtower', f3: 'Abandoned mine', s1: 'Quiet bay', s2: 'Vine hill', s3: 'Mountain meadow',
+      bot: 'Neighbour’s village', owner: 'Ruler', points: 'points', rank: 'Region ranking', you: 'You', shield: 'Protected for', stockNow: 'Stock to carry off', hallLv: 'Village level',
+      raided: 'Raid!', heldOff: 'Attack repelled', plundered: 'Village plundered', attacker: 'Attacker', stolen: 'Taken', protect: 'You are under beginner protection until village level 3',
       region: 'Region map', backHome: 'Back to the village', camp: 'Camp', fort: 'Stronghold', site: 'Settlement site', held: 'Yours', unknown: 'Garrison unknown – send a scout',
       scoutIt: 'Send a scout', attack: 'Attack', pickArmy: 'Who to send', all: 'All', none: 'None', travel: 'Travel time', lootNow: 'Loot', regrow: 'regrows in',
       bonus: 'Bonus while held', b_wood: 'wood', b_stone: 'stone', b_silver: 'silver', siteSoon: 'A new settlement can be founded here. Coming soon.', siteNeed: 'From village level {n}',
@@ -199,5 +221,5 @@
     }
   };
 
-  window.VillageData = Object.freeze({ BUILDINGS, ORDER, RES, TASKS, TEXT, UNITS, SPEED, REGION, HOME });
+  window.VillageData = Object.freeze({ BUILDINGS, ORDER, RES, TASKS, TEXT, UNITS, SPEED, REGION, HOME, BOTS, MOODS });
 })();
