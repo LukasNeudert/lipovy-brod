@@ -166,6 +166,35 @@ def cutout(src, out, blob, base, block=16, grow=1, thr=52):
     return x0, y0, cw, ch
 
 
+def blobs(base, var, block=16, limit=26, min_cells=4):
+    """All separate changed areas between two pictures (lists of block cells), biggest first."""
+    w, h, a = load(base)
+    _, _, b = load(var)
+    gw, gh = w // block, h // block
+    hot = set()
+    for gy in range(gh):
+        for gx in range(gw):
+            total = n = 0
+            for y in range(gy * block, gy * block + block, 4):
+                ra, rb = a[y], b[y]
+                for x in range(gx * block * 3, (gx * block + block) * 3, 12):
+                    total += abs(ra[x] - rb[x]) + abs(ra[x + 1] - rb[x + 1]) + abs(ra[x + 2] - rb[x + 2]); n += 1
+            if total / n > limit * 3: hot.add((gx, gy))
+    out, seen = [], set()
+    for cell in sorted(hot):
+        if cell in seen: continue
+        stack, blob = [cell], []
+        seen.add(cell)
+        while stack:
+            cx, cy = stack.pop(); blob.append((cx, cy))
+            for dx in (-1, 0, 1):
+                for dy in (-1, 0, 1):
+                    nb = (cx + dx, cy + dy)
+                    if nb in hot and nb not in seen: seen.add(nb); stack.append(nb)
+        if len(blob) >= min_cells: out.append(blob)
+    return sorted(out, key=len, reverse=True)
+
+
 def crop(src, out, x, y, cw, ch, quality=85):
     w, h, rows = load(src)
     x, y = max(0, x), max(0, y)

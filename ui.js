@@ -66,6 +66,7 @@
   function drawMap() {
     const s = G.state;
     let html = '', spots = '';   // all buildings first, labels on top of them
+    for (const r of (ART.roads || [])) html += '<div class="bld" style="' + box(r) + ';background-image:url(art/b/' + r.name + '.jpg' + ARTV + ');-webkit-mask-image:url(art/b/' + r.name + '-m.png' + ARTV + ');mask-image:url(art/b/' + r.name + '-m.png' + ARTV + ')"></div>';   // footpaths lie under everything
     // far buildings first, near ones last, so a house in front overlaps the one behind it
     const order = D.ORDER.filter(id => ART[id]).sort((p, q) => { const bp = ART[p][G.tier(s.lv[p])] || ART[p].plot, bq = ART[q][G.tier(s.lv[q])] || ART[q].plot; return (bp.y + bp.h) - (bq.y + bq.h); });
     for (const id of order) {
