@@ -1,0 +1,36 @@
+/* generated: where smoke rises from, in map pixels */
+window.VillageAnchors = {
+  smoke: {
+    "sawmill-1": [[359, 364]],
+    "sawmill-2": [[294, 312]],
+    "sawmill-3": [[399, 305]],
+    "quarry-1": [],
+    "quarry-2": [[1473, 224]],
+    "quarry-3": [],
+    "houses-1": [[812, 19]],
+    "houses-2": [[724, 14], [778, 24], [848, 26]],
+    "houses-3": [[707, 24], [806, 37], [860, 35]],
+    "farm-1": [],
+    "farm-2": [[159, 82]],
+    "farm-3": [[239, 74], [381, 89]],
+    "fishery-1": [],
+    "fishery-2": [[861, 364]],
+    "fishery-3": [[895, 318]],
+    "market-1": [],
+    "market-2": [],
+    "market-3": [],
+    "hall-1": [],
+    "hall-2": [],
+    "hall-3": [],
+    "smithy-1": [],
+    "smithy-2": [[991, 529]],
+    "smithy-3": [[887, 505], [1007, 532]],
+    "tavern-1": [],
+    "tavern-2": [],
+    "tavern-3": [],
+    "store-1": [],
+    "store-2": [],
+    "store-3": []
+  },
+  fire: { "smithy-1": [980, 652], "smithy-2": [1025, 658], "smithy-3": [922, 652] }
+};

@@ -1,0 +1,173 @@
+/* Village screen: the painted map with buildings on fixed plots, the resource bar, the task box and the building panel. */
+(() => {
+  'use strict';
+  const demo = Number(new URLSearchParams(location.search).get('demo')) || 0;
+  const D = window.VillageData, G = window.Village.create(demo ? { memory: true, demo } : {}), ART = window.VillageArt || {};
+  const W = (ART.size || [1536, 1024])[0], H = (ART.size || [1536, 1024])[1];
+  const $ = id => document.getElementById(id);
+  let lang = G.state.lang || ((navigator.language || 'en').toLowerCase().startsWith('cs') ? 'cs' : 'en');
+  let open = null, toastTimer = 0, sig = '', scale = 1, panX = 0, panY = 0, drag = null;
+  let lastBuildings = '';
+  const shown = {};   // which picture each plot showed last time, so only a newly finished building fades in
+
+  const t = (key, vars) => { let s = (D.TEXT[lang][key] ?? D.TEXT.en[key] ?? key); if (vars) for (const k of Object.keys(vars)) s = s.replace('{' + k + '}', vars[k]); return s; };
+  const num = n => Math.floor(n).toLocaleString(lang === 'cs' ? 'cs-CZ' : 'en-US');
+  const icon = (name, cls = '') => '<img class="ic ' + cls + '" src="art/ui/' + name + '.png" alt="">';
+  function clock(ms) {
+    const s = Math.max(0, Math.ceil(ms / 1000)), h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60);
+    return (h ? h + ':' + String(m).padStart(2, '0') : String(m).padStart(2, '0')) + ':' + String(s % 60).padStart(2, '0');
+  }
+  function dur(secs) {
+    if (secs < 60) return secs + ' s';
+    if (secs < 3600) return Math.floor(secs / 60) + ' min' + (secs % 60 ? ' ' + secs % 60 + ' s' : '');
+    return Math.floor(secs / 3600) + ' h ' + Math.round(secs % 3600 / 60) + ' min';
+  }
+  function toast(text) {
+    const el = $('toast'); el.textContent = text; el.hidden = false;
+    clearTimeout(toastTimer); toastTimer = setTimeout(() => { el.hidden = true; }, 2600);
+  }
+  const costRow = (c, s) => Object.keys(c).map(k => '<span class="' + (s.res[k] < c[k] ? 'lack' : '') + '">' + icon(k) + num(c[k]) + '</span>').join('<i></i>');
+  const pct = (v, of) => (v / of * 100).toFixed(3) + '%';
+  const box = b => 'left:' + pct(b.x, W) + ';top:' + pct(b.y, H) + ';width:' + pct(b.w, W) + ';height:' + pct(b.h, H);
+
+  /* ---------- map ---------- */
+  function fit() {
+    const vw = $('stage').clientWidth, vh = $('stage').clientHeight;
+    scale = Math.max(vw / W, vh / H);
+    const map = $('map');
+    map.style.width = W * scale + 'px'; map.style.height = H * scale + 'px';
+    if (panX === 0 && panY === 0) { panX = vw / 2 - 760 * scale; panY = (vh - H * scale) / 2; }   // start over the old village by the river
+    move(0, 0);
+  }
+  function move(dx, dy) {
+    const vw = $('stage').clientWidth, vh = $('stage').clientHeight;
+    // With the building panel open the map may slide further, so the chosen building is not hidden behind it.
+    const side = open && vw >= 860 ? 400 : 0, low = open && vw < 860 ? vh * .58 : 0;
+    panX = Math.min(0, Math.max(vw - W * scale - side, panX + dx)); panY = Math.min(0, Math.max(vh - H * scale - low, panY + dy));
+    $('map').style.transform = 'translate(' + panX + 'px,' + panY + 'px)';
+  }
+  function focus(id) {
+    const p = ART[id] && ART[id].plot; if (!p) return;
+    const vw = $('stage').clientWidth, vh = $('stage').clientHeight, side = vw >= 860 ? 400 : 0, low = vw >= 860 ? 0 : vh * .6;
+    panX = (vw - side) / 2 - (p.x + p.w / 2) * scale; panY = (vh - low) / 2 - (p.y + p.h / 2) * scale; move(0, 0);
+  }
+  function drawMap() {
+    const s = G.state;
+    let html = '', spots = '';   // all buildings first, labels on top of them
+    for (const id of D.ORDER) {
+      const a = ART[id]; if (!a || !G.unlocked(id)) continue;
+      const lv = s.lv[id], tier = G.tier(lv), job = s.job && s.job.id === id ? s.job : null;
+      if (tier && a[tier]) html += '<div class="bld' + (shown[id] !== undefined && shown[id] !== tier ? ' fresh' : '') + '" style="' + box(a[tier]) + ';background-image:url(art/b/' + id + '-' + tier + '.jpg);-webkit-mask-image:url(art/b/' + id + '-' + tier + '-m.png);mask-image:url(art/b/' + id + '-' + tier + '-m.png)"></div>';
+      shown[id] = tier;
+      const can = G.check(id).ok;
+      spots += '<button class="spot' + (open === id ? ' on' : '') + '" data-open="' + id + '" style="' + box(a.plot) + '" aria-label="' + t(id) + '">' +
+        '<span class="chip' + (job ? ' busy' : lv ? '' : ' new') + (can ? ' can' : '') + '">' + (job ? icon('hammer') + '<b data-until="' + job.endAt + '">' + clock(job.endAt - Date.now()) + '</b>' : lv ? '<b>' + t(id) + '</b><em>' + lv + '</em>' : '<b>＋ ' + t(id) + '</b>') + '</span></button>';
+    }
+    if (html !== lastBuildings) { $('layer').innerHTML = html; lastBuildings = html; }   // buildings are only redrawn when one changes
+    $('spots').innerHTML = spots;
+    if (window.VillageFx) window.VillageFx.update({ shown: Object.assign({}, shown), job: s.job, rates: G.status().rate, people: s.people });
+  }
+
+  /* ---------- hud ---------- */
+  function hud() {
+    const s = G.state, st = G.status();
+    $('vName').textContent = t('village'); $('vLevel').textContent = t('level') + ' ' + (s.lv.hall + 1);
+    $('res').innerHTML = D.RES.map(k => '<span class="' + (s.res[k] >= st.cap ? 'full' : '') + '" title="' + t(k) + ' · +' + num(st.rate[k]) + ' ' + t('perHour') + '">' + icon(k) + '<b>' + num(s.res[k]) + '</b><small>+' + num(st.rate[k]) + '</small></span>').join('') +
+      '<span title="' + t('people') + '">' + icon('people') + '<b>' + Math.floor(s.people) + '</b><small>/ ' + st.room + '</small></span>';
+    const task = G.taskInfo(), el = $('task');
+    if (!task) el.innerHTML = icon('crest', 'big') + '<div><small>' + t('task') + '</small><b>' + t('allTasks') + '</b><span>' + t('allTasksSub') + '</span></div>';
+    else {
+      const label = task.kind === 'people' ? t('t_people', { n: task.n }) : task.n === 1 ? t('t_level1', { b: t(task.what) }) : t('t_level', { b: t(task.what), n: task.n });
+      el.innerHTML = icon('hammer', 'big') + '<div><small>' + (task.done ? t('taskDone') : t('task')) + '</small><b>' + label + '</b><span class="rew">' + Object.keys(task.reward).map(k => icon(k) + '+' + num(task.reward[k])).join(' ') + '</span></div>';
+      el.classList.toggle('done', task.done);
+      el.dataset.what = task.kind === 'level' ? task.what : 'houses';
+    }
+    const warn = st.eff < 1 ? t('shortHands', { p: Math.round(st.eff * 100) }) : '';
+    $('warn').textContent = warn; $('warn').hidden = !warn;
+  }
+
+  /* ---------- building panel ---------- */
+  function rows(id, lv, to) {
+    const show = r => (r.plus ? '+' : '') + num(r.value) + (r.unit === 'h' ? ' ' + t('perHour') : r.unit === '%' ? ' %' : '');
+    const now = G.effects(id, lv), next = G.effects(id, to);
+    return next.map((r, i) => '<div class="stat"><span>' + icon(r.icon) + t(r.key) + '</span><b>' + show(now[i]) + '</b><i>→</i><b class="up">' + show(r) + '</b></div>').join('');
+  }
+  function drawPanel() {
+    const el = $('panel');
+    if (!open) { el.hidden = true; return; }
+    const s = G.state, id = open, lv = s.lv[id], max = lv >= D.MAX_LEVEL, to = Math.min(D.MAX_LEVEL, lv + 1), chk = G.check(id), job = s.job && s.job.id === id ? s.job : null;
+    const thumb = (level, label) => { const tr = G.tier(level); return '<figure>' + (tr ? '<img src="art/b/' + id + '-' + tr + '.jpg" alt="">' : '<div class="plot">' + t('empty') + '</div>') + '<figcaption>' + label + '</figcaption></figure>'; };
+    let html = '<button class="x" data-close aria-label="close">✕</button><h2>' + t(id) + '</h2><p class="desc">' + t('d_' + id) + '</p>' +
+      '<div class="tiers">' + thumb(lv, lv ? t('level') + ' ' + lv : t('notBuilt')) + (max ? '' : '<span>➜</span>' + thumb(to, t('level') + ' ' + to)) + '</div>';
+    if (!max) {
+      const c = G.cost(id, to);
+      html += '<div class="stats">' + rows(id, lv, to) + '</div><h3><span>' + (lv ? t('costUp') : t('cost')) + '</span></h3><div class="cost">' + costRow(c, s) + '</div>' +
+        '<p class="time">◷ ' + t('time') + ' <b>' + dur(G.secs(id, to)) + '</b></p>';
+    }
+    if (job) html += '<div class="prog"><i data-from="' + job.startAt + '" data-to="' + job.endAt + '"></i><b>' + t('building') + ' · <span data-until="' + job.endAt + '">' + clock(job.endAt - Date.now()) + '</span></b></div>';
+    else html += '<button class="go" data-up="' + id + '"' + (chk.ok ? '' : ' disabled') + '>' + (max ? t('maxed') : lv ? t('upgrade') : t('build')) + '</button>' + (!chk.ok && !max ? '<p class="why">' + t(chk.why, chk) + '</p>' : '');
+    el.innerHTML = html; el.hidden = false;
+  }
+  function drawList() {
+    const s = G.state;
+    $('sheet').innerHTML = '<button class="x" data-shut aria-label="close">✕</button><h2>' + t('buildings') + '</h2>' + D.ORDER.filter(id => G.unlocked(id)).map(id => {
+      const tr = G.tier(s.lv[id]);
+      return '<button class="item" data-open="' + id + '">' + (tr ? '<img src="art/b/' + id + '-' + tr + '.jpg" alt="">' : '<div class="plot"></div>') + '<div><b>' + t(id) + '</b><span>' + (s.lv[id] ? t('level') + ' ' + s.lv[id] : t('notBuilt')) + '</span></div>' + (G.check(id).ok ? '<em>▲</em>' : '') + '</button>';
+    }).join('') + '<div class="menu"><button data-lang>' + t('lang') + '</button><button data-reset>' + t('reset') + '</button></div>';
+    $('modal').hidden = false;
+  }
+  function awayBox(a) {
+    const gains = D.RES.filter(k => a.gained[k] > 0).map(k => '<span>' + icon(k) + '+' + num(a.gained[k]) + '</span>').join('') + (a.people > 0 ? '<span>' + icon('people') + '+' + a.people + '</span>' : '');
+    if (!gains && !a.finished.length) return;
+    $('sheet').innerHTML = '<h2>' + t('away') + '</h2><p class="desc">' + t('awaySub', { t: dur(Math.round(a.ms / 60000) * 60) }) + '</p><div class="cost gains">' + gains + '</div>' +
+      a.finished.map(f => '<p class="desc">' + t('done', { b: t(f.id), l: t('level') + ' ' + f.level }) + '</p>').join('') + '<button class="go" data-shut>' + t('ok') + '</button>';
+    $('modal').hidden = false;
+  }
+
+  /* ---------- loop ---------- */
+  const sign = () => { const s = G.state; return [lang, open, JSON.stringify(s.lv), s.job && s.job.id, s.task, D.ORDER.map(id => G.check(id).ok ? 1 : 0).join('')].join('|'); };
+  function render() { hud(); drawMap(); drawPanel(); sig = sign(); $('listBtn').textContent = t('buildings'); document.documentElement.lang = lang; }
+  function tick() {
+    if (document.hidden) return;
+    const finished = G.sync();
+    for (const f of finished) toast(t('done', { b: t(f.id), l: t('level') + ' ' + f.level }));
+    hud();
+    const now = Date.now();
+    document.querySelectorAll('[data-until]').forEach(el => { el.textContent = clock(Number(el.dataset.until) - now); });
+    document.querySelectorAll('.prog i').forEach(el => { const a = Number(el.dataset.from), b = Number(el.dataset.to); el.style.width = Math.min(100, (now - a) / (b - a) * 100) + '%'; });
+    if (sign() !== sig) render();
+    else if (open) { const s = G.state, c = G.cost(open, Math.min(D.MAX_LEVEL, s.lv[open] + 1)), row = document.querySelector('#panel .cost'); if (row && !s.job) row.innerHTML = costRow(c, s); }
+  }
+
+  /* ---------- input ---------- */
+  const stage = $('stage');
+  stage.addEventListener('pointerdown', e => { drag = { x: e.clientX, y: e.clientY, moved: 0 }; });
+  window.addEventListener('pointermove', e => { if (!drag) return; const dx = e.clientX - drag.x, dy = e.clientY - drag.y; drag.moved += Math.abs(dx) + Math.abs(dy); drag.x = e.clientX; drag.y = e.clientY; if (drag.moved > 6) move(dx, dy); });
+  window.addEventListener('pointerup', () => { setTimeout(() => { drag = null; }, 0); });
+  document.addEventListener('click', e => {
+    if (drag && drag.moved > 6) return;
+    const el = e.target.closest('[data-open],[data-close],[data-up],[data-shut],[data-lang],[data-reset],[data-wipe],#task,#listBtn');
+    if (!el) { if (e.target === $('modal')) $('modal').hidden = true; return; }
+    if (el.id === 'listBtn') { drawList(); return; }
+    if (el.id === 'task') {
+      const task = G.taskInfo();
+      if (task && task.done) { const r = G.claim(); if (r.ok) toast(t('claimed')); render(); }
+      else if (task) { open = el.dataset.what; focus(open); render(); }
+      return;
+    }
+    if (el.dataset.open) { open = el.dataset.open; $('modal').hidden = true; focus(open); render(); }
+    else if ('close' in el.dataset) { open = null; render(); move(0, 0); }
+    else if ('shut' in el.dataset) $('modal').hidden = true;
+    else if (el.dataset.up) { const r = G.upgrade(el.dataset.up); if (!r.ok) toast(t(r.why, r)); render(); }
+    else if ('lang' in el.dataset) { lang = lang === 'cs' ? 'en' : 'cs'; G.setLang(lang); render(); drawList(); }
+    else if ('reset' in el.dataset) { $('sheet').innerHTML = '<h2>' + t('reset') + '</h2><p class="desc">' + t('resetAsk') + '</p><div class="menu"><button data-shut>' + t('no') + '</button><button class="danger" data-wipe>' + t('yes') + '</button></div>'; }
+    else if ('wipe' in el.dataset) { G.reset(); open = null; $('modal').hidden = true; render(); }
+  });
+  window.addEventListener('resize', fit);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) G.save(); else { G.sync(); render(); } });
+  window.addEventListener('pagehide', () => G.save());
+
+  fit(); render();
+  const a = G.away; if (a) awayBox(a);
+  setInterval(tick, 500);
+})();
