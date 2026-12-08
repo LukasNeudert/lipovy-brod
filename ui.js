@@ -6,7 +6,8 @@
   const W = (ART.size || [1536, 1024])[0], H = (ART.size || [1536, 1024])[1];
   const $ = id => document.getElementById(id);
   let lang = G.state.lang || ((navigator.language || 'en').toLowerCase().startsWith('cs') ? 'cs' : 'en');
-  let open = null, toastTimer = 0, sig = '', scale = 1, panX = 0, panY = 0, drag = null;
+  let open = null, toastTimer = 0, sig = '', scale = 1, zoom = 1, panX = 0, panY = 0, drag = null;
+  const ARTV = '?v=15', touches = new Map();   // ARTV: bump when pictures change so browsers fetch the new ones
   let lastBuildings = '';
   const shown = {};   // which picture each plot showed last time, so only a newly finished building fades in
 
@@ -33,7 +34,7 @@
   /* ---------- map ---------- */
   function fit() {
     const vw = $('stage').clientWidth, vh = $('stage').clientHeight;
-    scale = Math.max(vw / W, vh / H);
+    scale = Math.max(vw / W, vh / H) * zoom;
     const map = $('map');
     map.style.width = W * scale + 'px'; map.style.height = H * scale + 'px';
     if (panX === 0 && panY === 0) { panX = vw / 2 - 760 * scale; panY = (vh - H * scale) / 2; }   // start over the old village by the river
@@ -51,13 +52,21 @@
     const vw = $('stage').clientWidth, vh = $('stage').clientHeight, side = vw >= 860 ? 400 : 0, low = vw >= 860 ? 0 : vh * .6;
     panX = (vw - side) / 2 - (p.x + p.w / 2) * scale; panY = (vh - low) / 2 - (p.y + p.h / 2) * scale; move(0, 0);
   }
+  /* Zoom in or out around a point on the screen (mouse wheel, pinch, double tap). 1 = whole height of the valley visible. */
+  function zoomAt(factor, cx, cy) {
+    const next = Math.min(3, Math.max(1, zoom * factor));
+    if (next === zoom) return;
+    const k = next / zoom, mx = (cx - panX), my = (cy - panY);
+    zoom = next; panX = cx - mx * k; panY = cy - my * k;
+    fit();
+  }
   function drawMap() {
     const s = G.state;
     let html = '', spots = '';   // all buildings first, labels on top of them
     for (const id of D.ORDER) {
       const a = ART[id]; if (!a || !G.unlocked(id)) continue;
       const lv = s.lv[id], tier = G.tier(lv), job = s.job && s.job.id === id ? s.job : null;
-      if (tier && a[tier]) html += '<div class="bld' + (shown[id] !== undefined && shown[id] !== tier ? ' fresh' : '') + '" style="' + box(a[tier]) + ';background-image:url(art/b/' + id + '-' + tier + '.jpg);-webkit-mask-image:url(art/b/' + id + '-' + tier + '-m.png);mask-image:url(art/b/' + id + '-' + tier + '-m.png)"></div>';
+      if (tier && a[tier]) html += '<div class="bld' + (shown[id] !== undefined && shown[id] !== tier ? ' fresh' : '') + '" style="' + box(a[tier]) + ';background-image:url(art/b/' + id + '-' + tier + '.jpg' + ARTV + ');-webkit-mask-image:url(art/b/' + id + '-' + tier + '-m.png' + ARTV + ');mask-image:url(art/b/' + id + '-' + tier + '-m.png' + ARTV + ')"></div>';
       shown[id] = tier;
       const can = G.check(id).ok;
       spots += '<button class="spot' + (open === id ? ' on' : '') + '" data-open="' + id + '" style="' + box(a.plot) + '" aria-label="' + t(id) + '">' +
@@ -96,7 +105,7 @@
     const el = $('panel');
     if (!open) { el.hidden = true; return; }
     const s = G.state, id = open, lv = s.lv[id], max = lv >= D.MAX_LEVEL, to = Math.min(D.MAX_LEVEL, lv + 1), chk = G.check(id), job = s.job && s.job.id === id ? s.job : null;
-    const thumb = (level, label) => { const tr = G.tier(level); return '<figure>' + (tr ? '<img src="art/b/' + id + '-' + tr + '.jpg" alt="">' : '<div class="plot">' + t('empty') + '</div>') + '<figcaption>' + label + '</figcaption></figure>'; };
+    const thumb = (level, label) => { const tr = G.tier(level); return '<figure>' + (tr ? '<img src="art/b/' + id + '-' + tr + '.jpg' + ARTV + '" alt="">' : '<div class="plot">' + t('empty') + '</div>') + '<figcaption>' + label + '</figcaption></figure>'; };
     let html = '<button class="x" data-close aria-label="close">✕</button><h2>' + t(id) + '</h2><p class="desc">' + t('d_' + id) + '</p>' +
       '<div class="tiers">' + thumb(lv, lv ? t('level') + ' ' + lv : t('notBuilt')) + (max ? '' : '<span>➜</span>' + thumb(to, t('level') + ' ' + to)) + '</div>';
     if (!max) {
@@ -112,7 +121,7 @@
     const s = G.state;
     $('sheet').innerHTML = '<button class="x" data-shut aria-label="close">✕</button><h2>' + t('buildings') + '</h2>' + D.ORDER.filter(id => G.unlocked(id)).map(id => {
       const tr = G.tier(s.lv[id]);
-      return '<button class="item" data-open="' + id + '">' + (tr ? '<img src="art/b/' + id + '-' + tr + '.jpg" alt="">' : '<div class="plot"></div>') + '<div><b>' + t(id) + '</b><span>' + (s.lv[id] ? t('level') + ' ' + s.lv[id] : t('notBuilt')) + '</span></div>' + (G.check(id).ok ? '<em>▲</em>' : '') + '</button>';
+      return '<button class="item" data-open="' + id + '">' + (tr ? '<img src="art/b/' + id + '-' + tr + '.jpg' + ARTV + '" alt="">' : '<div class="plot"></div>') + '<div><b>' + t(id) + '</b><span>' + (s.lv[id] ? t('level') + ' ' + s.lv[id] : t('notBuilt')) + '</span></div>' + (G.check(id).ok ? '<em>▲</em>' : '') + '</button>';
     }).join('') + '<div class="menu"><button data-lang>' + t('lang') + '</button><button data-reset>' + t('reset') + '</button></div>';
     $('modal').hidden = false;
   }
@@ -141,9 +150,23 @@
 
   /* ---------- input ---------- */
   const stage = $('stage');
-  stage.addEventListener('pointerdown', e => { drag = { x: e.clientX, y: e.clientY, moved: 0 }; });
-  window.addEventListener('pointermove', e => { if (!drag) return; const dx = e.clientX - drag.x, dy = e.clientY - drag.y; drag.moved += Math.abs(dx) + Math.abs(dy); drag.x = e.clientX; drag.y = e.clientY; if (drag.moved > 6) move(dx, dy); });
-  window.addEventListener('pointerup', () => { setTimeout(() => { drag = null; }, 0); });
+  const spread = () => { const [a, b] = [...touches.values()]; return { d: Math.hypot(a.x - b.x, a.y - b.y), x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }; };
+  let pinch = 0;
+  stage.addEventListener('pointerdown', e => {
+    touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (touches.size === 2) { pinch = spread().d; if (drag) drag.moved = 99; } else drag = { x: e.clientX, y: e.clientY, moved: 0 };
+  });
+  window.addEventListener('pointermove', e => {
+    if (touches.has(e.pointerId)) touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (touches.size === 2 && pinch) { const s = spread(); zoomAt(s.d / pinch, s.x, s.y); pinch = s.d; return; }
+    if (!drag) return;
+    const dx = e.clientX - drag.x, dy = e.clientY - drag.y; drag.moved += Math.abs(dx) + Math.abs(dy); drag.x = e.clientX; drag.y = e.clientY;
+    if (drag.moved > 6) move(dx, dy);
+  });
+  const lift = e => { touches.delete(e.pointerId); if (touches.size < 2) pinch = 0; setTimeout(() => { if (!touches.size) drag = null; }, 0); };
+  window.addEventListener('pointerup', lift); window.addEventListener('pointercancel', lift);
+  stage.addEventListener('wheel', e => { e.preventDefault(); zoomAt(e.deltaY < 0 ? 1.15 : 1 / 1.15, e.clientX, e.clientY); }, { passive: false });
+  stage.addEventListener('dblclick', e => zoomAt(zoom > 1.6 ? 1 / zoom : 1.8, e.clientX, e.clientY));
   document.addEventListener('click', e => {
     if (drag && drag.moved > 6) return;
     const el = e.target.closest('[data-open],[data-close],[data-up],[data-shut],[data-lang],[data-reset],[data-wipe],#task,#listBtn');
