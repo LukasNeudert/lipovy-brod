@@ -27,6 +27,7 @@ ROADS = [('roads-W', RAW + '/gen2/roads-W.jpg', RAW + '/base.jpg', 0, 0, 3072), 
 PAD = {'windmill-3': 12}   # its upscaled picture is about 5 % larger than the original, so its outline gets a wider margin
 only = [a for a in sys.argv[1:] if not a.startswith('-')]
 cache = json.load(open(CACHE)) if os.path.exists(CACHE) else {}
+stage3 = {}
 os.makedirs(B1, exist_ok=True)
 for names, folder, base, off, offy in GROUPS:
     for b in names:
@@ -40,14 +41,20 @@ for names, folder, base, off, offy in GROUPS:
             if not box: print(name, 'NO CHANGE FOUND'); continue
             blob = [tuple(c) for c in imgtool.LAST_BLOB]
             if tier >= 4:
-                # Later stages were repainted from the stage before, so the rest of the scene drifted a little. Keep only
-                # what lies on the building's own site: the stage-3 outline grown by GROW pixels.
+                # Later stages were repainted from stage 3, and the whole scene drifted slightly, so "what differs from
+                # the empty landscape" is no longer just the building. Take instead: where stage 3 stood, plus whatever
+                # changed between stage 3 and this stage on the building's own site (stage-3 outline grown by GROW px).
                 ref = next((v['box'] for k, v in cache.items() if v.get('name') == '%s-3' % b), None)
-                if not ref: print(name, 'no stage 3 to compare with'); continue
-                GROW = 80
+                src3 = '%s/%s-3.jpg' % (folder, b)
+                if not ref or not os.path.exists(src3): print(name, 'no stage 3 to compare with'); continue
+                GROW = 96
                 rx0, ry0 = ref['x'] - off - GROW, ref['y'] - offy - GROW
                 rx1, ry1 = ref['x'] - off + ref['w'] + GROW, ref['y'] - offy + ref['h'] + GROW
-                blob = [c for c in blob if rx0 <= c[0] * 16 + 8 <= rx1 and ry0 <= c[1] * 16 + 8 <= ry1]
+                inside = lambda c: rx0 <= c[0] * 16 + 8 <= rx1 and ry0 <= c[1] * 16 + 8 <= ry1
+                if b not in stage3:
+                    imgtool.diff(base, src3); stage3[b] = set(tuple(c) for c in imgtool.LAST_BLOB)
+                grown = set(c for part in imgtool.blobs(src3, src, min_cells=3) for c in part if inside(c))
+                blob = sorted(stage3[b] | grown)
                 if len(blob) < 20: print(name, 'nothing left on the site'); continue
             x, y, w, h = imgtool.cutout(src, '%s/%s' % (B1, name), blob, base, pad=PAD.get(name, 0))
             os.replace('%s/%s-m.png' % (B1, name), '%s/%s-m.png' % (OUT, name))

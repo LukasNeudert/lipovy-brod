@@ -7,12 +7,14 @@
   const $ = id => document.getElementById(id);
   let lang = G.state.lang || ((navigator.language || 'en').toLowerCase().startsWith('cs') ? 'cs' : 'en');
   let open = null, toastTimer = 0, sig = '', scale = 1, zoom = 1.5, panX = 0, panY = 0, drag = null;
-  const ARTV = '?v=26', touches = new Map();   // ARTV: bump when pictures change so browsers fetch the new ones
+  const ARTV = '?v=27', touches = new Map();   // ARTV: bump when pictures change so browsers fetch the new ones
   let lastBuildings = '';
   const shown = {};   // which picture each plot showed last time, so only a newly finished building fades in
 
   const t = (key, vars) => { let s = (D.TEXT[lang][key] ?? D.TEXT.en[key] ?? key); if (vars) for (const k of Object.keys(vars)) s = s.replace('{' + k + '}', vars[k]); return s; };
   const num = n => Math.floor(n).toLocaleString(lang === 'cs' ? 'cs-CZ' : 'en-US');
+  /* short form for the top bar: 2 400 116 -> 2,4 M */
+  const short = n => n >= 1e6 ? (n / 1e6).toLocaleString(lang === 'cs' ? 'cs-CZ' : 'en-US', { maximumFractionDigits: n >= 1e7 ? 1 : 2 }) + ' M' : n >= 1e5 ? Math.floor(n / 1000).toLocaleString(lang === 'cs' ? 'cs-CZ' : 'en-US') + ' k' : num(n);
   const icon = (name, cls = '') => '<img class="ic ' + cls + '" src="art/ui/' + name + '.png" alt="">';
   function clock(ms) {
     const s = Math.max(0, Math.ceil(ms / 1000)), h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60);
@@ -88,7 +90,7 @@
   function hud() {
     const s = G.state, st = G.status();
     $('vName').textContent = t('village'); $('vLevel').textContent = t('level') + ' ' + (s.lv.hall + 1);
-    $('res').innerHTML = D.RES.map(k => '<span class="' + (s.res[k] >= st.cap ? 'full' : '') + '" title="' + t(k) + ' · +' + num(st.rate[k]) + ' ' + t('perHour') + '">' + icon(k) + '<b>' + num(s.res[k]) + '</b><small>+' + num(st.rate[k]) + '</small></span>').join('') +
+    $('res').innerHTML = D.RES.map(k => '<span class="' + (s.res[k] >= st.cap ? 'full' : '') + '" title="' + t(k) + ' · +' + num(st.rate[k]) + ' ' + t('perHour') + '">' + icon(k) + '<b>' + short(s.res[k]) + '</b><small>+' + short(st.rate[k]) + '</small></span>').join('') +
       '<span class="' + (st.mouths >= st.food ? 'full' : '') + '" title="' + t('food') + '">' + icon('food') + '<b>' + st.mouths + '</b><small>/ ' + st.food + '</small></span>' +
       '<span title="' + t('people') + '">' + icon('people') + '<b>' + Math.floor(s.people) + '</b><small>/ ' + st.beds + '</small></span>';
     const task = G.taskInfo(), el = $('task');
