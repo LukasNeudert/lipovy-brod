@@ -429,22 +429,31 @@
         return { ok: true };
       },
       unitSecs: u => Math.max(3, Math.round(D.UNITS[u].secs / (1 + .1 * state.lv[D.UNITS[u].at]))),
-      canRecruit(u) {
+      /* how many of a unit can be recruited right now: limited by stock and by villagers (four always stay) */
+      maxRecruit(u) {
+        const U = D.UNITS[u];
+        if (state.lv[U.at] < U.need) return 0;
+        return Math.max(0, Math.min(500, Math.floor(state.people) - 4, ...Object.keys(U.cost).map(k => Math.floor(state.res[k] / U.cost[k]))));
+      },
+      canRecruit(u, n = 1) {
         const U = D.UNITS[u];
         if (state.lv[U.at] < U.need) return { ok: false, why: 'needLevel', n: U.need };
-        if (Math.floor(state.people) < 5) return { ok: false, why: 'noPeople' };
-        if (Object.keys(U.cost).some(k => state.res[k] < U.cost[k])) return { ok: false, why: 'lacking' };
+        if (Math.floor(state.people) - 4 < n) return { ok: false, why: 'noPeople' };
+        if (Object.keys(U.cost).some(k => state.res[k] < U.cost[k] * n)) return { ok: false, why: 'lacking' };
         return { ok: true };
       },
-      recruit(u) {
+      recruit(u, n = 1) {
         sync();
-        const c = api.canRecruit(u);
+        n = Math.max(1, Math.floor(n));
+        const c = api.canRecruit(u, n);
         if (!c.ok) return c;
-        const U = D.UNITS[u], start = state.train.length ? state.train[state.train.length - 1].endAt : now();
-        for (const k of Object.keys(U.cost)) state.res[k] -= U.cost[k];
-        state.people -= 1; state.train.push({ type: u, endAt: Math.max(start, now()) + api.unitSecs(u) * 1000 });   // a villager becomes a soldier: same mouth to feed
+        const U = D.UNITS[u], each = api.unitSecs(u) * 1000;
+        let at = Math.max(now(), state.train.length ? state.train[state.train.length - 1].endAt : 0);
+        for (const k of Object.keys(U.cost)) state.res[k] -= U.cost[k] * n;
+        state.people -= n;   // villagers become soldiers: the same mouths to feed
+        for (let i = 0; i < n; i++) { at += each; state.train.push({ type: u, endAt: at }); }
         save();
-        return { ok: true };
+        return { ok: true, n };
       },
       /* send part of the army to a place: kind 'raid' (attack a camp or stronghold) or 'scout' (scouts only, reveals the garrison) */
       send(id, sent, kind = 'raid') {
@@ -465,6 +474,7 @@
         return { ok: true };
       },
       setLang(l) { state.lang = l; save(); },
+      welcomed() { state.welcomed = true; save(); },
       reset() { state = fresh(now()); save(); }
     };
     return api;

@@ -17,7 +17,7 @@
   const $ = id => document.getElementById(id);
   const pos = (x, y) => 'left:' + (x / W * 100) + '%;top:' + (y / H * 100) + '%';
   const glyph = { camp: '<path d="M3 20 12 4l9 16zM12 4v16"/>', fort: '<path d="M4 21V9h3V6h3v3h4V6h3v3h3v12zM10 21v-5h4v5"/>', site: '<path d="M6 22V3M6 4h12l-3 4 3 4H6"/>', home: '<path d="M3 12 12 4l9 8M6 10v10h12V10"/>' };
-  const svg = k => '<img class="rico" src="art/ui/m-' + k + '.png?v=46" alt="">';   // painted map icons (camp, fort, site, bot, home)
+  const svg = k => '<img class="rico" src="art/ui/m-' + k + '.png?v=48" alt="">';   // painted map icons (camp, fort, site, bot, home)
 
   function fit() {
     const vw = root.clientWidth, vh = root.clientHeight;
@@ -52,7 +52,7 @@
         if (shown.has(key)) continue;
         const im = new Image(); im.draggable = false; im.alt = ''; im.decoding = 'async';
         im.style.cssText = 'left:' + (c * TILE / W * 100) + '%;top:' + (r * TILE / H * 100) + '%;width:' + (TILE / W * 100 + .02) + '%;height:' + (TILE / H * 100 + .03) + '%';
-        im.src = 'art/rg/t-' + key + '.jpg?v=46';
+        im.src = 'art/rg/t-' + key + '.jpg?v=48';
         $('rtiles').appendChild(im); shown.set(key, im);
       }
     }
@@ -109,12 +109,12 @@
         '<div class="stat"><span>' + t('guards') + '</span><b>' + (info.known ? unitsText(here.guard) + ((bot ? bn.wall : n.wall) ? ' · ' + t('wall') + ' ' + (bot ? bn.wall : n.wall) : '') : t('unknown')) + '</b></div>' +
         (bot ? '<div class="stat"><span>' + t('stockNow') + '</span><b>' + (info.known ? Object.keys(here.loot).map(k => icon(k) + num(here.loot[k])).join(' ') : '?') + '</b></div>' : n.kind === 'camp' ? '<div class="stat"><span>' + t('lootNow') + '</span><b>' + Object.keys(here.loot).map(k => icon(k) + num(here.loot[k])).join(' ') + (here.full ? '' : ' · ' + t('regrow') + ' <span data-until="' + here.fullAt + '">' + clock(here.fullAt - now) + '</span>') + '</b></div>'
           : '<div class="stat"><span>' + t('bonus') + '</span><b>' + Object.keys(n.bonus).map(k => '+' + Math.round(n.bonus[k] * 100) + ' % ' + t('b_' + k)).join(', ') + '</b></div>') + '</div>';
-      html += '<h3><span>' + t('pickArmy') + '</span></h3>';
+      html += '<h3><span>' + t('pickArmy') + '</span></h3><div class="acts2"><button class="mini" data-rall="1">' + t('pickAll') + '</button><button class="mini" data-rall="0">' + t('pickNone') + '</button></div>';
       let any = false;
       for (const u of Object.keys(D.UNITS)) {
         if (!s.army[u]) continue; any = true;
         pick[u] = Math.min(pick[u] === undefined ? (u === 'scout' ? 0 : s.army[u]) : pick[u], s.army[u]);
-        html += '<div class="unit"><div><b>' + t('u_' + u) + '</b><span>' + t('att') + ' ' + D.UNITS[u].att + ' · ' + t('carry') + ' ' + D.UNITS[u].carry + '</span></div>' +
+        html += '<div class="unit">' + V.uimg(u, 'sm') + '<div><b>' + t('u_' + u) + '</b><span>' + t('att') + ' ' + D.UNITS[u].att + ' · ' + t('carry') + ' ' + D.UNITS[u].carry + '</span></div>' +
           '<button class="step" data-rstep="' + u + ':-5">−</button><input class="cnt" type="number" inputmode="numeric" min="0" max="' + s.army[u] + '" value="' + pick[u] + '" data-rcnt="' + u + '"><button class="step" data-rstep="' + u + ':5">+</button><small>/ ' + s.army[u] + '</small></div>';
       }
       if (!any) html += '<p class="why">' + t('noArmy') + '</p>';
@@ -159,7 +159,8 @@
   root.addEventListener('change', e => { if (e.target.dataset.rcnt) drawPanel(); });
   root.addEventListener('click', e => {
     if (drag && drag.moved > 6) return;
-    const el = e.target.closest('[data-rnode],[data-rclose],[data-rshut],[data-rstep],[data-rscout],[data-rattack],[data-rrank],[data-rfound],[data-rtown]');
+    const el = e.target.closest('[data-rnode],[data-rclose],[data-rshut],[data-rstep],[data-rscout],[data-rattack],[data-rrank],[data-rfound],[data-rtown],[data-rall]');
+    if (el && el.dataset.rall) { for (const u of Object.keys(D.UNITS)) pick[u] = el.dataset.rall === '1' && u !== 'scout' ? G.state.army[u] : 0; drawPanel(); return; }
     if (el && el.dataset.rtown) { V.goTown(el.dataset.rtown); return; }
     if (el && el.dataset.rfound) { const r = G.found(el.dataset.rfound); toast(r.ok ? t('founded') : t(r.why, r)); V.render(); refresh(true); return; }
     if (!el) return;
@@ -183,7 +184,7 @@
   setInterval(() => { if (!root.hidden && !document.hidden) refresh(); }, 500);
 
   window.VillageRegion = {
-    open() { root.hidden = false; if (!$('rlo').src) $('rlo').src = 'art/region-lo.jpg?v=46';   // the region picture is fetched only when the map is first opened
+    open() { root.hidden = false; if (!$('rlo').src) $('rlo').src = 'art/region-lo.jpg?v=48';   // the region picture is fetched only when the map is first opened
       $('rback').textContent = t('backHome'); $('rrank').textContent = t('rank'); panX = panY = 0; fit(); refresh(true); },
     refresh: () => refresh(true)
   };
