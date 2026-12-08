@@ -7,9 +7,9 @@ window.VillageAnchors = {
     "quarry-1": [],
     "quarry-2": [[1473, 736]],
     "quarry-3": [],
-    "houses-1": [[812, 531]],
-    "houses-2": [[724, 526], [778, 536], [848, 538]],
-    "houses-3": [[707, 536], [806, 549], [860, 547]],
+    "houses-1": [],
+    "houses-2": [],
+    "houses-3": [],
     "farm-1": [],
     "farm-2": [[159, 594]],
     "farm-3": [[239, 586], [381, 601]],
@@ -49,9 +49,9 @@ window.VillageAnchors = {
     "store-1": [],
     "store-2": [],
     "store-3": [],
-    "barracks-1": [[1995, 1140]],
-    "barracks-2": [[2103, 1003]],
-    "barracks-3": [[2105, 998]]
+    "barracks-1": [],
+    "barracks-2": [],
+    "barracks-3": []
   },
   fire: { "smithy-1": [980, 1164], "smithy-2": [1025, 1170], "smithy-3": [922, 1164] }
 };
