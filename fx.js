@@ -33,7 +33,7 @@
       if (near >= 3) foamCells.push(i);
     }
   };
-  ground.src = window.TOWN === 'port' ? 'art/port/base-1x.jpg' : 'art/base-1x.jpg';
+  ground.src = window.TOWN === 'port' ? 'art/port/base-mask.jpg' : 'art/base-mask.jpg';
   const isWater = (x, y) => water && x >= 0 && y >= 0 && x < W && y < H && water[Math.floor(y / CELL) * mw + Math.floor(x / CELL)] === 1;
   const waterPoint = () => { const i = pick(waterCells); return [(i % mw) * CELL + rnd(0, CELL), Math.floor(i / mw) * CELL + rnd(0, CELL)]; };
 

@@ -11,7 +11,7 @@
 
   const root = document.createElement('div');
   root.id = 'region'; root.hidden = true;
-  root.innerHTML = '<div id="rmap"><img src="art/region-lo.jpg?v=39" alt="" draggable="false"><div id="rtiles"></div><svg id="rlines" viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="none"></svg><div id="rnodes"></div></div>' +
+  root.innerHTML = '<div id="rmap"><img id="rlo" alt="" draggable="false"><div id="rtiles"></div><svg id="rlines" viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="none"></svg><div id="rnodes"></div></div>' +
     '<button id="rback" data-rclose></button><button id="rrank" data-rrank></button><aside id="rpanel" hidden></aside>';
   document.body.appendChild(root);
   const $ = id => document.getElementById(id);
@@ -51,8 +51,8 @@
         const key = c + '-' + r; keep.add(key);
         if (shown.has(key)) continue;
         const im = new Image(); im.draggable = false; im.alt = ''; im.decoding = 'async';
-        im.style.cssText = 'left:' + (c * TILE / W * 100) + '%;top:' + (r * TILE / H * 100) + '%;width:' + (TILE / W * 100) + '%;height:' + (TILE / H * 100) + '%';
-        im.src = 'art/rg/t-' + key + '.jpg?v=39';
+        im.style.cssText = 'left:' + (c * TILE / W * 100) + '%;top:' + (r * TILE / H * 100) + '%;width:' + (TILE / W * 100 + .02) + '%;height:' + (TILE / H * 100 + .03) + '%';
+        im.src = 'art/rg/t-' + key + '.jpg?v=40';
         $('rtiles').appendChild(im); shown.set(key, im);
       }
     }
@@ -181,7 +181,8 @@
   setInterval(() => { if (!root.hidden && !document.hidden) refresh(); }, 500);
 
   window.VillageRegion = {
-    open() { root.hidden = false; $('rback').textContent = t('backHome'); $('rrank').textContent = t('rank'); panX = panY = 0; fit(); refresh(true); },
+    open() { root.hidden = false; if (!$('rlo').src) $('rlo').src = 'art/region-lo.jpg?v=40';   // the region picture is fetched only when the map is first opened
+      $('rback').textContent = t('backHome'); $('rrank').textContent = t('rank'); panX = panY = 0; fit(); refresh(true); },
     refresh: () => refresh(true)
   };
 })();

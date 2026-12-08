@@ -5,14 +5,18 @@
   const D = window.VillageData, G = window.Village.create(demo ? { memory: true, demo } : {}), ART = window.VillageArt || {};
   const W = (ART.size || [1536, 1024])[0], H = (ART.size || [1536, 1024])[1];
   /* which settlement this page shows: the village, or (with ?town=port) the harbour; index.html swaps the pictures to match */
-  const TOWN = window.TOWN === 'port' && G.state.towns.port ? 'port' : 'home', DIR = TOWN === 'port' ? 'art/port/b/' : 'art/b/';
+  const TOWN = window.TOWN === 'port' && G.state.towns.port ? 'port' : 'home', DIR = TOWN === 'port' ? 'art/port/b/' : 'art/b/', DIR1 = TOWN === 'port' ? 'art/port/b1/' : 'art/b1/';
+  /* Building pictures exist twice: normal (b1/) and double resolution (b/). The sharp ones are four times heavier, so they
+     are fetched only when the screen can show the difference (a retina screen, or zooming in). Outlines (-m.png) are shared. */
+  let sharp = false;
+  const sharpOnes = new Set(), fetching = new Set();   // building pictures already swapped to the sharp version / on their way
   if (window.TOWN === 'port' && TOWN !== 'port') { const q = new URLSearchParams(location.search); q.delete('town'); location.replace(location.pathname + (q.toString() ? '?' + q : '')); }
   const MINE = D.ORDER.filter(id => G.townOf(id) === TOWN), HALL = TOWN === 'port' ? 'phall' : 'hall', MAXZOOM = TOWN === 'port' ? 2.2 : 3;
   const townJob = () => G.townJob(TOWN);
   const $ = id => document.getElementById(id);
   let lang = G.state.lang || ((navigator.language || 'en').toLowerCase().startsWith('cs') ? 'cs' : 'en');
-  let open = null, toastTimer = 0, sig = '', scale = 1, zoom = window.TOWN === 'port' ? 1.15 : 1.5, panX = 0, panY = 0, drag = null;
-  const ARTV = '?v=39', touches = new Map();   // ARTV: bump when pictures change so browsers fetch the new ones
+  let open = null, toastTimer = 0, sig = '', scale = 1, zoom = innerHeight > innerWidth ? 1 : window.TOWN === 'port' ? 1.15 : 1.5, panX = 0,   /* a phone held upright already sees the map large */ panY = 0, drag = null;
+  const ARTV = '?v=40', touches = new Map();   // ARTV: bump when pictures change so browsers fetch the new ones
   let lastBuildings = '';
   let viewed = false;
   const shown = {};   // which picture each plot showed last time, so only a newly finished building fades in
@@ -20,7 +24,7 @@
   const t = (key, vars) => { let s = (D.TEXT[lang][key] ?? D.TEXT.en[key] ?? key); if (vars) for (const k of Object.keys(vars)) s = s.replace('{' + k + '}', vars[k]); return s; };
   const num = n => Math.floor(n).toLocaleString(lang === 'cs' ? 'cs-CZ' : 'en-US');
   /* short form for the top bar: 2 400 116 -> 2,4 M */
-  const short = n => n >= 1e6 ? (n / 1e6).toLocaleString(lang === 'cs' ? 'cs-CZ' : 'en-US', { maximumFractionDigits: n >= 1e7 ? 1 : 2 }) + ' M' : n >= 1e5 ? Math.floor(n / 1000).toLocaleString(lang === 'cs' ? 'cs-CZ' : 'en-US') + ' k' : num(n);
+  const short = n => n >= 1e6 ? (n / 1e6).toLocaleString(lang === 'cs' ? 'cs-CZ' : 'en-US', { maximumFractionDigits: n >= 1e7 ? 1 : 2 }) + ' M' : n >= (innerWidth < 520 ? 1e4 : 1e5) ? Math.floor(n / 1000).toLocaleString(lang === 'cs' ? 'cs-CZ' : 'en-US') + ' k' : num(n);
   const icon = (name, cls = '') => '<img class="ic ' + cls + '" src="art/ui/' + name + '.png" alt="">';
   function clock(ms) {
     const s = Math.max(0, Math.ceil(ms / 1000)), h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60);
@@ -63,6 +67,40 @@
     const top = Math.min(90, vh * .12) * loose, bottom = Math.min(110, vh * .14) * loose;
     panX = Math.min(0, Math.max(vw - W * scale - side, panX + dx)); panY = Math.min(top, Math.max(vh - H * scale - Math.max(low, bottom), panY + dy));
     $('map').style.transform = 'translate(' + panX + 'px,' + panY + 'px)';
+    if (!tilesDue) { tilesDue = true; requestAnimationFrame(groundTiles); }
+    if (!sharp && scale * (window.devicePixelRatio || 1) > 1.15) sharpen();
+  }
+  /* From here on the screen can show double resolution: sharp landscape squares, and sharp pictures for the buildings in view. */
+  function sharpen() { sharp = true; if (!tilesDue) { tilesDue = true; requestAnimationFrame(groundTiles); } }
+  /* The landscape is a light overview picture plus sharp squares (512 map units each) laid over it. Only the squares
+     in view are fetched, so a phone never has to download or hold the whole painting. */
+  const TILE = 512, TDIR = TOWN === 'port' ? 'art/port/tiles' : 'art/tiles', tiles = new Map();   // tiles/ = double resolution, tiles1/ = normal
+  let tilesDue = false;
+  function groundTiles() {
+    tilesDue = false;
+    const vw = $('stage').clientWidth, vh = $('stage').clientHeight, keep = new Set(), box = $('gtiles');
+    if (scale * (window.devicePixelRatio || 1) > .3) {   // the overview alone is sharp enough only when zoomed far out on a plain screen
+      const c0 = Math.max(0, Math.floor(-panX / scale / TILE)), c1 = Math.min(Math.ceil(W / TILE) - 1, Math.floor((vw - panX) / scale / TILE));
+      const r0 = Math.max(0, Math.floor(-panY / scale / TILE)), r1 = Math.min(Math.ceil(H / TILE) - 1, Math.floor((vh - panY) / scale / TILE));
+      for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) {
+        const key = (sharp ? 's' : 'n') + c + '-' + r; keep.add(key);
+        if (tiles.has(key)) continue;
+        const im = new Image(); im.draggable = false; im.alt = ''; im.decoding = 'async';
+        if (sharp) im.style.zIndex = 1;   // sharp squares lie over the normal ones they replace
+        im.style.cssText += 'left:' + (c * TILE / W * 100) + '%;top:' + (r * TILE / H * 100) + '%;width:' + (TILE / W * 100 + .02) + '%;height:' + (TILE / H * 100 + .04) + '%';
+        im.src = TDIR + (sharp ? '/' : '1/') + 'g-' + c + '-' + r + '.jpg' + ARTV;
+        box.appendChild(im); tiles.set(key, im);
+      }
+    }
+    if (sharp) for (const id of MINE) {   // buildings in view get their sharp picture; it is swapped in once it has arrived, so nothing blinks
+      const t = shown[id], a = t && ART[id] && ART[id][t], key = id + '-' + t;
+      if (!a || sharpOnes.has(key) || fetching.has(key)) continue;
+      if ((a.x + a.w) * scale + panX < -200 || a.x * scale + panX > vw + 200 || (a.y + a.h) * scale + panY < -200 || a.y * scale + panY > vh + 200) continue;
+      fetching.add(key);
+      const im = new Image(); im.onload = () => { sharpOnes.add(key); fetching.delete(key); lastBuildings = ''; drawMap(); }; im.onerror = () => fetching.delete(key);
+      im.src = DIR + key + '.jpg' + ARTV;
+    }
+    if (tiles.size > 14) for (const [key, im] of tiles) if (!keep.has(key)) { im.remove(); tiles.delete(key); }   // let go of squares far out of view
   }
   function focus(id) {
     const p = ART[id] && ART[id].plot; if (!p) return;
@@ -86,7 +124,7 @@
     for (const id of order) {
       const a = ART[id];
       const lv = s.lv[id], tier = artTier(id, lv), job = job_ && job_.id === id ? job_ : null, locked = !G.unlocked(id);
-      if (tier && a[tier]) html += '<div class="bld' + (shown[id] !== undefined && shown[id] !== tier ? ' fresh' : '') + '" style="' + box(a[tier]) + ';background-image:url(' + DIR + id + '-' + tier + '.jpg' + ARTV + ');-webkit-mask-image:url(' + DIR + id + '-' + tier + '-m.png' + ARTV + ');mask-image:url(' + DIR + id + '-' + tier + '-m.png' + ARTV + ')"></div>';
+      if (tier && a[tier]) html += '<div class="bld' + (shown[id] !== undefined && shown[id] !== tier ? ' fresh' : '') + '" style="' + box(a[tier]) + ';background-image:url(' + (sharpOnes.has(id + '-' + tier) ? DIR : DIR1) + id + '-' + tier + '.jpg' + ARTV + ');-webkit-mask-image:url(' + DIR + id + '-' + tier + '-m.png' + ARTV + ');mask-image:url(' + DIR + id + '-' + tier + '-m.png' + ARTV + ')"></div>';
       shown[id] = tier;
       const can = G.check(id).ok;
       spots += '<button class="spot' + (open === id ? ' on' : '') + '" data-open="' + id + '" style="' + box(a.plot) + '" aria-label="' + t(id) + '">' +
@@ -94,6 +132,7 @@
     }
     if (html !== lastBuildings) { $('layer').innerHTML = html; lastBuildings = html; }   // buildings are only redrawn when one changes
     $('spots').innerHTML = spots;
+    if (sharp && !tilesDue) { tilesDue = true; requestAnimationFrame(groundTiles); }   // a newly built stage may need its sharp picture
     if (window.VillageFx) window.VillageFx.update({ shown: Object.assign({}, shown), job: job_, rates: G.status().rate, people: s.people });
   }
 
@@ -148,7 +187,7 @@
     const el = $('panel');
     if (!open) { el.hidden = true; return; }
     const s = G.state, id = open, lv = s.lv[id], max = lv >= G.maxLevel(id), to = Math.min(G.maxLevel(id), lv + 1), chk = G.check(id), job_ = townJob(), job = job_ && job_.id === id ? job_ : null;
-    const thumb = (level, label) => { const tr = artTier(id, level); return '<figure>' + (tr ? '<img src="' + DIR + id + '-' + tr + '.jpg' + ARTV + '" alt="">' : '<div class="plot">' + t('empty') + '</div>') + '<figcaption>' + label + '</figcaption></figure>'; };
+    const thumb = (level, label) => { const tr = artTier(id, level); return '<figure>' + (tr ? '<img src="' + DIR1 + id + '-' + tr + '.jpg' + ARTV + '" alt="">' : '<div class="plot">' + t('empty') + '</div>') + '<figcaption>' + label + '</figcaption></figure>'; };
     let html = '<button class="x" data-close aria-label="close">✕</button><h2>' + t(id) + '</h2><p class="desc">' + t('d_' + id) + '</p>' +
       '<div class="tiers">' + thumb(lv, lv ? t('level') + ' ' + lv : t('notBuilt')) + (max ? '' : '<span>➜</span>' + thumb(to, t('level') + ' ' + to)) + '</div>';
     if (!max) {
@@ -166,7 +205,7 @@
     const s = G.state;
     $('sheet').innerHTML = '<button class="x" data-shut aria-label="close">✕</button><h2>' + t('buildings') + '</h2>' + MINE.filter(id => G.unlocked(id)).map(id => {
       const tr = artTier(id, s.lv[id]);
-      return '<button class="item" data-open="' + id + '">' + (tr ? '<img src="' + DIR + id + '-' + tr + '.jpg' + ARTV + '" alt="">' : '<div class="plot"></div>') + '<div><b>' + t(id) + '</b><span>' + (s.lv[id] ? t('level') + ' ' + s.lv[id] : t('notBuilt')) + '</span></div>' + (G.check(id).ok ? '<em>▲</em>' : '') + '</button>';
+      return '<button class="item" data-open="' + id + '">' + (tr ? '<img src="' + DIR1 + id + '-' + tr + '.jpg' + ARTV + '" alt="">' : '<div class="plot"></div>') + '<div><b>' + t(id) + '</b><span>' + (s.lv[id] ? t('level') + ' ' + s.lv[id] : t('notBuilt')) + '</span></div>' + (G.check(id).ok ? '<em>▲</em>' : '') + '</button>';
     }).join('') + '<div class="menu"><button data-lang>' + t('lang') + '</button><button data-reset>' + t('reset') + '</button></div>';
     $('modal').hidden = false;
   }
