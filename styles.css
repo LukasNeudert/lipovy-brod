@@ -326,3 +326,10 @@ h3::before,h3::after{content:"";flex:1;height:1px;background:var(--line2)}
 .hopt .uimg{object-fit:contain;background:#24402b}.hopt .rec{grid-column:1/-1}
 .raze{margin-top:14px;border-color:#a8553f;color:#ffb199}
 @media (max-width:859px){#hpanel{left:0;right:0;top:auto;bottom:0;width:auto;max-height:62%;border-radius:18px 18px 0 0;padding:14px 16px calc(14px + env(safe-area-inset-bottom));animation:lift .2s}.hchip{font-size:12px;padding:3px 7px}#hhead{top:calc(112px + env(safe-area-inset-top));padding:6px 12px}#hhead b{font-size:17px}}
+/* picking the look of a new village: large pictures with their names */
+#rpanel .looks{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:8px}
+#rpanel .lookb{display:block;width:100%;padding:6px 6px 8px;text-align:center}
+#rpanel .lookb img{width:100%;height:auto;max-width:none;aspect-ratio:3/2;object-fit:cover;border-radius:8px;display:block;margin:0 0 6px}
+#rpanel .lookb b{display:block;font:700 15px Georgia,serif;color:var(--text)}
+#rpanel .lookb{height:auto!important;min-height:0;max-height:none;overflow:visible;line-height:1.2}
+#rpanel .looks{grid-auto-rows:auto}
