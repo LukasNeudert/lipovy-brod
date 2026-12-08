@@ -11,7 +11,7 @@
 
   const root = document.createElement('div');
   root.id = 'region'; root.hidden = true;
-  root.innerHTML = '<div id="rmap"><img src="art/region.jpg?v=35" alt="" draggable="false"><svg id="rlines" viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="none"></svg><div id="rnodes"></div></div>' +
+  root.innerHTML = '<div id="rmap"><img src="art/region.jpg?v=36" alt="" draggable="false"><svg id="rlines" viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="none"></svg><div id="rnodes"></div></div>' +
     '<button id="rback" data-rclose></button><button id="rrank" data-rrank></button><aside id="rpanel" hidden></aside>';
   document.body.appendChild(root);
   const $ = id => document.getElementById(id);
