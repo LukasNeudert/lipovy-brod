@@ -13,10 +13,17 @@
   if (window.TOWN !== 'home' && TOWN === 'home') { const q = new URLSearchParams(location.search); q.delete('town'); location.replace(location.pathname + (q.toString() ? '?' + q : '')); }
   const MINE = D.ORDER.filter(id => G.townOf(id) === TOWN), HALL = TOWN === 'home' ? 'hall' : D.TOWNS[TOWN].hall, MAXZOOM = TOWN === 'home' ? 3 : 2.2;
   const townJob = () => G.townJob(TOWN);
+  G.focus(TOWN);   // the stock and the garrison on screen are this settlement's
+  const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+  /* a settlement's name: the village, a town, or a small village */
+  const pname = p => p === 'home' || !p ? t('village') : D.TOWNS[p] ? t(D.TOWNS[p].name) : (h => h ? esc(h.name) : '?')((G.state.hams || {})[p]);
+  const many = () => G.places().length > 1;
+  const bringBtn = c => window.VillageRealm ? window.VillageRealm.bringBtn(c) : '';
+  const lackText = c => c.why === 'lacking' && c.need ? t('lackOf') + ' ' + Object.keys(c.need).map(k => icon(k) + num(c.need[k])).join(' ') : t(c.why, c);   // which resource is short, and by how much
   const $ = id => document.getElementById(id);
   let lang = G.state.lang || ((navigator.language || 'en').toLowerCase().startsWith('cs') ? 'cs' : 'en');
   let open = null, toastTimer = 0, sig = '', scale = 1, zoom = innerHeight > innerWidth ? 1 : window.TOWN !== 'home' ? 1.15 : 1.5, panX = 0,   /* a phone held upright already sees the map large */ panY = 0, drag = null;
-  const ARTV = '?v=79', touches = new Map();   // ARTV: bump when pictures change so browsers fetch the new ones
+  const ARTV = '?v=80', touches = new Map();   // ARTV: bump when pictures change so browsers fetch the new ones
   let lastBuildings = '';
   let viewed = false;
   const shown = {};   // which picture each plot showed last time, so only a newly finished building fades in
@@ -149,7 +156,8 @@
     const tb = $('townBtn'), nx = nextTown(); tb.hidden = nx === TOWN; tb.textContent = '➜ ' + t(nx === 'home' ? 'village' : D.TOWNS[nx].name);
     $('res').innerHTML = D.RES.map(k => '<span class="' + (s.res[k] >= st.cap ? 'full' : '') + '" title="' + t(k) + ' · +' + num(st.rate[k]) + ' ' + t('perHour') + '">' + icon(k) + '<b>' + short(s.res[k]) + '</b><small>+' + short(st.rate[k]) + '</small></span>').join('') +
       '<span class="' + (st.mouths >= st.food ? 'full' : '') + '" title="' + t('food') + '">' + icon('food') + '<b>' + st.mouths + '</b><small>/ ' + st.food + '</small></span>' +
-      '<span title="' + t('people') + '">' + icon('people') + '<b>' + Math.floor(s.people) + '</b><small>/ ' + st.beds + '</small></span>';
+      '<span title="' + t('people') + '">' + icon('people') + '<b>' + Math.floor(s.people) + '</b><small>/ ' + st.beds + '</small></span>' +
+      '<span class="rname">' + (many() ? '<b>' + pname(G.cur) + '</b> · ' : '') + t('storeCap') + ' ' + short(st.cap) + '</span>';   // whose stock this is, and how much it holds
     const task = G.taskInfo(), el = $('task');
     if (!task) el.innerHTML = icon('crest', 'big') + '<div><small>' + t('task') + '</small><b>' + t('allTasks') + '</b><span>' + t('allTasksSub') + '</span></div>';
     else {
@@ -213,7 +221,7 @@
           '<div class="uqty"><button class="step" data-qstep="' + k + ':-1">−</button><input class="cnt" type="number" inputmode="numeric" min="1" max="' + Math.max(1, max) + '" value="' + n + '" data-qin="' + k + '"><button class="step" data-qstep="' + k + ':1">+</button>' +
           '<button class="step wide" data-qmax="' + k + '">' + t('maxBtn') + ' ' + max + '</button></div>' +
           '<button class="mini rec" data-rec="' + k + '"' + (c.ok ? '' : ' disabled') + '><b>' + t(U.ship ? 'buildShip' : 'recruit') + ' ' + n + '×</b><small>' + Object.keys(U.cost).map(r => icon(r) + num(U.cost[r] * n)).join(' ') + ' · ◷ ' + dur(G.unitSecs(k) * n) + '</small></button>' +
-          (c.ok ? '' : '<p class="why">' + t(c.why, c) + '</p>')) + '</div>';
+          (c.ok ? '' : '<p class="why">' + lackText(c) + '</p>' + bringBtn(c))) + '</div>';
     }
     if (s.train.length) {
       const by = {}; for (const x of s.train) by[x.type] = (by[x.type] || 0) + 1;
@@ -221,7 +229,7 @@
       html += '<h3><span>' + t('training') + '</span></h3><p class="desc">' + Object.keys(by).map(u => by[u] + '× ' + t('u_' + u)).join(', ') + '</p>' +
         '<div class="prog"><i data-from="' + (first.endAt - each) + '" data-to="' + first.endAt + '"></i><b>' + t('u_' + first.type) + ' · <span data-until="' + first.endAt + '">' + clock(first.endAt - now) + '</span>' + (s.train.length > 1 ? ' · ' + t('allIn') + ' <span data-until="' + last.endAt + '">' + clock(last.endAt - now) + '</span>' : '') + '</b></div>';
     }
-    html += '<div class="acts2"><button class="mini" data-army>' + t('armyView') + '</button>' + (TOWN === 'home' ? '<button class="mini" data-region>' + t('openMap') + '</button>' : '') + '</div>';
+    html += '<div class="acts2"><button class="mini" data-army>' + t('armyView') + '</button><button class="mini" data-region>' + t('openMap') + '</button></div>' + (many() ? '<button class="mini wide" data-rmove="' + TOWN + '">' + t('moveArmy') + '</button>' : '');
     return html;
   }
   /* a unit's own card: the big portrait, what it is good at, all its numbers */
@@ -235,9 +243,9 @@
   /* everything about the army on one sheet: who is home, in training and away */
   function drawArmy() {
     const s = G.state, now = Date.now(), st = G.status(), away = {}, training = {};
-    for (const m of s.region.marches) for (const u of Object.keys(m.left || m.sent)) away[u] = (away[u] || 0) + (m.left || m.sent)[u];
-    for (const x of s.train) training[x.type] = (training[x.type] || 0) + 1;
-    let html = '<button class="x" data-shut aria-label="close">✕</button><h2>' + t('army') + '</h2><p class="desc">' + t('armyAtt') + ' <b>' + num(G.powerOf(s.army)) + '</b> · ' + t('armyDef') + ' <b>' + num(G.homeDefence()) + '</b> · ' + icon('food') + st.mouths + ' / ' + st.food + '</p><div class="ugrid">';
+    for (const m of s.region.marches) if ((m.from || 'home') === G.cur) for (const u of Object.keys(m.left || m.sent)) away[u] = (away[u] || 0) + (m.left || m.sent)[u];   // this settlement's own parties and recruits
+    for (const x of s.train) if (G.townOf(D.UNITS[x.type].at) === G.cur) training[x.type] = (training[x.type] || 0) + 1;
+    let html = '<button class="x" data-shut aria-label="close">✕</button><h2>' + t('army') + (many() ? ' <small>' + pname(G.cur) + '</small>' : '') + '</h2><p class="desc">' + t('armyAtt') + ' <b>' + num(G.powerOf(s.army)) + '</b> · ' + t('armyDef') + ' <b>' + num(G.homeDefence()) + '</b> · ' + icon('food') + st.mouths + ' / ' + st.food + '</p><div class="ugrid">';
     for (const u of Object.keys(D.UNITS)) {
       const U = D.UNITS[u], have = s.army[u] + (away[u] || 0) + (training[u] || 0);
       html += '<div class="utile' + (have ? '' : ' none') + '">' + uimg(u) + '<b>' + t('u_' + u) + '</b><em>' + num(s.army[u]) + '</em>' +
@@ -254,6 +262,7 @@
       }
       if (mv.by.size > top.length) html += '<p class="desc">' + t('andMore', { n: mv.by.size - top.length }) + '</p>';
     }
+    if (many()) html += '<p class="desc">' + t('armyRealm', { n: num(st.army) }) + '</p><div class="acts2"><button class="mini" data-rmove="' + G.cur + '">' + t('moveArmy') + '</button><button class="mini" data-realm>' + t('realm') + '</button></div>';
     $('sheet').innerHTML = html + '<div class="menu"><button data-moves>' + t('moves') + '</button><button data-farm>' + t('farm') + '</button><button data-region>' + t('openMap') + '</button></div>';
     $('modal').hidden = false;
   }
@@ -264,7 +273,7 @@
     for (const id of Object.keys(D.RESEARCH)) {
       const i = G.techInfo(id), max = i.why === 'maxed';
       html += '<div class="unit"><img class="uimg sm" src="art/tech/' + id + '.jpg' + ARTV + '" alt=""><div><b>' + t(id) + ' <em>' + i.level + '</em></b><span>+' + i.now + ' %' + (max ? '' : ' → <i class="up">+' + i.next + ' %</i>') + ' ' + t('rd_' + id.slice(2)) + (max ? '' : '<br>' + dur(i.secs) + ' · ' + Object.keys(i.cost).map(r => icon(r) + num(i.cost[r])).join(' ')) + '</span></div>' +
-        '<button class="mini" data-study="' + id + '"' + (i.ok ? '' : ' disabled') + '>' + (max ? t('maxed') : i.why === 'needSmithy' ? t('needSmithy', i) : i.why === 'studying' ? t('studying') : t('study')) + '</button></div>';
+        '<button class="mini" data-study="' + id + '"' + (i.ok ? '' : ' disabled') + '>' + (max ? t('maxed') : i.why === 'needSmithy' ? t('needSmithy', i) : i.why === 'studying' ? t('studying') : t('study')) + '</button></div>' + (i.need ? bringBtn({ why: 'lacking', at: 'home', need: i.need }) : '');
     }
     return html;
   }
@@ -296,7 +305,7 @@
         '<p class="time">◷ ' + t('time') + ' <b>' + dur(G.secs(id, to)) + '</b></p>';
     }
     if (job) html += '<div class="prog"><i data-from="' + job.startAt + '" data-to="' + job.endAt + '"></i><b>' + t('building') + ' · <span data-until="' + job.endAt + '">' + clock(job.endAt - Date.now()) + '</span></b></div>';
-    else html += '<button class="go" data-up="' + id + '"' + (chk.ok ? '' : ' disabled') + '>' + (max ? t('maxed') : lv ? t('upgrade') : t('build')) + '</button>' + (!chk.ok && !max ? '<p class="why">' + t(chk.why, chk) + '</p>' : '');
+    else html += '<button class="go" data-up="' + id + '"' + (chk.ok ? '' : ' disabled') + '>' + (max ? t('maxed') : lv ? t('upgrade') : t('build')) + '</button>' + (!chk.ok && !max ? '<p class="why">' + lackText(chk) + '</p>' + bringBtn(chk) : '');
     if (lv > 0 && unitsOf(id).length) html += armyHtml(id);
     if (lv > 0 && id === 'market') html += tradeHtml();
     if (lv > 0 && id === 'smithy') html += researchHtml();
@@ -325,15 +334,21 @@
   }
   const unitChips = army => Object.keys(army).filter(u => army[u] > 0).map(u => '<span class="uchip">' + uimg(u) + army[u] + '× ' + t('u_' + u) + '</span>').join('');
   function reportBox(n) {
-    const lost = Object.keys(n.lost), loot = Object.keys(n.loot).filter(k => n.loot[k] > 0);
-    if (n.kind === 'defence' || n.kind === 'siege') {
+    const lost = Object.keys(n.lost || {}), loot = Object.keys(n.loot || {}).filter(k => n.loot[k] > 0);
+    if (n.kind === 'taken') {   // a small village went over to a neighbour
       const b = D.BOTS.find(x => x.id === n.bot);
+      $('sheet').innerHTML = '<h2>' + t('takenT') + '</h2><p class="verdict lose">' + t('takenD', { who: b ? b.who + ' (' + b.town + ')' : '?', b: esc(n.name) }) + '</p><p class="desc">' + t('takenHow') + '</p><button class="go" data-shut>' + t('ok') + '</button>';
+      $('modal').hidden = false; render(); if (window.VillageRegion) window.VillageRegion.refresh(); return;
+    }
+    if (n.kind === 'defence' || n.kind === 'siege') {
+      const b = D.BOTS.find(x => x.id === n.bot), where = n.place && n.place !== 'home' ? (D.TOWNS[n.place] ? t(D.TOWNS[n.place].name) : esc(n.name || '?')) : '';
       if (n.kind === 'siege') {
         $('sheet').innerHTML = '<h2>' + t('siegeT') + '</h2><p class="desc">' + t(n.node) + ' · ' + t('attacker') + ': ' + b.who + ' (' + b.town + ') · ' + t('att') + ' ' + num(n.attack) + ' / ' + t('def') + ' ' + num(n.defence) + '</p><p class="verdict ' + (n.win ? 'win' : 'lose') + '">' + t(n.win ? 'siegeHeld' : 'siegeLost') + '</p><button class="go" data-shut>' + t('ok') + '</button>';
         $('modal').hidden = false; render(); if (window.VillageRegion) window.VillageRegion.refresh(); return;
       }
-      $('sheet').innerHTML = '<h2>' + t(n.revenge ? 'revengeT' : 'raided') + '</h2><p class="desc">' + t('attacker') + ': ' + b.who + ' (' + b.town + ') · ' + t('att') + ' ' + num(n.attack) + ' / ' + t('def') + ' ' + num(n.defence) + '</p>' +
-        '<p class="verdict ' + (n.win ? 'win' : 'lose') + '">' + (n.win ? t('heldOff') : t('plundered')) + '</p>' +
+      $('sheet').innerHTML = '<h2>' + t(n.revenge ? 'revengeT' : 'raided') + (where ? ' <small>' + where + '</small>' : '') + '</h2><p class="desc">' + t('attacker') + ': ' + b.who + ' (' + b.town + ') · ' + t('att') + ' ' + num(n.attack) + ' / ' + t('def') + ' ' + num(n.defence) + '</p>' +
+        '<p class="verdict ' + (n.win ? 'win' : 'lose') + '">' + (n.win ? t('heldOff') : t(where ? 'plunderedAt' : 'plundered', { b: where })) + '</p>' +
+        (n.noble ? '<p class="why">' + t('loyDropMine', { n: n.noble.drop, l: n.noble.loy }) + '</p>' : n.nobleOff ? '<p class="verdict win">' + t('nobleOff') + '</p>' : '') +
         (n.win ? '' : '<h3><span>' + t('stolen') + '</span></h3><div class="cost gains">' + (loot.length ? loot.map(k => '<span>' + icon(k) + '−' + num(n.loot[k]) + '</span>').join('') : t('nothing')) + '</div>') +
         '<h3><span>' + t('losses') + '</span></h3><p class="desc">' + (lost.length ? unitChips(n.lost) : t('noLoss')) + '</p><button class="go" data-shut>' + t('ok') + '</button>';
       $('modal').hidden = false; render(); return;
@@ -382,12 +397,14 @@
     for (const n of G.news()) {
       if (n.quiet) { beaten++; beatenAt = n.node; continue; }   // a helper party: only its defeat is news, and many at once make one line
       if (n.kind === 'ham') { toast(t('hamFounded', { b: n.name })); snd('done'); if (window.VillageRegion) window.VillageRegion.refresh(); continue; }
+      if (n.kind === 'haul') { toast(t('haulDone', { b: pname(n.to) }) + (n.lost ? ' · ' + t('haulLost') : '')); snd('coin'); continue; }   // carts and soldiers that arrived: a short note
+      if (n.kind === 'shift') { toast(t('shiftDone', { b: pname(n.to) })); snd('drum'); continue; }
       if (n.kind === 'tribe') { if (window.VillageMenu) toast(window.VillageMenu.line(n)); snd('coin'); continue; }   // tribe news is a short note, not a full report
-      reportBox(n); snd(n.kind === 'defence' || n.kind === 'siege' ? 'horn' : 'drum');
+      reportBox(n); snd(n.kind === 'defence' || n.kind === 'siege' || n.kind === 'taken' ? 'horn' : 'drum');
     }
     if (beaten) { toast(beaten === 1 ? t('farmBeat1', { b: t(beatenAt) }) : t('farmBeatN', { n: beaten })); snd('horn'); }
     const inc = G.incoming();   // an attack seen coming: say it once, and keep a red mark on the map button while it lasts
-    for (const x of inc) { const key = x.bot + ':' + x.at; if (!warned.has(key)) { warned.add(key); if (x.at - Date.now() > 5000) { const b = D.BOTS.find(y => y.id === x.bot); toast(t('incToast', { who: b.who, t: clock(x.at - Date.now()) })); snd('horn'); } } }
+    for (const x of inc) { const key = x.bot + ':' + x.at; if (!warned.has(key)) { warned.add(key); if (x.at - Date.now() > 5000) { const b = D.BOTS.find(y => y.id === x.bot); toast(t(x.noble ? 'incToastN' : x.kind === 'raid' && many() ? 'incToastAt' : 'incToast', { who: b.who, t: clock(x.at - Date.now()), b: x.kind === 'raid' ? pname(x.target) : '' })); snd('horn'); } } }
     if (inc.length !== incN) { incN = inc.length; $('regionBtn').innerHTML = t('region') + (incN ? '<em class="alarm">' + incN + '</em>' : ''); }
     if (!demo && !G.state.welcomed && $('modal').hidden) { if (G.state.task === 0 && G.state.lv.hall === 0) welcomeBox(); else G.welcomed(); }
     else if (!dailySeen && $('modal').hidden && G.dailyInfo().available) dailyBox();   // once a day, after any other message has been closed
@@ -422,7 +439,7 @@
   stage.addEventListener('dblclick', e => zoomAt(zoom > 1.6 ? 1 / zoom : 1.8, e.clientX, e.clientY));
   document.addEventListener('click', e => {
     if (drag && drag.moved > 6) return;
-    const el = e.target.closest('[data-open],[data-close],[data-up],[data-shut],[data-lang],[data-reset],[data-wipe],[data-rec],[data-region],[data-trade],[data-daily],[data-event],[data-study],[data-sound],[data-qstep],[data-qmax],[data-army],[data-welcome],[data-unit],[data-farm],[data-moves],#task,#listBtn,#testBtn,#townBtn,#eventBtn');
+    const el = e.target.closest('[data-open],[data-close],[data-up],[data-shut],[data-lang],[data-reset],[data-wipe],[data-rec],[data-region],[data-trade],[data-daily],[data-event],[data-study],[data-sound],[data-qstep],[data-qmax],[data-army],[data-welcome],[data-unit],[data-farm],[data-moves],[data-realm],#task,#listBtn,#testBtn,#townBtn,#eventBtn');
     if (!el) { if (e.target === $('modal')) $('modal').hidden = true; return; }
     if (el.id === 'listBtn') { if (window.VillageMenu) window.VillageMenu.open(); else drawList(); return; }
     if (el.id === 'testBtn') { drawTest(); return; }
@@ -437,11 +454,12 @@
     if (el.dataset.qstep) { const [u, d] = el.dataset.qstep.split(':'); qty[u] = Math.max(1, Math.min(Math.max(1, G.maxRecruit(u)), (qty[u] || 1) + Number(d))); drawPanel(); return; }
     if (el.dataset.qmax) { qty[el.dataset.qmax] = Math.max(1, G.maxRecruit(el.dataset.qmax)); drawPanel(); return; }
     if ('army' in el.dataset) { drawArmy(); return; }
+    if ('realm' in el.dataset) { if (window.VillageHam) window.VillageHam.list(); return; }
     if ('farm' in el.dataset) { if (window.VillageRaids) { $('modal').hidden = true; window.VillageRaids.farm(); } return; }
     if ('moves' in el.dataset) { if (window.VillageRaids) { $('modal').hidden = true; window.VillageRaids.moves(el.dataset.moves || ''); } return; }
     if (el.dataset.unit) { drawUnit(el.dataset.unit); return; }
     if (el.dataset.trade) { const [a, b] = el.dataset.trade.split(':'), r = G.trade(a, b); toast(r.ok ? t('tradeDone') : t(r.why, r)); render(); return; }
-    if ('region' in el.dataset) { if (window.VillageRegion) window.VillageRegion.open(); return; }
+    if ('region' in el.dataset) { if (window.VillageRegion) { $('modal').hidden = true; window.VillageRegion.open(); } return; }
     if (el.id === 'task') {
       const task = G.taskInfo();
       if (task && task.done) { const r = G.claim(); if (r.ok) { toast(t('claimed')); snd('coin'); } render(); }
@@ -467,7 +485,7 @@
   function nextTown() { const all = ['home'].concat(Object.keys(D.TOWNS).filter(k => G.state.towns[k])); return all[(all.indexOf(TOWN) + 1) % all.length]; }
   /* switch to another settlement: the same page with its pictures (the game itself is saved, so nothing is lost) */
   function goTown(town) { G.save(); const q = new URLSearchParams(location.search); if (town === 'home') q.delete('town'); else q.set('town', town); q.delete('view'); location.href = location.pathname + (q.toString() ? '?' + q : ''); }
-  window.VillageGame = { G, t, num, icon, clock, dur, toast, render, goTown, costRow, TOWN, uimg, unitChips, ARTV, drawList, drawArmy, welcomeBox, reportBox, ago, agoEl, unitStats, short, snd, get lang() { return lang; } };   // shared with region.js
+  window.VillageGame = { G, t, num, icon, clock, dur, toast, render, goTown, costRow, TOWN, uimg, unitChips, ARTV, drawList, drawArmy, welcomeBox, reportBox, ago, agoEl, unitStats, short, snd, pname, esc, many, bringBtn, lackText, get lang() { return lang; } };   // shared with region.js
   fit(); render();
   const a = G.away; if (a) awayBox(a);
   setInterval(tick, 500);

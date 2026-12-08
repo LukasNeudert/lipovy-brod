@@ -53,10 +53,16 @@
     });
     $('hslots').innerHTML = html;
     const built = v.slots.filter(Boolean).length;
-    $('hhead').innerHTML = '<b>' + esc(v.h.name) + '</b><span>' + t('land_' + v.h.land) + ' · ' + built + ' / ' + D.HAM.slots + ' ' + t('hamSlots') + '</span><button class="mini" data-hrename>' + t('hamRename') + '</button>';
+    const men = Object.values(v.army).reduce((a, b) => a + b, 0), inc = G.incomingAt(id)[0];
+    $('hhead').innerHTML = '<b>' + esc(v.h.name) + '</b><span>' + t('land_' + v.h.land) + ' · ' + built + ' / ' + D.HAM.slots + ' ' + t('hamSlots') + '</span>' +
+      '<span>⚔ ' + num(men) + ' · ' + t('armyDef') + ' ' + num(G.defenceAt(id)) + (v.wall ? ' · ' + t('wall') + ' ' + v.wall : '') + (v.loy < 100 ? ' · <i class="bad">' + t('loyalty') + ' ' + v.loy + '</i>' : '') + '</span>' +
+      (inc ? '<span class="bad">' + t(inc.noble ? 'incNoble' : 'incRaid') + ' · <i data-until="' + inc.at + '">' + clock(inc.at - now) + '</i></span>' : '') +
+      '<div class="hacts"><button class="mini" data-hrename>' + t('hamRename') + '</button><button class="mini" data-rsend="' + id + '">' + t('sendRes') + '</button><button class="mini" data-rsend data-rto="' + id + '">' + t('bringT') + '</button><button class="mini" data-rmove="' + id + '">' + t('moveArmy') + '</button>' + (inc ? '<button class="mini alarm" data-hhelp>' + t('findHelp') + '</button>' : '') + '</div>';
     $('hback').textContent = t(back ? 'backMap' : 'backHome');
   }
   const costLine = c => '<div class="cost">' + V.costRow(c, G.state) + '</div>';
+  /* under a cost this village cannot pay: what is short, and the button that fetches it from the nearest settlements */
+  const lack = (cost, n = 1) => { const res = G.hamView(id).res, need = {}; for (const k of Object.keys(cost)) if (res[k] < cost[k] * n) need[k] = Math.ceil(cost[k] * n - res[k]); const c = { why: 'lacking', at: id, need }; return Object.keys(need).length ? '<p class="why">' + V.lackText(c) + '</p>' + V.bringBtn(c) : ''; };
   function unitCard(i, x, u) {
     const U = D.UNITS[u], max = G.hamMaxRecruit(id, i, u), locked = x.lv < U.need, key = i + u;
     const n = qty[key] = Math.max(1, Math.min(qty[key] || 1, Math.max(1, max))), secs = G.hamUnitSecs(u, x.lv);
@@ -65,7 +71,7 @@
       (locked ? '<p class="why">' + t('needLevelB', { n: U.need }) + '</p>' :
         '<div class="uqty"><button class="step" data-hq="' + key + ':-1">−</button><input class="cnt" type="number" inputmode="numeric" min="1" max="' + Math.max(1, max) + '" value="' + n + '" data-hqin="' + key + '"><button class="step" data-hq="' + key + ':1">+</button>' +
         '<button class="step wide" data-hqmax="' + key + ':' + max + '">' + t('maxBtn') + ' ' + max + '</button></div>' +
-        '<button class="mini rec" data-hrec="' + u + '"' + (max >= n ? '' : ' disabled') + '><b>' + t('recruit') + ' ' + n + '×</b><small>' + Object.keys(U.cost).map(r => icon(r) + num(U.cost[r] * n)).join(' ') + ' · ◷ ' + dur(secs * n) + '</small></button>') + '</div>';
+        '<button class="mini rec" data-hrec="' + u + '"' + (max >= n ? '' : ' disabled') + '><b>' + t('recruit') + ' ' + n + '×</b><small>' + Object.keys(U.cost).map(r => icon(r) + num(U.cost[r] * n)).join(' ') + ' · ◷ ' + dur(secs * n) + '</small></button>' + lack(U.cost, n)) + '</div>';
   }
   function drawPanel() {
     const el = $('hpanel');
@@ -79,19 +85,21 @@
       else {
         if (job) html += '<p class="why">' + t('hamBusy') + ' · <span data-until="' + job.endAt + '">' + clock(job.endAt - now) + '</span></p>';
         for (const o of v.options) {
-          const ok = !job && Object.keys(o.cost).every(k => G.state.res[k] >= o.cost[k]);
-          html += '<div class="ucard hopt"><img class="uimg" src="' + pic(o.b, 1) + '" alt=""><div class="uinfo"><b>' + t(o.b) + '</b><span>' + t('hd_' + o.b) + '</span><span>' + Object.keys(o.cost).map(r => icon(r) + num(o.cost[r])).join(' ') + ' · ◷ ' + dur(o.secs) + '</span></div>' +
-            '<button class="mini rec" data-hbuild="' + o.b + '"' + (ok ? '' : ' disabled') + '><b>' + t('hamBuildB') + '</b></button></div>';
+          const ok = !job && Object.keys(o.cost).every(k => v.res[k] >= o.cost[k]);
+          html += '<div class="ucard hopt"><img class="uimg" src="' + pic(o.b, 1) + '" alt=""><div class="uinfo"><b>' + t(o.b) + '</b><span>' + t('hd_' + o.b) + '</span><span>' + Object.keys(o.cost).map(r => '<i class="' + (v.res[r] < o.cost[r] ? 'bad' : '') + '">' + icon(r) + num(o.cost[r]) + '</i>').join(' ') + ' · ◷ ' + dur(o.secs) + '</span></div>' +
+            '<button class="mini rec" data-hbuild="' + o.b + '"' + (ok ? '' : ' disabled') + '><b>' + t('hamBuildB') + '</b></button>' + (job ? '' : lack(o.cost)) + '</div>';
         }
       }
     } else {
       const B = HB[x.b];
       html += '<h2>' + t(x.b) + '</h2><p class="tags"><span class="cat">' + esc(v.h.name) + '</span><span>' + t('level') + ' ' + x.lv + ' · ' + t('upTo') + ' ' + D.HAM.max + '</span></p><p class="desc">' + t('hd_' + x.b) + '</p>';
       if (B.makes) html += '<div class="stats"><div class="stat"><span>' + icon(B.makes) + ' ' + t('perHour') + '</span><b>' + num(x.out) + (x.next ? ' → ' + num(x.outNext) : '') + '</b></div></div>';
+      if (x.b === 'hstore') html += '<div class="stats"><div class="stat"><span>' + icon('wood') + t('storage') + '</span><b>' + num(v.cap) + '</b></div><div class="stat"><span>' + icon('stone') + t('fx_hide') + '</span><b>' + num(v.hidden) + '</b></div></div>';
+      if (x.b === 'hwall') html += '<div class="stats"><div class="stat"><span>' + icon('stone') + t('fx_wall') + '</span><b>+' + 5 * v.wall + ' %</b></div><div class="stat"><span>' + t('armyDef') + '</span><b>' + num(G.defenceAt(id)) + '</b></div></div>';
       if (mine) html += prog(job);
       else if (x.next) {
-        const ok = !job && Object.keys(x.next.cost).every(k => G.state.res[k] >= x.next.cost[k]);
-        html += '<h3><span>' + t('costUp') + '</span></h3>' + costLine(x.next.cost) + '<p class="time">◷ ' + dur(x.next.secs) + '</p><button class="go" data-hup' + (ok ? '' : ' disabled') + '>' + t('hamUp') + ' → ' + (x.lv + 1) + '</button>' +
+        const big = Object.keys(x.next.cost).some(k => x.next.cost[k] > v.cap), ok = !job && !big && Object.keys(x.next.cost).every(k => v.res[k] >= x.next.cost[k]);
+        html += '<h3><span>' + t('costUp') + '</span></h3>' + costLine(x.next.cost) + '<p class="time">◷ ' + dur(x.next.secs) + '</p><button class="go" data-hup' + (ok ? '' : ' disabled') + '>' + t('hamUp') + ' → ' + (x.lv + 1) + '</button>' + (big ? '<p class="why">' + t('hamNeedStore') + '</p>' : job ? '' : lack(x.next.cost)) +
           (job ? '<p class="why">' + t('hamBusy') + ' · <span data-until="' + job.endAt + '">' + clock(job.endAt - now) + '</span></p>' : '');
       }
       if (B.trains) {
@@ -106,7 +114,7 @@
     }
     const top = el.scrollTop; el.innerHTML = html; el.hidden = false; el.scrollTop = top;
   }
-  const sign = () => { const v = G.hamView(id), s = G.state; return v ? JSON.stringify([v.h.slots, v.job && v.job.endAt, sel, Math.floor(s.res.wood / 50), Math.floor(s.res.stone / 50), Math.floor(s.res.silver / 50), Math.floor(s.people)]) : ''; };
+  const sign = () => { const v = G.hamView(id), s = G.state; return v ? JSON.stringify([v.h.slots, v.job && v.job.endAt, sel, Math.floor(v.res.wood / 50), Math.floor(v.res.stone / 50), Math.floor(v.res.silver / 50), Math.floor(s.people), v.army, v.loy, G.incomingAt(id).length, G.places().length]) : ''; };
   function refresh(force) {
     if (root.hidden) return;
     if (!G.hamView(id)) { close(); return; }
@@ -116,7 +124,7 @@
     for (const e of root.querySelectorAll('[data-until]')) e.textContent = clock(Number(e.dataset.until) - time);
     for (const e of root.querySelectorAll('.prog i')) { const a = Number(e.dataset.from), b = Number(e.dataset.to); e.style.width = Math.max(0, Math.min(100, (time - a) / (b - a) * 100)) + '%'; }
   }
-  function close() { root.hidden = true; id = null; sel = null; if (back && window.VillageRegion) window.VillageRegion.open(); V.render(); }
+  function close() { root.hidden = true; id = null; sel = null; G.focus(V.TOWN); if (back && window.VillageRegion) window.VillageRegion.open(); V.render(); }   // the stock on screen is the settlement's underneath again
 
   const spread = () => { const [a, b] = [...touches.values()]; return { d: Math.hypot(a.x - b.x, a.y - b.y), x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }; };
   root.addEventListener('pointerdown', e => {
@@ -139,10 +147,11 @@
   root.addEventListener('change', e => { if (e.target.dataset.hqin) drawPanel(); });
   root.addEventListener('click', e => {
     if (drag && drag.moved > 6) return;
-    const el = e.target.closest('[data-hslot],[data-hclose],[data-hshut],[data-hbuild],[data-hup],[data-hraze],[data-hq],[data-hqmax],[data-hrec],[data-hrename]');
+    const el = e.target.closest('[data-hslot],[data-hclose],[data-hshut],[data-hbuild],[data-hup],[data-hraze],[data-hq],[data-hqmax],[data-hrec],[data-hrename],[data-hhelp]');
     if (!el) { if (!e.target.closest('#hpanel') && sel !== null) { sel = null; refresh(true); } return; }
     const d = el.dataset, say = r => { if (!r.ok) toast(t(r.why, r)); return r.ok; };
     if ('hclose' in d) { close(); return; }
+    if ('hhelp' in d) { const x = G.incomingAt(id)[0]; if (x && window.VillageRealm) window.VillageRealm.support(x); return; }
     if ('hshut' in d) sel = null;
     else if (d.hslot !== undefined) sel = Number(d.hslot);
     else if (d.hbuild) { if (say(G.hamBuild(id, sel, d.hbuild))) snd('build'); }
@@ -157,23 +166,31 @@
   window.addEventListener('resize', () => { if (!root.hidden) fit(); });
   setInterval(() => { if (!root.hidden && !document.hidden) refresh(); }, 500);
 
-  /* the realm on one sheet: the village, the towns, every small village and the settlers on the way */
+  /* the realm on one sheet: every settlement with its stock, its garrison and what it is building, the settlers on the way,
+     and the two things one does between settlements: sending goods and moving soldiers */
   function list() {
-    const s = G.state, hi = G.hamInfo(), now = Date.now();
-    const row = (img, name, sub, btn) => '<div class="unit"><img class="uimg sm" src="' + img + V.ARTV + '" alt=""><div><b>' + name + '</b><span>' + sub + '</span></div>' + btn + '</div>';
-    let html = '<button class="x" data-shut aria-label="close">✕</button><h2>' + t('realm') + '</h2><p class="desc">' + t('hamCount', { n: hi.count, m: hi.max }) + ' · ' + t('u_noble') + ' ×' + s.army.noble + '</p>';
-    html += row('art/ui/m-home.png', t('village'), t('level') + ' ' + (s.lv.hall + 1) + (s.job ? ' · ' + t(s.job.id) + ' <span data-until="' + s.job.endAt + '">' + clock(s.job.endAt - now) + '</span>' : ''), '<button class="mini" data-htown="home">' + t('enterTown') + '</button>');
-    for (const k of Object.keys(D.TOWNS)) if (s.towns[k]) { const j = (s.jobs || {})[k]; html += row('art/ui/m-site.png', t(D.TOWNS[k].name), t('level') + ' ' + s.lv[D.TOWNS[k].hall] + (j ? ' · ' + t(j.id) + ' <span data-until="' + j.endAt + '">' + clock(j.endAt - now) + '</span>' : ''), '<button class="mini" data-htown="' + k + '">' + t('enterTown') + '</button>'); }
-    if (hi.list.length || hi.trips.length) html += '<h3><span>' + t('hams') + '</span></h3>';
-    for (const h of hi.list) {
-      const v = G.hamView(h.id), built = v.slots.filter(Boolean), training = built.reduce((a, x) => a + x.train.length, 0);
-      html += row('art/ham/' + h.land + '-s.jpg', esc(h.name), built.length + ' / ' + D.HAM.slots + ' ' + t('hamSlots') + (v.job ? ' · ' + t(v.job.b) + ' <span data-until="' + v.job.endAt + '">' + clock(v.job.endAt - now) + '</span>' : '') + (training ? ' · ⚔ ' + training : ''), '<button class="mini" data-hopen="' + h.id + '">' + t('hamEnter') + '</button>');
+    const s = G.state, hi = G.hamInfo(), now = Date.now(), all = G.settlements(), many = all.length > 1, nobles = all.reduce((a, p) => a + (p.army.noble || 0), 0);
+    const res3 = p => D.RES.map(k => '<i class="' + (p.res[k] >= p.cap ? 'bad' : '') + '">' + icon(k) + V.short(p.res[k]) + '</i>').join(' ');
+    const card = (p, img, name, sub, btn) => '<div class="rcard' + (p.incoming.length ? ' hit' : '') + (p.id === G.cur ? ' cur' : '') + '"><div class="unit"><img class="uimg sm" src="' + img + V.ARTV + '" alt=""><div><b>' + name + '</b><span>' + sub + '</span></div>' + btn + '</div>' +
+      '<p class="rstock">' + res3(p) + ' <small>/ ' + V.short(p.cap) + '</small></p><p class="rstock"><span>⚔ ' + num(p.men) + (p.hero ? ' · ' + t('hero') : '') + ' · ' + t('armyDef') + ' ' + V.short(p.defence) + '</span>' + (p.training ? '<span>' + t('inTraining') + ' ' + p.training + '</span>' : '') +
+      (many ? '<span>' + icon('carry') + p.carts.free + ' / ' + p.carts.all + '</span>' : '') + (p.loy !== null && p.loy < 100 ? '<span class="bad">' + t('loyalty') + ' ' + p.loy + '</span>' : '') + '</p>' +
+      (p.job ? '<p class="rstock">' + icon('hammer') + t(p.job.id) + ' ' + p.job.to + ' · <span data-until="' + p.job.endAt + '">' + clock(p.job.endAt - now) + '</span></p>' : '') +
+      (p.incoming.length ? '<p class="rstock bad">' + t(p.incoming[0].noble ? 'incNoble' : 'incRaid') + ' · <span data-until="' + p.incoming[0].at + '">' + clock(p.incoming[0].at - now) + '</span> <button class="mini" data-rhelp="' + p.id + '">' + t('findHelp') + '</button></p>' : '') +
+      (many ? '<div class="acts2"><button class="mini" data-rsend="' + p.id + '">' + t('sendRes') + '</button><button class="mini" data-rmove="' + p.id + '">' + t('moveArmy') + '</button></div>' : '') + '</div>';
+    let html = '<button class="x" data-shut aria-label="close">✕</button><h2>' + t('realm') + '</h2><p class="desc">' + t('hamCount', { n: hi.count, m: hi.max }) + ' · ' + t('u_noble') + ' ×' + nobles + (many ? ' · ' + t('realmHow') : '') + '</p>';
+    for (const p of all) {
+      if (p.kind === 'ham' && !html.includes('<h3')) html += '<h3><span>' + t('hams') + '</span></h3>';
+      if (p.kind === 'home') html += card(p, 'art/ui/m-home.png', t('village'), t('level') + ' ' + p.level, '<button class="mini" data-htown="home">' + t('enterTown') + '</button>');
+      else if (p.kind === 'town') html += card(p, 'art/ui/m-site.png', t(D.TOWNS[p.id].name), t('level') + ' ' + p.level, '<button class="mini" data-htown="' + p.id + '">' + t('enterTown') + '</button>');
+      else html += card(p, 'art/ham/' + p.land + '-s.jpg', esc(p.name), p.level + ' / ' + D.HAM.slots + ' ' + t('hamSlots'), '<button class="mini" data-hopen="' + p.id + '">' + t('hamEnter') + '</button>');
     }
-    for (const tr of hi.trips) html += row('art/ham/' + tr.land + '-s.jpg', t('hamTrip'), '<span data-until="' + tr.arriveAt + '">' + clock(tr.arriveAt - now) + '</span>', '');
+    if (hi.trips.length && !hi.list.length) html += '<h3><span>' + t('hams') + '</span></h3>';
+    for (const tr of hi.trips) html += '<div class="unit"><img class="uimg sm" src="art/ham/' + tr.land + '-s.jpg' + V.ARTV + '" alt=""><div><b>' + t('hamTrip') + '</b><span data-until="' + tr.arriveAt + '">' + clock(tr.arriveAt - now) + '</span></div></div>';
     if (!hi.list.length && !hi.trips.length) html += '<p class="desc">' + t('hamEmpty') + '</p>';
     html += '<button class="go" data-hmap>' + t('openMap') + '</button>';
     $('sheet').innerHTML = html; $('modal').hidden = false;
   }
+  document.addEventListener('click', e => { const el = e.target.closest('#sheet [data-rhelp]'); if (!el) return; const x = G.incomingAt(el.dataset.rhelp)[0]; if (x && window.VillageRealm) window.VillageRealm.support(x); });
   document.addEventListener('click', e => {
     const el = e.target.closest('#sheet [data-hopen],#sheet [data-htown],#sheet [data-hmap]'); if (!el) return;
     $('modal').hidden = true;
@@ -187,12 +204,12 @@
       const v = G.hamView(hid); if (!v) return;
       const region = document.getElementById('region');
       back = !!region && !region.hidden; if (back) region.hidden = true;   // return to the map afterwards
-      id = hid; sel = null; zoom = innerHeight > innerWidth ? 1 : 1.25; panX = panY = 0; sharp = '';
+      id = hid; sel = null; G.focus(hid); V.render(); zoom = innerHeight > innerWidth ? 1 : 1.25; panX = panY = 0; sharp = '';
       $('hbg').src = 'art/ham/' + v.h.land + '.jpg' + V.ARTV;
       root.hidden = false; fit();
       panX = (root.clientWidth - W * scale) / 2; panY = (root.clientHeight - H * scale) / 2; move(0, 0);
       refresh(true);
     },
-    list
+    list, refresh: () => refresh(true)
   };
 })();

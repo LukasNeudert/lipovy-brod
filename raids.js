@@ -38,25 +38,28 @@
   const layer = (id, inner) => { const el = document.createElement('div'); el.id = id; el.className = 'over'; el.hidden = true; el.innerHTML = '<div class="obox">' + inner + '</div>'; document.body.appendChild(el); return el; };
 
   /* =====================================================  the raid helper  ===================================================== */
-  const farm = layer('farm', '<header class="ohead"><button class="x" data-oclose aria-label="close">✕</button><h2 id="ftitle"></h2><p class="desc" id="fsum"></p></header><div id="fcards"></div><div id="fedit" hidden></div><div id="fbar"></div><div id="flist" class="vbox"></div>');
+  const farm = layer('farm', '<header class="ohead"><button class="x" data-oclose aria-label="close">✕</button><h2 id="ftitle"></h2><p class="desc" id="fsum"></p></header><div id="ffrom" hidden></div><div id="fcards"></div><div id="fedit" hidden></div><div id="fbar"></div><div id="flist" class="vbox"></div>');
   const FROW = 78, TPL = ['A', 'B'];
   const filt = { dist: 0, free: false, full: false, fresh: false };
-  let rows = [], byId = new Map(), editing = null, fRev = -1, fMin = 0;
+  let rows = [], byId = new Map(), editing = null, fRev = -1, fMin = 0, fFrom = 'home';   // fFrom: the settlement the helper's parties ride from
   const dots = m => '<i class="might m' + m + '" title="' + t('mightL') + ' ' + t('might' + m) + '">' + '●'.repeat(m) + '<s>' + '●'.repeat(5 - m) + '</s></i>';
   function frow(r) {
     const dot = !r.last ? 'n' : !r.last.win ? 'r' : r.last.dead ? 'y' : 'g';
     const busy = r.out ? t('farmOut') + ' <span data-until="' + r.hit + '"></span>' + (r.out > 1 ? ' (' + r.out + '×)' : '') : r.back ? t('farmBack') + ' <span data-until="' + r.home + '"></span>' : '';
     const last = !r.last ? t('farmNever') : '<span data-ago="' + r.last.at + '"></span>: ' + (r.last.win ? '+' + num(r.last.got) + (r.last.haul ? ' · ' + t('haulS_' + r.last.haul) : '') + (r.last.dead ? ' · ' + t('lost', { n: r.last.dead }) : '') : t('farmWall'));
-    const btn = k => '<button class="mini fb' + (r['ok' + k] ? '' : ' off') + '" data-fsend="' + r.id + ':' + k + '">' + k + '</button>';
+    const btn = k => '<button class="mini fb' + (r['ok' + k] ? '' : ' off') + '" data-fsend="' + r.id + ':' + k + '">' + k + '</button>', else_ = r.rep && r.repFrom !== fFrom;   // repeated from another settlement
     return '<i class="fdot ' + dot + '"></i><div class="finfo" data-oshow="' + r.id + '"><b>' + place(r.id) + (dot === 'r' ? ' <em class="fwarn">⚠</em>' : '') + '</b>' +
       '<span>' + dots(r.might) + ' ' + t('dist', { n: num(r.d) }) + (r.sA ? ' · A ' + clock(r.sA * 1000) : '') + (r.sB ? ' · B ' + clock(r.sB * 1000) : '') + (r.sea ? ' · ' + t('bySea') : '') + '</span>' +
       '<span class="' + (dot === 'r' ? 'bad' : '') + '">' + (busy ? '<u>' + busy + '</u> · ' : '') + last + (r.repEnd && !r.rep ? ' · ' + t('repEnded') : '') + '</span></div>' +
-      btn('A') + btn('B') + '<button class="mini fb rep' + (r.rep ? ' on' : '') + '" data-frep="' + r.id + '" aria-label="' + t('repOff') + '">↻' + (r.rep || '') + '</button>';
+      btn('A') + btn('B') + '<button class="mini fb rep' + (r.rep ? ' on' : '') + (else_ ? ' else' : '') + '" data-frep="' + r.id + '" aria-label="' + t('repOff') + '"' + (else_ ? ' title="' + V.pname(r.repFrom) + '"' : '') + '>↻' + (r.rep || '') + '</button>';
   }
   const flist = vlist($('flist'), FROW, i => frow(rows[i]));
   function cards() {
-    const fi = G.farmInfo(), s = G.farmSummary();
+    if (!G.has(fFrom)) fFrom = 'home';
+    const fi = G.farmInfo(fFrom), s = G.farmSummary();
     $('ftitle').textContent = t('farm');
+    $('ffrom').hidden = !V.many();   // with one village there is nothing to choose
+    if (V.many()) $('ffrom').innerHTML = '<label>' + t('fromL') + ' <select class="fsel" data-ffrom>' + G.settlements().map(p => '<option value="' + p.id + '"' + (p.id === fFrom ? ' selected' : '') + '>' + V.pname(p.id) + ' · ' + num(p.men) + ' ⚔</option>').join('') + '</select></label><span>' + t('farmFromHint') + '</span>';
     $('fsum').innerHTML = '<b>' + t('parties', { n: num(fi.n), m: num(fi.max) }) + '</b> · ' + t('farmHour', { n: num(s.n) }) + (s.n ? ' ' + res3(s) + (s.d ? ' · <span class="bad">' + t('lost', { n: num(s.d) }) + '</span>' : ' · ' + t('noLoss')) : '') + (s.rep ? ' · ↻ ' + t('repCount', { n: s.rep }) : '');
     $('fcards').innerHTML = TPL.map(k => {
       const x = fi[k], any = Object.keys(x.units).length > 0;
@@ -71,10 +74,10 @@
       (s.rep ? '<button class="chipb stop" data-fstop>' + t('repStopAll') + '</button>' : '') + '<button class="chipb" data-moves>' + t('moves') + '</button></div>';
   }
   function editor() {
-    const el = $('fedit'), s = G.state; el.hidden = !editing; if (!editing) return;
-    const tp = G.farmInfo().raw[editing] || {};
-    el.innerHTML = '<h3><span>' + t('tplTitle', { k: editing }) + '</span></h3>' + Object.keys(D.UNITS).filter(u => { const U = D.UNITS[u]; return !U.ship && !U.noble && U.att > 0 && (s.lv[U.at] >= U.need || s.army[u] > 0 || tp[u] > 0); }).map(u =>
-      '<div class="unit">' + V.uimg(u, 'sm') + '<div><b>' + t('u_' + u) + '</b><span>' + t('tplHome', { n: num(s.army[u]) }) + ' · ' + t('carry') + ' ' + D.UNITS[u].carry + '</span></div>' +
+    const el = $('fedit'), s = G.state, army = s.armies[fFrom] || s.army; el.hidden = !editing; if (!editing) return;
+    const tp = G.farmInfo(fFrom).raw[editing] || {};
+    el.innerHTML = '<h3><span>' + t('tplTitle', { k: editing }) + '</span></h3>' + Object.keys(D.UNITS).filter(u => { const U = D.UNITS[u]; return !U.ship && !U.noble && U.att > 0 && (s.lv[U.at] >= U.need || army[u] > 0 || tp[u] > 0); }).map(u =>
+      '<div class="unit">' + V.uimg(u, 'sm') + '<div><b>' + t('u_' + u) + '</b><span>' + t('tplHome', { n: num(army[u]) }) + ' · ' + t('carry') + ' ' + D.UNITS[u].carry + '</span></div>' +
       '<button class="step" data-fstep="' + u + ':-5">−</button><input class="cnt" type="number" inputmode="numeric" min="0" max="9999" value="' + (tp[u] || 0) + '" data-fcnt="' + u + '"><button class="step" data-fstep="' + u + ':5">+</button></div>').join('') +
       '<p class="desc">' + t('tplNote') + '</p>';
   }
@@ -84,13 +87,13 @@
     if (!force && G.rev === fRev && min === fMin) return;
     if (!force && flist.scrolling) return;   // never under a moving finger; the next beat catches up
     fRev = G.rev; fMin = min;
-    const all = G.farmRows();
+    const all = G.farmRows(fFrom);
     rows = all.filter(r => (!filt.dist || r.d <= filt.dist) && (!filt.free || !(r.out + r.back)) && (!filt.full || (r.last && r.last.haul === 'some')) && (!filt.fresh || !r.last));
     byId = new Map(all.map(r => [r.id, r]));
     cards(); flist.set(rows.length);
   }
   farm.addEventListener('input', e => { const u = e.target.dataset.fcnt; if (u && editing) { G.setFarm(editing, u, e.target.value); cards(); } });
-  farm.addEventListener('change', e => { if (e.target.dataset.fdist !== undefined) { filt.dist = Number(e.target.value); flist.top(); fresh(true); } else if (e.target.dataset.fcnt) fresh(true); });
+  farm.addEventListener('change', e => { if (e.target.dataset.fdist !== undefined) { filt.dist = Number(e.target.value); flist.top(); fresh(true); } else if (e.target.dataset.ffrom !== undefined) { fFrom = e.target.value; flist.top(); editor(); fresh(true); } else if (e.target.dataset.fcnt) fresh(true); });
   farm.addEventListener('click', e => {
     const el = e.target.closest('[data-oclose],[data-fedit],[data-fstep],[data-fall],[data-ffilt],[data-fstop],[data-fsend],[data-frep],[data-oshow]');
     if (!el) { if (e.target === farm) close(farm); return; }
@@ -101,16 +104,16 @@
     else if (d.ffilt) { filt[d.ffilt] = !filt[d.ffilt]; flist.top(); fresh(true); }
     else if ('fstop' in d) { G.farmStopAll(); toast(t('repStopped')); fresh(true); }
     else if (d.fall) {
-      const r = G.farmSendAll(d.fall, rows.map(x => x.id));
+      const r = G.farmSendAll(d.fall, rows.map(x => x.id), false, fFrom);
       toast(r.sent ? t('farmSent', { n: r.sent, k: d.fall }) + (r.strong ? ' · ' + t('farmStrong', { n: r.strong }) : '') : r.stop ? t(r.stop.why, r.stop) : r.strong ? t('farmStrongAll', { k: d.fall }) : t('farmNone'));
       if (r.sent) V.snd('drum'); fresh(true);
     } else if (d.fsend) {
-      const [id, k] = d.fsend.split(':'), r = G.farmSend(id, k);
+      const [id, k] = d.fsend.split(':'), r = G.farmSend(id, k, fFrom);
       if (r.ok) V.snd('drum'); else toast(t(r.why, r)); fresh(true);
     } else if (d.frep) {   // off -> A -> B -> off
-      const row = byId.get(d.frep), next = !row || !row.rep ? 'A' : row.rep === 'A' ? 'B' : null, r = G.farmRepeat(d.frep, next);
+      const row = byId.get(d.frep), next = !row || !row.rep ? 'A' : row.rep === 'A' ? 'B' : null, r = G.farmRepeat(d.frep, next, fFrom);
       toast(r.ok ? (next ? t('repStarted', { k: next }) : t('repStopped1')) : t(r.why, r)); fresh(true);
-    } else if (d.oshow && window.VillageRegion && V.TOWN === 'home') { close(farm); window.VillageRegion.show(d.oshow); }
+    } else if (d.oshow && window.VillageRegion) { close(farm); window.VillageRegion.show(d.oshow, fFrom); }
   });
 
   /* =====================================================  the movement overview  ===================================================== */
@@ -122,8 +125,15 @@
   function mrow(r) {
     if (r.type === 'i') {
       const b = BOT.get(r.x.bot);
-      return '<i class="fdot r"></i><div class="finfo"><b>' + b.who + ' <small>(' + b.town + ')</small></b><span>' + t(r.x.kind === 'siege' ? 'incSiege' : r.x.revenge ? 'incRevenge' : 'incRaid') + ' · ' + t('hallLv') + ' ' + G.botNow(r.x.bot).level + '</span><span>' + t('incTarget') + ' <b>' + (r.x.target === 'home' ? t('village') : t(r.x.target)) + '</b></span></div>' + when(r.x.at);
+      const raid = r.x.kind === 'raid';
+      return '<i class="fdot r"></i><div class="finfo"><b>' + b.who + ' <small>(' + b.town + ')</small></b><span>' + t(r.x.kind === 'siege' ? 'incSiege' : r.x.revenge ? 'incRevenge' : 'incRaid') + ' · ' + t('hallLv') + ' ' + G.botNow(r.x.bot).level + (r.x.noble ? ' · <span class="bad">' + t('incNoble') + '</span>' : '') + '</span><span>' + t('incTarget') + ' <b>' + (raid ? V.pname(r.x.target) : t(r.x.target)) + '</b>' + (raid ? ' · ' + t('defNow') + ' ' + num(G.defenceAt(r.x.target)) : '') + '</span></div>' +
+        (raid && V.many() ? '<button class="mini fb help" data-mhelp="' + r.x.bot + '">' + t('findHelp') + '</button>' : '') + when(r.x.at);
     }
+    if (r.type === 'h') {   // carts: loaded on the way there, empty on the way back
+      const h = r.h;
+      return '<img class="mico" src="art/ui/m-caravan.png' + V.ARTV + '" alt=""><div class="finfo"><b>' + V.pname(h.from) + ' → ' + V.pname(h.to) + '</b><span>' + (h.done ? t('haulBack') : res3(h.res)) + '</span><span>' + t('cartsN', { n: h.carts }) + '</span></div>' + when(h.done ? h.backAt : h.arriveAt);
+    }
+    if (r.type === 's') return '<img class="mico" src="art/ui/m-army.png' + V.ARTV + '" alt=""><div class="finfo"><b>' + V.pname(r.s.from) + ' → ' + V.pname(r.s.to) + (r.s.hero ? ' <em class="mx">' + t('hero') + '</em>' : '') + '</b><span>' + chips(r.s.units) + '</span><span>' + t('shiftJoin') + '</span></div>' + when(r.s.arriveAt);
     const back = tab === 'back';
     if (r.type === 'g') {
       const g = r.g, units = sumOf(g.list, m => m.left || m.sent), loot = back ? sumOf(g.list, m => m.result && m.result.loot) : null, dead = back ? Object.values(sumOf(g.list, m => m.result && m.result.lost)).reduce((a, b) => a + b, 0) : 0;
@@ -145,9 +155,15 @@
     $('mtitle').textContent = t('moves');
     $('msum').innerHTML = '<b>' + t('parties', { n: num(mv.n), m: num(mv.max) }) + '</b> · ' + t('mvOut') + ' <b>' + num(mv.out) + '</b> · ' + t('mvBack') + ' <b>' + num(mv.back) + '</b> · ' + t('mvHome') + ' ' + res3(mv.home) +
       (mv.nextHit ? ' · ' + t('mvNextHit') + ' <b data-until="' + mv.nextHit + '">' + clock(mv.nextHit - now) + '</b>' : '') + (mv.nextBack ? ' · ' + t('mvNextBack') + ' <b data-until="' + mv.nextBack + '">' + clock(mv.nextBack - now) + '</b>' : '');
-    $('mtabs').innerHTML = tabBtn('out', mv.out) + tabBtn('back', mv.back) + tabBtn('inc', mv.incoming.length, true);
+    const hl = G.hauls(), sh = G.shifts(), many = V.many() || hl.length || sh.length;
+    if (!many && (tab === 'haul' || tab === 'shift')) tab = 'out';
+    if (many) $('msum').innerHTML += ' · ' + t('mv_haul') + ' <b>' + hl.length + '</b> · ' + t('mv_shift') + ' <b>' + sh.length + '</b>';
+    $('mtabs').innerHTML = tabBtn('out', mv.out) + tabBtn('back', mv.back) + (many ? tabBtn('haul', hl.length) + tabBtn('shift', sh.length) : '') + tabBtn('inc', mv.incoming.length, true);
+    $('mtabs').classList.toggle('five', !!many);
     mrows = [];
     if (tab === 'inc') { for (const x of mv.incoming) mrows.push({ type: 'i', x }); }
+    else if (tab === 'haul') { for (const h of hl.slice().sort((a, b) => (a.done ? a.backAt : a.arriveAt) - (b.done ? b.backAt : b.arriveAt))) mrows.push({ type: 'h', h }); }
+    else if (tab === 'shift') { for (const x of sh.slice().sort((a, b) => a.arriveAt - b.arriveAt)) mrows.push({ type: 's', s: x }); }
     else {
       const back = tab === 'back', groups = new Map();
       for (const m of G.state.region.marches) { if (!!m.left !== back) continue; const at = back ? m.backAt : m.arriveAt; let g = groups.get(m.node); if (!g) groups.set(m.node, g = { id: m.node, at, list: [] }); g.list.push(m); if (at < g.at) g.at = at; }
@@ -157,26 +173,28 @@
         if (openG.has(g.id)) for (const m of g.list.sort((a, b) => back ? a.backAt - b.backAt : a.arriveAt - b.arriveAt)) mrows.push({ type: 'p', m, child: true });
       }
     }
-    $('mtop').innerHTML = tab === 'inc' ? '<p class="desc">' + (mrows.length ? t('incHow') : t('incNone')) + '</p>'
+    $('mtop').innerHTML = tab === 'haul' || tab === 'shift' ? '<p class="desc">' + (mrows.length ? '' : t(tab === 'haul' ? 'mvNoHaul' : 'mvNoShift')) + '</p>' + (V.many() ? '<div class="fline"><button class="chipb" ' + (tab === 'haul' ? 'data-rsend' : 'data-rmove') + '>＋ ' + t(tab === 'haul' ? 'sendRes' : 'moveArmy') + '</button></div>' : '')
+      : tab === 'inc' ? '<p class="desc">' + (mrows.length ? t('incHow') : t('incNone')) + '</p>'
       : (tab === 'back' ? '<p class="mhome">' + t('mvHomeLine', { w: num(mv.home.wood), s: num(mv.home.stone), g: num(mv.home.silver) }) + '</p>' : '') +
         (mrows.length ? '<button class="chipb" data-msort>' + t(tab === 'back' ? 'mvSortBack' : 'mvSortHit') + ' ' + (dir > 0 ? '↑' : '↓') + '</button>' : '<p class="desc">' + t(tab === 'back' ? 'mvNoBack' : 'mvNoOut') + '</p>');
     mlist.set(mrows.length);
   }
   moves.addEventListener('click', e => {
-    const el = e.target.closest('[data-oclose],[data-mtab],[data-mgrp],[data-msort],[data-oshow]');
+    const el = e.target.closest('[data-oclose],[data-mtab],[data-mgrp],[data-msort],[data-oshow],[data-mhelp]');
     if (!el) { if (e.target === moves) close(moves); return; }
     const d = el.dataset;
     if ('oclose' in d) close(moves);
+    else if (d.mhelp) { const x = G.incoming().find(i => i.kind === 'raid' && i.bot === d.mhelp); if (x && window.VillageRealm) window.VillageRealm.support(x); }
     else if (d.mtab) { tab = d.mtab; mlist.top(); mfresh(true); }
     else if (d.mgrp) { if (openG.has(d.mgrp)) openG.delete(d.mgrp); else openG.add(d.mgrp); mfresh(true); }
     else if ('msort' in d) { dir = -dir; mlist.top(); mfresh(true); }
-    else if (d.oshow && window.VillageRegion && V.TOWN === 'home') { close(moves); window.VillageRegion.show(d.oshow); }
+    else if (d.oshow && window.VillageRegion) { close(moves); window.VillageRegion.show(d.oshow); }
   });
 
   function close(el) { el.hidden = true; V.render(); if (window.VillageRegion) window.VillageRegion.refresh(); }
   setInterval(() => { if (document.hidden) return; fresh(false); mfresh(false); }, 1000);
   window.VillageRaids = {
-    farm() { moves.hidden = true; farm.hidden = false; fresh(true); editor(); },
+    farm(from) { moves.hidden = true; farm.hidden = false; fFrom = from && G.has(from) ? from : G.has(G.cur) && G.settlements().find(p => p.id === G.cur).men > 0 ? G.cur : G.has(fFrom) ? fFrom : 'home'; fresh(true); editor(); },
     moves(which) { farm.hidden = true; moves.hidden = false; if (which) tab = which; else if (G.incoming().length) tab = 'inc'; mfresh(true); },
     get open() { return !farm.hidden || !moves.hidden; }
   };

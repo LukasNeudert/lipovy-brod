@@ -25,7 +25,7 @@
       tile('army', 'art/units/sword.jpg', t('army'), num(p.army) + ' · ' + t('armyAtt').toLowerCase() + ' ' + num(p.attack)) +
       tile('farm', 'art/units/lcav.jpg', t('farm'), t('mFarmSub')) +
       tile('moves', 'art/units/scout.jpg', t('moves'), t('mMovesSub', { a: num(G.moves().out), b: num(G.moves().back) }), G.incoming().length || '') +
-      tile('realm', 'art/units/noble.jpg', t('realm'), t('hamCount', { n: G.hamInfo().list.length, m: G.hamInfo().max })) +
+      tile('realm', 'art/units/noble.jpg', t('realm'), V.many() ? t('mRealmSub', { n: G.places().length }) : t('hamCount', { n: G.hamInfo().list.length, m: G.hamInfo().max })) +
       tile('log', 'art/events/e_pilgrims.jpg', t('messages'), t('mLogSub'), unread || '') +
       tile('items', 'art/events/daily.jpg', t('inventory'), t('mItemsSub'), items || '') +
       tile('tribe', 'art/units/hcav.jpg', t('tribe'), T ? esc(T.name) + ' · ' + t('level') + ' ' + T.level : t('mTribeSub')) +
@@ -49,7 +49,7 @@
   const gearName = (slot, tier) => t('q_' + tier) + ' ' + t('g_' + slot).toLowerCase() + ' · +' + Math.round(D.GEAR[slot][tier - 1] * 100) + ' % ' + t('gd_' + slot);
   function hero() {
     const h = G.heroInfo(), now = Date.now();
-    const state = !h.fit ? '<p class="verdict lose">' + t('heroHurt') + ' <span data-until="' + h.healAt + '">' + clock(h.healAt - now) + '</span></p>' : h.away ? '<p class="verdict win">' + t('heroAway') + '</p>' : '<p class="verdict win">' + t('heroHome') + '</p>';
+    const state = !h.fit ? '<p class="verdict lose">' + t('heroHurt') + ' <span data-until="' + h.healAt + '">' + clock(h.healAt - now) + '</span></p>' : h.away ? '<p class="verdict win">' + t('heroAway') + '</p>' : '<p class="verdict win">' + (V.many() ? t('heroElse', { b: V.pname(h.at) }) : t('heroHome')) + '</p>';
     put(head(t('hero')) + '<img class="portrait" src="art/hero/' + h.cls + '.jpg' + V.ARTV + '" alt=""><div class="looks">' + D.HEROES.map(c => '<button class="' + (c === h.cls ? 'on' : '') + '" data-hero-cls="' + c + '"><img src="art/hero/' + c + '.jpg' + V.ARTV + '" alt=""></button>').join('') + '</div>' +
       '<h2>' + (G.state.name ? esc(G.state.name) : t('hc_' + h.cls)) + ' <small>' + t('level') + ' ' + h.lv + '</small></h2>' + state +
       '<div class="prog still"><i style="width:' + Math.min(100, h.xp / h.need * 100) + '%"></i><b>' + t('xp') + ' ' + num(h.xp) + ' / ' + num(h.need) + '</b></div>' +
@@ -58,12 +58,13 @@
       '<h3><span>' + t('skills') + (h.pts ? ' · ' + t('ptsFree', { n: h.pts }) : '') + '</span></h3>' + ['war', 'guard', 'econ'].map(k => '<div class="unit"><div><b>' + t('sk_' + k) + ' <em>' + h.skills[k] + '</em></b><span>' + t('skd_' + k) + '</span></div><button class="mini" data-hero-skill="' + k + '"' + (h.pts && h.skills[k] < 15 ? '' : ' disabled') + '>＋</button></div>').join('') +
       '<h3><span>' + t('gear') + '</span></h3>' + ['weapon', 'armour', 'charm'].map(sl => '<div class="unit">' + (h.gear[sl] ? gearPic(sl, h.gear[sl]) : '<div class="slot"></div>') + '<div><b>' + t('g_' + sl) + '</b><span>' + (h.gear[sl] ? gearName(sl, h.gear[sl]) : t('gearNone')) + '</span></div></div>').join('') +
       '<h3><span>' + t('bag') + ' ' + h.bag.length + ' / 12</span></h3>' + (h.bag.length ? h.bag.map((it, i) => '<div class="unit q' + it.tier + '">' + gearPic(it.slot, it.tier) + '<div><b>' + t('g_' + it.slot) + '</b><span>' + gearName(it.slot, it.tier) + '</span></div><button class="mini" data-hero-equip="' + i + '">' + t('equip') + '</button><button class="mini" data-hero-sell="' + i + '">' + t('sell') + '</button></div>').join('') : '<p class="desc">' + t('bagEmpty') + '</p>') +
-      '<p class="desc more">' + t('heroHow') + '</p>');
+      '<p class="desc more">' + t('heroHow') + (V.many() ? ' ' + t('heroHow2') : '') + '</p>');
   }
 
   /* ---------- messages: every report can be read again ---------- */
   function logLine(n) {
-    if (n.kind === 'defence') return [n.revenge ? t('revengeT') : t('raided'), botName(n.bot) + ' · ' + t(n.win ? 'heldOff' : 'plundered'), n.win ? 'win' : 'lose', 'art/units/axe.jpg'];
+    if (n.kind === 'defence') { const where = n.place && n.place !== 'home' ? (D.TOWNS[n.place] ? t(D.TOWNS[n.place].name) : esc(n.name || '?')) : ''; return [(n.revenge ? t('revengeT') : t('raided')) + (where ? ' · ' + where : ''), botName(n.bot) + ' · ' + (n.win ? t('heldOff') : t(where ? 'plunderedAt' : 'plundered', { b: where })), n.win ? 'win' : 'lose', 'art/units/axe.jpg']; }
+    if (n.kind === 'taken') return [t('takenT'), t('takenD', { who: botName(n.bot), b: esc(n.name) }), 'lose', 'art/units/noble.jpg'];
     if (n.kind === 'ham') return [t('hams'), t('hamFounded', { b: n.name }), 'win', 'art/units/noble.jpg'];
     if (n.kind === 'siege') return [t('siegeT'), t(n.node) + ' · ' + t(n.win ? 'siegeHeld' : 'siegeLost'), n.win ? 'win' : 'lose', 'art/ui/m-fort.png'];
     if (n.kind === 'tribe') return [t('tribe'), n.what === 'gift' ? t('tGift', { who: botName(n.who[0]), n: num(n.n), r: t(n.res).toLowerCase() }) : n.what === 'joined' ? t('tJoined', { who: botName(n.who[0]) }) : t('tFounded', { who: n.who.map(botName).join(', ') }), 'win', 'art/units/hcav.jpg'];
