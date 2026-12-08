@@ -97,8 +97,8 @@ SPOTS = {'s-ruin': ('rg', 400, 0, 1024, 1024, 600, 280, 600, 290),        # the 
          # leftovers of the old horizon-style painting along e3's top edge (every top edge of the world was looked at; only e3 had
          # them). Prompt: PROMPT_SKY. sky1: white haze, a blank pale 'sky' and far flat-on ridges behind the small volcano;
          # sky2: a washed-out bluish band of far peaks further west.
-         's-e3-sky1': ('e3', 2240, -640, 2560, 1408, 2464, -240, 1920, 640),
-         's-e3-sky2': ('e3', -256, -512, 2304, 1280, -96, -100, 1560, 340)}
+         's-e3-sky1': ('e3', 2240, -640, 2560, 1408, 2464, -240, 2300, 640),   # (sent with a mask 1920 wide; widened so the smoke is not cut off)
+         's-e3-sky2': ('e3', -256, -512, 2304, 1280, -96, -100, 1900, 340)}   # (sent with a mask 1560 wide; the result was good further east too)
 # for the 'sky' spots: what the old horizon-style painting left behind at a region's top edge
 PROMPT_SKY = ("This is part of a hand-painted fantasy map seen from directly above at a slight tilt. The masked area wrongly shows pale haze, "
               "mist, empty sky and distant washed-out mountain silhouettes, as if one looked towards a horizon. Repaint ONLY the masked area "
