@@ -133,3 +133,15 @@ h3::before,h3::after{content:"";flex:1;height:1px;background:var(--line2)}
 .mini.go2{background:linear-gradient(#a9482f,#6f2a1b);border-color:#e0a070}
 .mini:disabled{opacity:.45;cursor:default}
 #toast{white-space:normal;max-width:min(92vw,520px);text-align:center}
+
+/* map labels: built buildings show only their level until pointed at; locked ones are a faint hint of what comes later */
+.chip:not(.new):not(.busy):not(.locked) b{display:none}
+.spot:hover .chip b,.spot.on .chip b{display:inline}
+.chip:not(.new):not(.busy):not(.locked){padding:4px 5px;border-radius:50px}
+.spot:hover .chip,.spot.on .chip{padding:5px 11px;border-radius:9px;z-index:2}
+.chip.locked{opacity:.55;background:#1a1f1ccc;border-color:#7d7a6c;font-size:12px;top:50%;transform:translate(-50%,-50%)}
+.chip.locked em{background:#8d8a7c;font-size:11px}
+.spot:hover .chip.locked{opacity:.95}
+#stage::after{content:"";position:absolute;inset:0;pointer-events:none;box-shadow:inset 0 0 150px 20px #07100bd9}
+
+#night{position:absolute;inset:0;pointer-events:none;opacity:0;background:linear-gradient(#0a1440,#101c4a);mix-blend-mode:multiply;transition:opacity 1s linear}

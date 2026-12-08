@@ -7,7 +7,7 @@
   const $ = id => document.getElementById(id);
   let lang = G.state.lang || ((navigator.language || 'en').toLowerCase().startsWith('cs') ? 'cs' : 'en');
   let open = null, toastTimer = 0, sig = '', scale = 1, zoom = 1.5, panX = 0, panY = 0, drag = null;
-  const ARTV = '?v=17', touches = new Map();   // ARTV: bump when pictures change so browsers fetch the new ones
+  const ARTV = '?v=19', touches = new Map();   // ARTV: bump when pictures change so browsers fetch the new ones
   let lastBuildings = '';
   const ARMY = /[?&]army=1/.test(location.search);   // recruiting and raids are written but switched off until the building roles are designed
   const shown = {};   // which picture each plot showed last time, so only a newly finished building fades in
@@ -45,7 +45,8 @@
     const vw = $('stage').clientWidth, vh = $('stage').clientHeight;
     // With the building panel open the map may slide further, so the chosen building is not hidden behind it.
     const side = open && vw >= 860 ? 400 : 0, low = open && vw < 860 ? vh * .58 : 0;
-    const top = Math.min(90, vh * .12), bottom = Math.min(110, vh * .14);   // room to pull the map edge out from under the bars
+    const loose = Math.min(1, (zoom - 1) * 3);   // zoomed in: room to pull the map edge out from under the bars; fully zoomed out: none
+    const top = Math.min(90, vh * .12) * loose, bottom = Math.min(110, vh * .14) * loose;
     panX = Math.min(0, Math.max(vw - W * scale - side, panX + dx)); panY = Math.min(top, Math.max(vh - H * scale - Math.max(low, bottom), panY + dy));
     $('map').style.transform = 'translate(' + panX + 'px,' + panY + 'px)';
   }
@@ -66,15 +67,15 @@
     const s = G.state;
     let html = '', spots = '';   // all buildings first, labels on top of them
     // far buildings first, near ones last, so a house in front overlaps the one behind it
-    const order = D.ORDER.filter(id => ART[id] && G.unlocked(id)).sort((p, q) => { const bp = ART[p][G.tier(s.lv[p])] || ART[p].plot, bq = ART[q][G.tier(s.lv[q])] || ART[q].plot; return (bp.y + bp.h) - (bq.y + bq.h); });
+    const order = D.ORDER.filter(id => ART[id]).sort((p, q) => { const bp = ART[p][G.tier(s.lv[p])] || ART[p].plot, bq = ART[q][G.tier(s.lv[q])] || ART[q].plot; return (bp.y + bp.h) - (bq.y + bq.h); });
     for (const id of order) {
       const a = ART[id];
-      const lv = s.lv[id], tier = G.tier(lv), job = s.job && s.job.id === id ? s.job : null;
+      const lv = s.lv[id], tier = G.tier(lv), job = s.job && s.job.id === id ? s.job : null, locked = !G.unlocked(id);
       if (tier && a[tier]) html += '<div class="bld' + (shown[id] !== undefined && shown[id] !== tier ? ' fresh' : '') + '" style="' + box(a[tier]) + ';background-image:url(art/b/' + id + '-' + tier + '.jpg' + ARTV + ');-webkit-mask-image:url(art/b/' + id + '-' + tier + '-m.png' + ARTV + ');mask-image:url(art/b/' + id + '-' + tier + '-m.png' + ARTV + ')"></div>';
       shown[id] = tier;
       const can = G.check(id).ok;
       spots += '<button class="spot' + (open === id ? ' on' : '') + '" data-open="' + id + '" style="' + box(a.plot) + '" aria-label="' + t(id) + '">' +
-        '<span class="chip' + (job ? ' busy' : lv ? '' : ' new') + (can ? ' can' : '') + '">' + (job ? icon('hammer') + '<b data-until="' + job.endAt + '">' + clock(job.endAt - Date.now()) + '</b>' : lv ? '<b>' + t(id) + '</b><em>' + lv + '</em>' : '<b>＋ ' + t(id) + '</b>') + '</span></button>';
+        '<span class="chip' + (locked ? ' locked' : job ? ' busy' : lv ? '' : ' new') + (can ? ' can' : '') + '">' + (locked ? '<b>' + t(id) + '</b><em>' + t('level') + ' ' + ((D.BUILDINGS[id].needHall || 0) + 1) + '</em>' : job ? icon('hammer') + '<b data-until="' + job.endAt + '">' + clock(job.endAt - Date.now()) + '</b>' : lv ? '<b>' + t(id) + '</b><em>' + lv + '</em>' : '<b>＋ ' + t(id) + '</b>') + '</span></button>';
     }
     if (html !== lastBuildings) { $('layer').innerHTML = html; lastBuildings = html; }   // buildings are only redrawn when one changes
     $('spots').innerHTML = spots;

@@ -12,7 +12,7 @@
 
   /* ----- where the river is: read it off the landscape itself (turquoise pixels) ----- */
   const CELL = 8, mw = W / CELL, mh = H / CELL;
-  let water = null, waterCells = [];
+  let water = null, waterCells = [], foamCells = [];
   const ground = new Image();
   ground.onload = () => {
     const o = document.createElement('canvas'); o.width = mw; o.height = mh;
@@ -22,6 +22,15 @@
     for (let i = 0; i < mw * mh; i++) {
       const r = d[i * 4], g = d[i * 4 + 1], b = d[i * 4 + 2];
       if (b > r + 28 && g > r + 12 && b > 100 && r < 150) { water[i] = 1; waterCells.push(i); }
+    }
+    // white water (falls, weir, rapids): very bright, slightly bluish cells that touch the river
+    for (let i = 0; i < mw * mh; i++) {
+      const r = d[i * 4], g = d[i * 4 + 1], b = d[i * 4 + 2];
+      if (Math.min(r, g, b) < 172 || b < r - 6) continue;
+      const x = i % mw, y = Math.floor(i / mw);
+      let near = 0;
+      for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) { const xx = x + dx, yy = y + dy; if (xx >= 0 && yy >= 0 && xx < mw && yy < mh && water[yy * mw + xx]) near++; }
+      if (near >= 3) foamCells.push(i);
     }
   };
   ground.src = 'art/base-1x.jpg';
@@ -49,6 +58,46 @@
       c.fillStyle = 'rgba(255,255,245,' + (a * .85).toFixed(3) + ')';
       c.beginPath(); c.moveTo(g.x - g.s * 2 * a, g.y); c.lineTo(g.x, g.y - g.s * .6); c.lineTo(g.x + g.s * 2 * a, g.y); c.lineTo(g.x, g.y + g.s * .6); c.fill();
     }
+  }
+
+  /* ----- white water: spray rising from falls and the weir, and bright flecks tumbling down ----- */
+  const spray = [];
+  function falls(dt) {
+    if (!foamCells.length || calm) return;
+    for (let k = 0; k < 5; k++) {
+      if (spray.length > 420) break;
+      const i = pick(foamCells), x = (i % mw) * CELL + rnd(0, CELL), y = Math.floor(i / mw) * CELL + rnd(0, CELL), mist = Math.random() < .4;
+      spray.push(mist ? { x, y, vx: rnd(-4, 4), vy: rnd(-12, -5), r: rnd(3, 6), t: 0, life: rnd(.9, 1.7), mist } : { x, y, vx: rnd(-3, 3), vy: rnd(22, 46), r: rnd(1, 2), t: 0, life: rnd(.35, .7) });
+    }
+    for (let i = spray.length - 1; i >= 0; i--) {
+      const p = spray[i]; p.t += dt;
+      if (p.t > p.life) { spray.splice(i, 1); continue; }
+      p.x += p.vx * dt; p.y += p.vy * dt;
+      const k = p.t / p.life, a = Math.sin(k * Math.PI) * (p.mist ? .2 : .75);
+      c.fillStyle = 'rgba(255,255,255,' + a.toFixed(3) + ')';
+      c.beginPath(); c.arc(p.x, p.y, p.mist ? p.r + k * 7 : p.r, 0, 7); c.fill();
+    }
+  }
+
+  /* ----- day and night: a slow cycle; at night the valley turns blue and every finished building glows ----- */
+  const nightEl = document.getElementById('night'), CYCLE = 12 * 60000, fixed = (location.search.match(/[?&]time=(day|night)/) || [])[1];
+  function darkness() {
+    if (fixed) return fixed === 'night' ? 1 : 0;
+    const p = (Date.now() % CYCLE) / CYCLE;                 // 0..1: day until .66, dusk to .75, night to .92, dawn to 1
+    return p < .66 ? 0 : p < .75 ? (p - .66) / .09 : p < .92 ? 1 : 1 - (p - .92) / .08;
+  }
+  function lights(n) {
+    if (nightEl) nightEl.style.opacity = (n * .6).toFixed(3);
+    if (n < .1) return;
+    c.globalCompositeOperation = 'lighter';
+    for (const id of Object.keys(world.shown)) {
+      const tier = world.shown[id], b = tier && ART[id] && ART[id][tier]; if (!b) continue;
+      const x = b.x + b.w * .5, y = b.y + b.h * .58, r = Math.min(b.w, b.h) * .42 * (1 + Math.sin(time * 2.3 + b.x) * .04);
+      const g = c.createRadialGradient(x, y, 2, x, y, r);
+      g.addColorStop(0, 'rgba(255,196,110,' + (.5 * n).toFixed(3) + ')'); g.addColorStop(.5, 'rgba(255,150,60,' + (.16 * n).toFixed(3) + ')'); g.addColorStop(1, 'rgba(255,140,40,0)');
+      c.fillStyle = g; c.fillRect(x - r, y - r, r * 2, r * 2);
+    }
+    c.globalCompositeOperation = 'source-over';
   }
 
   /* ----- cloud shadows ----- */
@@ -118,6 +167,7 @@
   const MAIN = P.main || [[0, 503], [188, 589], [563, 683], [819, 776], [956, 751], [1195, 725], [1365, 657], [1502, 563], [1536, 512]];
   const ROUTES = [MAIN, MAIN].concat(P.side || []);
   const lengths = route => { let t = 0; const out = [0]; for (let i = 1; i < route.length; i++) { t += Math.hypot(route[i][0] - route[i - 1][0], route[i][1] - route[i - 1][1]); out.push(t); } return out; };
+  const SPRITES = (window.VillageArt && window.VillageArt.people) || [];
   const walkers = [], showPaths = /[?&]paths=1/.test(location.search);
   const COATS = ['#7b3b2e', '#39506b', '#6a5a2c', '#4d6b3a', '#8a6a4a', '#5b3f5f', '#a8713a'];
   function spawn(anywhere) {
@@ -131,7 +181,7 @@
     return [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k + w.side, (b[0] - a[0]) * (w.back ? -1 : 1) >= 0 ? 1 : -1];
   }
   function folk(dt) {
-    const want = calm ? 3 : Math.min(26, 5 + Math.floor(world.people / 10));
+    const want = SPRITES.length ? (calm ? 3 : Math.min(26, 5 + Math.floor(world.people / 10))) : 0;   // no painted figures yet: nobody walks
     while (walkers.length < want) spawn(walkers.length < want - 1 || time < 1);
     const list = [];
     for (let i = walkers.length - 1; i >= 0; i--) {
@@ -193,7 +243,8 @@
     if (document.hidden) { last = now; return; }
     const dt = Math.min(.05, (now - last) / 1000 || 0); last = now; time += dt;
     c.clearRect(0, 0, W, H);
-    river(dt); folk(dt); smoke(dt); shadows(dt); flock(dt); yields(dt);
+    const n = darkness();
+    river(dt); falls(dt); folk(dt); smoke(dt); if (n < .6) { shadows(dt); flock(dt); } lights(n); yields(dt);
     if (showPaths) { c.strokeStyle = '#f0f'; c.lineWidth = 3; for (const r of ROUTES) { c.beginPath(); r.forEach((p, i) => i ? c.lineTo(p[0], p[1]) : c.moveTo(p[0], p[1])); c.stroke(); } }
   }
   requestAnimationFrame(frame);
