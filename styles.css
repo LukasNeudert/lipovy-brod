@@ -253,3 +253,5 @@ h3::before,h3::after{content:"";flex:1;height:1px;background:var(--line2)}
 #sheet h2 small{font-size:.6em;color:var(--gold)}
 .chip.goal{box-shadow:0 0 0 2px var(--ink),0 0 0 4px #f2cf73,0 0 18px 6px #f2cf7399;animation:pulse 1.4s infinite}.chip.goal b{display:inline!important}
 .item img.ghost{filter:grayscale(.85) brightness(.6);opacity:.8}
+/* figures and buildings share one depth order (z-index = how far down the map they stand); the effect layers stay above */
+#night{z-index:9000}#fx{z-index:9001}#spots{z-index:9002}#folk img{transform-origin:50% 92%}

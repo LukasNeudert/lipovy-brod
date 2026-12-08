@@ -1,10 +1,11 @@
 /* Life in the mountain town, in map pixels (1536 x 1024). Open the game with ?town=mount&paths=1 to see the routes. */
 window.MountPaths = {
-  /* the mule track: in from the east below the cave, past the hall, over the footbridge and out to the west */
-  main: [[1536, 560], [1380, 520], [1230, 490], [1090, 540], [960, 600], [840, 650], [700, 680], [560, 672], [470, 655], [330, 640], [170, 660], [0, 690]],
+  /* Traced over the map with every building at its largest, so figures keep to open ground:
+     the mule track in from the east, above the dairy, and up to the steps of the hall */
+  main: [[1536, 505], [1400, 478], [1270, 472], [1160, 492], [1050, 520], [985, 560], [930, 520], [860, 470], [810, 428]],
   side: [
-    [[1536, 560], [1380, 520], [1230, 490], [1090, 540], [960, 600], [860, 520], [760, 450]],            // up to the hall
-    [[0, 690], [170, 660], [330, 640], [470, 655], [560, 672], [700, 680], [840, 650], [960, 700], [1100, 740]]   // to the dairy
+    [[0, 690], [170, 660], [330, 640], [459, 650], [530, 668]],                                  // from the west over the footbridge to the abbey gate
+    [[1536, 505], [1400, 478], [1270, 472], [1160, 492], [1050, 520], [985, 560], [940, 610], [900, 650]]   // down the meadow path
   ]
 };
 window.MountPeople = [

@@ -1,11 +1,11 @@
 /* Life in the harbour, in map pixels (1536 x 1024). Open the game with ?town=port&paths=1 to see the routes. */
 window.PortPaths = {
-  /* the dirt road: down from the woods, past the harbour office and the trading post, out to the east */
-  main: [[770, 40], [748, 100], [760, 170], [850, 215], [985, 250], [1110, 268], [1250, 318], [1400, 380], [1536, 412]],
+  /* the dirt road: in from the east, behind the trading post, up between the cottages and the harbour office to the woods.
+     Traced over the map with every building at its largest, so figures keep to open ground. */
+  main: [[1536, 405], [1430, 375], [1340, 345], [1250, 330], [1120, 290], [985, 262], [880, 262], [805, 240], [765, 190], [750, 110], [770, 40]],
   side: [
-    [[770, 40], [748, 100], [760, 170], [700, 215], [600, 250], [520, 262]],                               // to the cottages
-    [[1536, 412], [1400, 380], [1250, 318], [1110, 268], [985, 250], [930, 330], [900, 420], [860, 455]],   // down to the jetty
-    [[520, 262], [640, 330], [780, 420], [900, 470], [1010, 540], [1090, 610]]                              // along the beach to the shipyard
+    [[770, 40], [750, 110], [765, 190], [805, 240], [700, 262], [600, 278], [480, 285], [400, 300]],            // the lane below the cottages
+    [[1536, 405], [1430, 375], [1340, 345], [1262, 352], [1225, 420], [1170, 468], [1080, 500], [1010, 530]]   // down to the beach between the quay and the shipyard
   ],
   sea: [
     [[-90, 560], [140, 610], [330, 700], [470, 820], [560, 1100]],

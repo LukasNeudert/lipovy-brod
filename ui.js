@@ -16,7 +16,7 @@
   const $ = id => document.getElementById(id);
   let lang = G.state.lang || ((navigator.language || 'en').toLowerCase().startsWith('cs') ? 'cs' : 'en');
   let open = null, toastTimer = 0, sig = '', scale = 1, zoom = innerHeight > innerWidth ? 1 : window.TOWN !== 'home' ? 1.15 : 1.5, panX = 0,   /* a phone held upright already sees the map large */ panY = 0, drag = null;
-  const ARTV = '?v=49', touches = new Map();   // ARTV: bump when pictures change so browsers fetch the new ones
+  const ARTV = '?v=52', touches = new Map();   // ARTV: bump when pictures change so browsers fetch the new ones
   let lastBuildings = '';
   let viewed = false;
   const shown = {};   // which picture each plot showed last time, so only a newly finished building fades in
@@ -125,7 +125,7 @@
     for (const id of order) {
       const a = ART[id];
       const lv = s.lv[id], tier = artTier(id, lv), job = job_ && job_.id === id ? job_ : null, locked = !G.unlocked(id);
-      if (tier && a[tier]) html += '<div class="bld' + (shown[id] !== undefined && shown[id] !== tier ? ' fresh' : '') + '" style="' + box(a[tier]) + ';background-image:url(' + (sharpOnes.has(id + '-' + tier) ? DIR : DIR1) + id + '-' + tier + '.jpg' + ARTV + ');-webkit-mask-image:url(' + DIR + id + '-' + tier + '-m.png' + ARTV + ');mask-image:url(' + DIR + id + '-' + tier + '-m.png' + ARTV + ')"></div>';
+      if (tier && a[tier]) html += '<div class="bld' + (shown[id] !== undefined && shown[id] !== tier ? ' fresh' : '') + '" style="' + box(a[tier]) + ';z-index:' + Math.round(a.plot.y + a.plot.h * .82) + ';background-image:url(' + (sharpOnes.has(id + '-' + tier) ? DIR : DIR1) + id + '-' + tier + '.jpg' + ARTV + ');-webkit-mask-image:url(' + DIR + id + '-' + tier + '-m.png' + ARTV + ');mask-image:url(' + DIR + id + '-' + tier + '-m.png' + ARTV + ')"></div>';
       shown[id] = tier;
       const can = G.check(id).ok, goal = goalId === id;   // the building the current task asks for is pointed out
       spots += '<button class="spot' + (open === id ? ' on' : '') + '" data-open="' + id + '" style="' + box(a.plot) + '" aria-label="' + t(id) + '">' +

@@ -179,13 +179,28 @@
     el.src = 'art/people/' + kind.src + '.png'; el.alt = ''; el.draggable = false;
     el.style.width = (kind.size / W * 100) + '%';
     folkEl.appendChild(el);
-    walkers.push({ route, len, total, d: anywhere ? rnd(0, total) : 0, back: Math.random() < .5, v: kind.sea ? rnd(9, 15) : kind.cart ? rnd(20, 26) : rnd(11, 18), kind, el, ph: rnd(0, 6), side: kind.sea ? rnd(-14, 14) : rnd(-6, 6) });
+    walkers.push({ route, len, total, d: anywhere ? rnd(0, total) : 0, back: Math.random() < .5, v: (kind.sea ? rnd(9, 15) : kind.cart ? rnd(17, 22) : rnd(10, 15)) * (kind.sea || kind.cart ? 1 : kind.size / 36), kind, el, ph: rnd(0, 6), side: kind.sea ? rnd(-14, 14) : rnd(-3, 3) });
   }
   function place(w) {
     const d = w.back ? w.total - w.d : w.d;
     let i = 1; while (i < w.len.length - 1 && w.len[i] < d) i++;
     const a = w.route[i - 1], b = w.route[i], k = (d - w.len[i - 1]) / (w.len[i] - w.len[i - 1] || 1);
     return [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k + w.side, (b[0] - a[0]) * (w.back ? -1 : 1) >= 0 ? 1 : -1];
+  }
+  /* The exact outline of every building picture (its -m.png), read once into a small grid, so a walker can tell
+     whether a building really stands between it and the viewer. */
+  const outlines = {}, MDIR = !window.TOWN || window.TOWN === 'home' ? 'art/b/' : 'art/' + window.TOWN + '/b/';
+  function covered(key, b, x, y) {
+    let o = outlines[key];
+    if (!o) {
+      o = outlines[key] = { w: Math.max(4, Math.round(b.w / 4)), h: Math.max(4, Math.round(b.h / 4)), a: null };
+      const im = new Image();
+      im.onload = () => { const cv = document.createElement('canvas'); cv.width = o.w; cv.height = o.h; const g = cv.getContext('2d'); g.drawImage(im, 0, 0, o.w, o.h); try { const d = g.getImageData(0, 0, o.w, o.h).data; o.a = new Uint8Array(o.w * o.h); for (let k = 0; k < o.a.length; k++) o.a[k] = d[k * 4 + 3]; } catch {} };
+      im.src = MDIR + key + '-m.png';
+    }
+    if (!o.a) return false;
+    const mx = Math.floor((x - b.x) / b.w * o.w), my = Math.floor((y - b.y) / b.h * o.h);
+    return mx >= 0 && my >= 0 && mx < o.w && my < o.h && o.a[my * o.w + mx] > 24;
   }
   /* The figures are painted pictures placed over the map (not drawn on the effects canvas), so they stay sharp when zoomed in. */
   function folk(dt, night) {
@@ -196,11 +211,24 @@
     for (let i = walkers.length - 1; i >= 0; i--) {
       const w = walkers[i]; w.d += w.v * dt; w.ph += dt * w.v * .5;
       if (w.d >= w.total) { w.el.remove(); walkers.splice(i, 1); continue; }
-      const [x, y, face] = place(w), s = w.kind.size, bob = w.kind.sea ? Math.sin(w.ph * .25) * 1.5 : w.kind.cart ? 0 : Math.abs(Math.sin(w.ph)) * 1.2;
+      const [x, y, face] = place(w), s = w.kind.size, step = Math.sin(w.ph * (36 / s) * 1.6);   // one sway per stride
+      const bob = w.kind.sea ? Math.sin(w.ph * .25) * 1.5 : w.kind.cart ? Math.abs(step) * .6 : Math.abs(step) * s * .05;
+      const tilt = w.kind.sea ? Math.sin(w.ph * .2) * 2 : w.kind.cart ? step * .8 : step * 3.5;
       w.el.style.left = ((x - s / 2) / W * 100).toFixed(3) + '%';
       w.el.style.top = ((y - s * .93 - bob) / H * 100).toFixed(3) + '%';
-      w.el.style.transform = face < 0 ? 'scaleX(-1)' : '';
-      w.el.style.zIndex = Math.round(y);
+      w.el.style.transform = (face < 0 ? 'scaleX(-1) ' : '') + 'rotate(' + tilt.toFixed(1) + 'deg)';
+      /* Where a road leads through a building's ground, the walker goes inside: unseen until coming out the other side.
+         (Without this, figures showed through the soft edges of the building pictures like ghosts.) */
+      let inside = false;
+      for (const id of Object.keys(world.shown)) {
+        const t = world.shown[id], b = t && ART[id] && ART[id][t];
+        if (!b || y >= ART[id].plot.y + ART[id].plot.h * .82 || x < b.x || x > b.x + b.w || y < b.y || y - s > b.y + b.h) continue;   // only buildings the walker is behind
+        if (covered(id + '-' + t, b, x, y - s * .45) || covered(id + '-' + t, b, x, y - 3)) { inside = true; break; }
+      }
+      const want = inside ? 0 : Math.max(0, Math.min(1, w.d / 45, (w.total - w.d) / 45));   // also walk in and out of the map gently instead of popping up
+      w.op = w.op === undefined ? want : w.op + (want - w.op) * Math.min(1, dt * 7);
+      w.el.style.opacity = w.op.toFixed(2);
+      w.el.style.zIndex = Math.round(y);   // the same scale as the buildings' z-index: in front of a house, or hidden behind it
     }
   }
 
