@@ -52,7 +52,7 @@
         if (shown.has(key)) continue;
         const im = new Image(); im.draggable = false; im.alt = ''; im.decoding = 'async';
         im.style.cssText = 'left:' + (c * TILE / W * 100) + '%;top:' + (r * TILE / H * 100) + '%;width:' + (TILE / W * 100 + .02) + '%;height:' + (TILE / H * 100 + .03) + '%';
-        im.src = 'art/rg/t-' + key + '.jpg?v=41';
+        im.src = 'art/rg/t-' + key + '.jpg?v=42';
         $('rtiles').appendChild(im); shown.set(key, im);
       }
     }
@@ -71,7 +71,7 @@
     for (const n of D.REGION) {
       const info = G.placeInfo(n.id), away = s.region.marches.some(m => m.node === n.id);
       const mine = n.kind === 'site' && Object.keys(D.TOWNS).some(k => D.TOWNS[k].site === n.id && s.towns[k]);   // a settlement you founded
-      html += '<button class="rnode ' + n.kind + (info.held ? ' held' : '') + (mine ? ' mine' : '') + (node === n.id ? ' on' : '') + (away ? ' busy' : '') + '" data-rnode="' + n.id + '" style="' + pos(n.x, n.y) + '">' + svg(mine ? 'home' : n.kind) + '<b>' + t(n.id) + '</b></button>';
+      html += '<button class="rnode ' + n.kind + (info.held ? ' held' : '') + (info.owner && info.owner !== 'me' ? ' theirs' : '') + (mine ? ' mine' : '') + (node === n.id ? ' on' : '') + (away ? ' busy' : '') + '" data-rnode="' + n.id + '" style="' + pos(n.x, n.y) + '">' + svg(mine ? 'home' : n.kind) + '<b>' + t(n.id) + '</b></button>';
     }
     for (const b of D.BOTS) {
       const away = s.region.marches.some(m => m.node === b.id), bn = G.botNow(b.id);
@@ -97,9 +97,11 @@
     if (bot && bn.shieldUntil > now) html += '<p class="why">' + t('shield') + ' <span data-until="' + bn.shieldUntil + '">' + clock(bn.shieldUntil - now) + '</span></p>';
     if (n.sea && s.lv.pyard < 1) html += '<p class="why">' + t('needShips') + '</p>';
     const town = n.kind === 'site' ? Object.keys(D.TOWNS).find(k => D.TOWNS[k].site === n.id) : null;
-    if (town && s.towns[town]) html += '<p class="verdict win">' + t('yourTown') + '</p><button class="go" data-rtown="' + town + '">' + t('enterPort') + '</button>';
-    else if (town) { const c = G.canFound(town); html += '<p class="desc">' + t('foundSub') + '</p><h3><span>' + t('cost') + '</span></h3><div class="cost">' + V.costRow(D.TOWNS[town].cost, s) + '</div><button class="go" data-rfound="' + town + '"' + (c.ok ? '' : ' disabled') + '>' + t('foundPort') + '</button>' + (c.ok ? '' : '<p class="why">' + t(c.why, c) + '</p>'); }
+    if (town && s.towns[town]) html += '<p class="verdict win">' + t('yourTown') + '</p><button class="go" data-rtown="' + town + '">' + t('enterTown') + '</button>';
+    else if (town) { const c = G.canFound(town); html += '<p class="desc">' + t(D.TOWNS[town].sub) + '</p><h3><span>' + t('cost') + '</span></h3><div class="cost">' + V.costRow(D.TOWNS[town].cost, s) + '</div><button class="go" data-rfound="' + town + '"' + (c.ok ? '' : ' disabled') + '>' + t('foundTown') + '</button>' + (c.ok ? '' : '<p class="why">' + t(c.why, c) + '</p>'); }
     else if (n.kind === 'site') html += '<p class="desc">' + t('siteSoon') + '</p><p class="why">' + t('siteNeed', { n: n.needHall + 1 }) + '</p>';
+    if (n.kind === 'fort' && info.owner && info.owner !== 'me') { const ob = D.BOTS.find(x => x.id === info.owner); html += '<p class="why">' + t('holds') + ' ' + ob.who + ' (' + ob.town + ')</p>'; }
+    if (n.kind === 'site') { /* nothing to attack here */ }
     else if (n.kind === 'fort' && info.held) html += '<p class="verdict win">' + t('held') + '</p><p class="desc">' + t('bonus') + ': ' + Object.keys(n.bonus).map(k => '+' + Math.round(n.bonus[k] * 100) + ' % ' + t('b_' + k)).join(', ') + '</p>';
     else {
       const here = G.campNow(node);
@@ -128,7 +130,7 @@
     for (const m of out) html += '<div class="prog"><i data-from="' + (m.left ? m.arriveAt : m.startAt) + '" data-to="' + (m.left ? m.backAt : m.arriveAt) + '"></i><b>' + (m.left ? t('returning') : t('marching')) + ' · <span data-until="' + (m.left ? m.backAt : m.arriveAt) + '">' + clock((m.left ? m.backAt : m.arriveAt) - now) + '</span></b></div>';
     const top = el.scrollTop; el.innerHTML = html; el.hidden = false; el.scrollTop = top;
   }
-  const sign = () => { const s = G.state; return [node, JSON.stringify(s.army), s.region.marches.map(m => m.node + (m.left ? 'b' : 'a')).join(','), JSON.stringify(s.region.nodes)].join('|'); };
+  const sign = () => { const s = G.state; return [node, D.REGION.filter(n => n.kind === 'fort').map(n => G.placeInfo(n.id).owner || '-').join(''), JSON.stringify(s.army), s.region.marches.map(m => m.node + (m.left ? 'b' : 'a')).join(','), JSON.stringify(s.region.nodes)].join('|'); };
   function refresh(force) {
     if (root.hidden) return;
     drawNodes();
@@ -181,7 +183,7 @@
   setInterval(() => { if (!root.hidden && !document.hidden) refresh(); }, 500);
 
   window.VillageRegion = {
-    open() { root.hidden = false; if (!$('rlo').src) $('rlo').src = 'art/region-lo.jpg?v=41';   // the region picture is fetched only when the map is first opened
+    open() { root.hidden = false; if (!$('rlo').src) $('rlo').src = 'art/region-lo.jpg?v=42';   // the region picture is fetched only when the map is first opened
       $('rback').textContent = t('backHome'); $('rrank').textContent = t('rank'); panX = panY = 0; fit(); refresh(true); },
     refresh: () => refresh(true)
   };

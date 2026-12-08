@@ -5,18 +5,18 @@
   const D = window.VillageData, G = window.Village.create(demo ? { memory: true, demo } : {}), ART = window.VillageArt || {};
   const W = (ART.size || [1536, 1024])[0], H = (ART.size || [1536, 1024])[1];
   /* which settlement this page shows: the village, or (with ?town=port) the harbour; index.html swaps the pictures to match */
-  const TOWN = window.TOWN === 'port' && G.state.towns.port ? 'port' : 'home', DIR = TOWN === 'port' ? 'art/port/b/' : 'art/b/', DIR1 = TOWN === 'port' ? 'art/port/b1/' : 'art/b1/';
+  const TOWN = D.TOWNS[window.TOWN] && G.state.towns[window.TOWN] ? window.TOWN : 'home', ADIR = TOWN === 'home' ? 'art/' : 'art/' + TOWN + '/', DIR = ADIR + 'b/', DIR1 = ADIR + 'b1/';
   /* Building pictures exist twice: normal (b1/) and double resolution (b/). The sharp ones are four times heavier, so they
      are fetched only when the screen can show the difference (a retina screen, or zooming in). Outlines (-m.png) are shared. */
   let sharp = false;
   const sharpOnes = new Set(), fetching = new Set();   // building pictures already swapped to the sharp version / on their way
-  if (window.TOWN === 'port' && TOWN !== 'port') { const q = new URLSearchParams(location.search); q.delete('town'); location.replace(location.pathname + (q.toString() ? '?' + q : '')); }
-  const MINE = D.ORDER.filter(id => G.townOf(id) === TOWN), HALL = TOWN === 'port' ? 'phall' : 'hall', MAXZOOM = TOWN === 'port' ? 2.2 : 3;
+  if (window.TOWN !== 'home' && TOWN === 'home') { const q = new URLSearchParams(location.search); q.delete('town'); location.replace(location.pathname + (q.toString() ? '?' + q : '')); }
+  const MINE = D.ORDER.filter(id => G.townOf(id) === TOWN), HALL = TOWN === 'home' ? 'hall' : D.TOWNS[TOWN].hall, MAXZOOM = TOWN === 'home' ? 3 : 2.2;
   const townJob = () => G.townJob(TOWN);
   const $ = id => document.getElementById(id);
   let lang = G.state.lang || ((navigator.language || 'en').toLowerCase().startsWith('cs') ? 'cs' : 'en');
-  let open = null, toastTimer = 0, sig = '', scale = 1, zoom = innerHeight > innerWidth ? 1 : window.TOWN === 'port' ? 1.15 : 1.5, panX = 0,   /* a phone held upright already sees the map large */ panY = 0, drag = null;
-  const ARTV = '?v=41', touches = new Map();   // ARTV: bump when pictures change so browsers fetch the new ones
+  let open = null, toastTimer = 0, sig = '', scale = 1, zoom = innerHeight > innerWidth ? 1 : window.TOWN !== 'home' ? 1.15 : 1.5, panX = 0,   /* a phone held upright already sees the map large */ panY = 0, drag = null;
+  const ARTV = '?v=42', touches = new Map();   // ARTV: bump when pictures change so browsers fetch the new ones
   let lastBuildings = '';
   let viewed = false;
   const shown = {};   // which picture each plot showed last time, so only a newly finished building fades in
@@ -54,7 +54,7 @@
     if (panX === 0 && panY === 0) {
       const v = (new URLSearchParams(location.search).get('view') || '').split(',').map(Number);   // ?view=x,y,zoom opens the map at a given spot
       if (v.length === 3 && v.every(Number.isFinite) && !viewed) { viewed = true; zoom = Math.min(MAXZOOM, Math.max(1, v[2])); scale = Math.max(vw / W, vh / H) * zoom; map.style.width = W * scale + 'px'; map.style.height = H * scale + 'px'; panX = vw / 2 - v[0] * scale; panY = vh / 2 - v[1] * scale; }
-      else if (TOWN === 'port') { panX = vw / 2 - W / 2 * scale; panY = vh / 2 - H * .45 * scale; }
+      else if (TOWN !== 'home') { panX = vw / 2 - W / 2 * scale; panY = vh / 2 - H * .45 * scale; }
       else { panX = vw / 2 - 760 * scale; panY = vh / 2 - 1000 * scale; }   // start over the old village by the river
     }
     move(0, 0);
@@ -74,7 +74,7 @@
   function sharpen() { sharp = true; if (!tilesDue) { tilesDue = true; requestAnimationFrame(groundTiles); } }
   /* The landscape is a light overview picture plus sharp squares (512 map units each) laid over it. Only the squares
      in view are fetched, so a phone never has to download or hold the whole painting. */
-  const TILE = 512, TDIR = TOWN === 'port' ? 'art/port/tiles' : 'art/tiles', tiles = new Map();   // tiles/ = double resolution, tiles1/ = normal
+  const TILE = 512, TDIR = ADIR + 'tiles', tiles = new Map();   // tiles/ = double resolution, tiles1/ = normal
   let tilesDue = false;
   function groundTiles() {
     tilesDue = false;
@@ -139,8 +139,8 @@
   /* ---------- hud ---------- */
   function hud() {
     const s = G.state, st = G.status();
-    $('vName').textContent = t(TOWN === 'port' ? 'portName' : 'village'); $('vLevel').textContent = t('level') + ' ' + (s.lv[HALL] + (TOWN === 'port' ? 0 : 1));
-    const tb = $('townBtn'); tb.hidden = !s.towns.port; tb.textContent = t(TOWN === 'port' ? 'toVillage' : 'toPort');
+    $('vName').textContent = t(TOWN === 'home' ? 'village' : D.TOWNS[TOWN].name); $('vLevel').textContent = t('level') + ' ' + (s.lv[HALL] + (TOWN === 'home' ? 1 : 0));
+    const tb = $('townBtn'), nx = nextTown(); tb.hidden = nx === TOWN; tb.textContent = '➜ ' + t(nx === 'home' ? 'village' : D.TOWNS[nx].name);
     $('res').innerHTML = D.RES.map(k => '<span class="' + (s.res[k] >= st.cap ? 'full' : '') + '" title="' + t(k) + ' · +' + num(st.rate[k]) + ' ' + t('perHour') + '">' + icon(k) + '<b>' + short(s.res[k]) + '</b><small>+' + short(st.rate[k]) + '</small></span>').join('') +
       '<span class="' + (st.mouths >= st.food ? 'full' : '') + '" title="' + t('food') + '">' + icon('food') + '<b>' + st.mouths + '</b><small>/ ' + st.food + '</small></span>' +
       '<span title="' + t('people') + '">' + icon('people') + '<b>' + Math.floor(s.people) + '</b><small>/ ' + st.beds + '</small></span>';
@@ -171,7 +171,9 @@
   }
   function eventBox() {
     const e = G.eventInfo(); if (!e) return;
-    $('sheet').innerHTML = '<button class="x" data-shut aria-label="close">✕</button><h2>' + t(e.id) + '</h2><p class="desc">' + t('ed_' + e.id.slice(2)) + '</p>' +
+    const bot = e.bot && D.BOTS.find(x => x.id === e.bot), pays = Object.keys(e.pay);
+    $('sheet').innerHTML = '<button class="x" data-shut aria-label="close">✕</button><h2>' + t(e.id) + '</h2><p class="desc">' + (bot ? bot.who + ' (' + bot.town + '): ' : '') + t('ed_' + e.id.slice(2)) + '</p>' +
+      (pays.length ? '<h3><span>' + t('youGive') + '</span></h3><div class="cost">' + costRow(e.pay, G.state) + '</div><h3><span>' + t('youGet') + '</span></h3>' : '') +
       (Object.keys(e.gain).length || e.people ? '<div class="cost gains">' + gainRow(e.gain) + (e.people ? '<span>' + icon('people') + '+' + e.people + '</span>' : '') + '</div>' : '') +
       '<p class="time">' + t('eventLeft') + ' <b data-until="' + e.until + '">' + clock(e.until - Date.now()) + '</b></p><button class="go" data-event>' + t('eventTake') + '</button>';
     $('modal').hidden = false;
@@ -197,6 +199,17 @@
     if (id === 'barracks') html += '<h3><span>' + t('raids') + '</span></h3><p class="desc">' + t('raidsOnMap') + '</p><button class="mini wide" data-region>' + t('openMap') + '</button>';
     return html;
   }
+  function researchHtml() {
+    const s = G.state, now = Date.now();
+    let html = '<h3><span>' + t('research') + '</span></h3>';
+    if (s.study) html += '<div class="prog"><i data-from="' + s.study.startAt + '" data-to="' + s.study.endAt + '"></i><b>' + t(s.study.id) + ' ' + s.study.to + ' · <span data-until="' + s.study.endAt + '">' + clock(s.study.endAt - now) + '</span></b></div>';
+    for (const id of Object.keys(D.RESEARCH)) {
+      const i = G.techInfo(id), max = i.why === 'maxed';
+      html += '<div class="unit"><div><b>' + t(id) + ' <em>' + i.level + '</em></b><span>+' + i.now + ' %' + (max ? '' : ' → <i class="up">+' + i.next + ' %</i>') + ' ' + t('rd_' + id.slice(2)) + (max ? '' : '<br>' + dur(i.secs) + ' · ' + Object.keys(i.cost).map(r => icon(r) + num(i.cost[r])).join(' ')) + '</span></div>' +
+        '<button class="mini" data-study="' + id + '"' + (i.ok ? '' : ' disabled') + '>' + (max ? t('maxed') : i.why === 'needSmithy' ? t('needSmithy', i) : i.why === 'studying' ? t('studying') : t('study')) + '</button></div>';
+    }
+    return html;
+  }
   function tradeHtml() {
     const s = G.state, lot = G.tradeLot(), get = Math.round(lot * G.tradeRate(s.lv.market));
     let html = '<h3><span>' + t('trade') + '</span></h3>';
@@ -220,6 +233,7 @@
     else html += '<button class="go" data-up="' + id + '"' + (chk.ok ? '' : ' disabled') + '>' + (max ? t('maxed') : lv ? t('upgrade') : t('build')) + '</button>' + (!chk.ok && !max ? '<p class="why">' + t(chk.why, chk) + '</p>' : '');
     if (lv > 0 && unitsOf(id).length) html += armyHtml(id);
     if (lv > 0 && id === 'market') html += tradeHtml();
+    if (lv > 0 && id === 'smithy') html += researchHtml();
     const top = el.scrollTop; el.innerHTML = html; el.hidden = false; el.scrollTop = top;
   }
   function drawList() {
@@ -244,9 +258,13 @@
   }
   function reportBox(n) {
     const lost = Object.keys(n.lost), loot = Object.keys(n.loot).filter(k => n.loot[k] > 0);
-    if (n.kind === 'defence') {
+    if (n.kind === 'defence' || n.kind === 'siege') {
       const b = D.BOTS.find(x => x.id === n.bot);
-      $('sheet').innerHTML = '<h2>' + t('raided') + '</h2><p class="desc">' + t('attacker') + ': ' + b.who + ' (' + b.town + ') · ' + t('att') + ' ' + num(n.attack) + ' / ' + t('def') + ' ' + num(n.defence) + '</p>' +
+      if (n.kind === 'siege') {
+        $('sheet').innerHTML = '<h2>' + t('siegeT') + '</h2><p class="desc">' + t(n.node) + ' · ' + t('attacker') + ': ' + b.who + ' (' + b.town + ') · ' + t('att') + ' ' + num(n.attack) + ' / ' + t('def') + ' ' + num(n.defence) + '</p><p class="verdict ' + (n.win ? 'win' : 'lose') + '">' + t(n.win ? 'siegeHeld' : 'siegeLost') + '</p><button class="go" data-shut>' + t('ok') + '</button>';
+        $('modal').hidden = false; render(); if (window.VillageRegion) window.VillageRegion.refresh(); return;
+      }
+      $('sheet').innerHTML = '<h2>' + t(n.revenge ? 'revengeT' : 'raided') + '</h2><p class="desc">' + t('attacker') + ': ' + b.who + ' (' + b.town + ') · ' + t('att') + ' ' + num(n.attack) + ' / ' + t('def') + ' ' + num(n.defence) + '</p>' +
         '<p class="verdict ' + (n.win ? 'win' : 'lose') + '">' + (n.win ? t('heldOff') : t('plundered')) + '</p>' +
         (n.win ? '' : '<h3><span>' + t('stolen') + '</span></h3><div class="cost gains">' + (loot.length ? loot.map(k => '<span>' + icon(k) + '−' + num(n.loot[k]) + '</span>').join('') : t('nothing')) + '</div>') +
         '<h3><span>' + t('losses') + '</span></h3><p class="desc">' + (lost.length ? lost.map(k => n.lost[k] + '× ' + t('u_' + k)).join(', ') : t('noLoss')) + '</p><button class="go" data-shut>' + t('ok') + '</button>';
@@ -272,7 +290,7 @@
   }
 
   /* ---------- loop ---------- */
-  const sign = () => { const s = G.state; return [lang, open, JSON.stringify(s.army), s.train.length, s.region.marches.length, open ? Object.keys(D.UNITS).map(k => G.canRecruit(k).ok ? 1 : 0).join('') + G.powerOf(s.army) + (open === 'market' ? D.RES.map(k => s.res[k] >= G.tradeLot() ? 1 : 0).join('') : '') : '', JSON.stringify(s.lv), s.job && s.job.id, JSON.stringify(s.jobs), JSON.stringify(s.towns), s.task, D.ORDER.map(id => G.check(id).ok ? 1 : 0).join('')].join('|'); };
+  const sign = () => { const s = G.state; return [lang, open, JSON.stringify(s.army), s.train.length, s.region.marches.length, open ? Object.keys(D.UNITS).map(k => G.canRecruit(k).ok ? 1 : 0).join('') + G.powerOf(s.army) + (open === 'market' ? D.RES.map(k => s.res[k] >= G.tradeLot() ? 1 : 0).join('') : '') : '', JSON.stringify(s.lv), JSON.stringify(s.tech), s.study && s.study.id, open === 'smithy' ? Object.keys(D.RESEARCH).map(id => G.techInfo(id).ok ? 1 : 0).join('') : '', s.job && s.job.id, JSON.stringify(s.jobs), JSON.stringify(s.towns), s.task, D.ORDER.map(id => G.check(id).ok ? 1 : 0).join('')].join('|'); };
   function render() { hud(); drawMap(); drawPanel(); sig = sign(); $('listBtn').textContent = t('buildings'); $('regionBtn').textContent = t('region'); document.documentElement.lang = lang; }
   function tick() {
     if (document.hidden) return;
@@ -309,14 +327,15 @@
   stage.addEventListener('dblclick', e => zoomAt(zoom > 1.6 ? 1 / zoom : 1.8, e.clientX, e.clientY));
   document.addEventListener('click', e => {
     if (drag && drag.moved > 6) return;
-    const el = e.target.closest('[data-open],[data-close],[data-up],[data-shut],[data-lang],[data-reset],[data-wipe],[data-rec],[data-region],[data-trade],[data-daily],[data-event],#task,#listBtn,#testBtn,#townBtn,#eventBtn');
+    const el = e.target.closest('[data-open],[data-close],[data-up],[data-shut],[data-lang],[data-reset],[data-wipe],[data-rec],[data-region],[data-trade],[data-daily],[data-event],[data-study],#task,#listBtn,#testBtn,#townBtn,#eventBtn');
     if (!el) { if (e.target === $('modal')) $('modal').hidden = true; return; }
     if (el.id === 'listBtn') { drawList(); return; }
     if (el.id === 'testBtn') { drawTest(); return; }
     if (el.id === 'eventBtn') { eventBox(); return; }
+    if (el.dataset.study) { const r = G.research(el.dataset.study); if (!r.ok) toast(t(r.why, r)); render(); return; }
     if ('daily' in el.dataset) { const r = G.claimDaily(); $('modal').hidden = true; if (r.ok) toast(t('claimed')); render(); return; }
-    if ('event' in el.dataset) { const r = G.takeEvent(); $('modal').hidden = true; if (r.ok) toast(t(r.event.id)); render(); return; }
-    if (el.id === 'townBtn') { goTown(TOWN === 'port' ? 'home' : 'port'); return; }
+    if ('event' in el.dataset) { const r = G.takeEvent(); if (!r.ok && r.why) { toast(t(r.why)); return; } $('modal').hidden = true; if (r.ok) toast(t(r.event.id)); render(); return; }
+    if (el.id === 'townBtn') { goTown(nextTown()); return; }
     if (el.dataset.rec) { const r = G.recruit(el.dataset.rec); if (!r.ok) toast(t(r.why, r)); render(); return; }
     if (el.dataset.trade) { const [a, b] = el.dataset.trade.split(':'), r = G.trade(a, b); toast(r.ok ? t('tradeDone') : t(r.why, r)); render(); return; }
     if ('region' in el.dataset) { if (window.VillageRegion) window.VillageRegion.open(); return; }
@@ -340,6 +359,8 @@
   document.addEventListener('visibilitychange', () => { if (document.hidden) G.save(); else { G.sync(); render(); } });
   window.addEventListener('pagehide', () => G.save());
 
+  /* the settlement the round button leads to: village -> harbour -> mountain town -> village, skipping ones not founded yet */
+  function nextTown() { const all = ['home'].concat(Object.keys(D.TOWNS).filter(k => G.state.towns[k])); return all[(all.indexOf(TOWN) + 1) % all.length]; }
   /* switch to another settlement: the same page with its pictures (the game itself is saved, so nothing is lost) */
   function goTown(town) { G.save(); const q = new URLSearchParams(location.search); if (town === 'home') q.delete('town'); else q.set('town', town); q.delete('view'); location.href = location.pathname + (q.toString() ? '?' + q : ''); }
   window.VillageGame = { G, t, num, icon, clock, dur, toast, render, goTown, costRow, TOWN };   // shared with region.js

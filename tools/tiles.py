@@ -11,7 +11,8 @@ sys.path.insert(0, os.path.dirname(__file__))
 import imgtool
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SQ = 1024
-for d, small in ((ROOT + '/art', 'base-1x.jpg'), (ROOT + '/art/port', 'base-1x.jpg')):
+for d, small in ((ROOT + '/art', 'base-1x.jpg'), (ROOT + '/art/port', 'base-1x.jpg'), (ROOT + '/art/mount', 'base-1x.jpg')):
+    if not os.path.exists(d + '/base.jpg'): continue
     w, h, rows = imgtool.load(d + '/base.jpg')
     assert w % SQ == 0 and h % SQ == 0, (w, h)
     os.makedirs(d + '/tiles', exist_ok=True)

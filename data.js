@@ -31,25 +31,37 @@
     pware: { town: 'port', cost: { wood: 300, stone: 220 }, secs: 40, max: 20 },
     ptrade: { town: 'port', cost: { wood: 260, stone: 180, silver: 160 }, secs: 45, makes: 'silver', out: 150, workers: 2, max: 20 },
     pyard: { town: 'port', cost: { wood: 500, stone: 200, silver: 200 }, secs: 60, workers: 2, max: 20, needHall: 1 },
-    plight: { town: 'port', cost: { wood: 150, stone: 400, silver: 150 }, secs: 50, max: 20, needHall: 2 }
+    plight: { town: 'port', cost: { wood: 150, stone: 400, silver: 150 }, secs: 50, max: 20, needHall: 2 },
+    /* the mountain town (third settlement, `town: 'mount'`) */
+    mhall: { town: 'mount', cost: { wood: 900, stone: 900, silver: 600 }, secs: 90, max: 20 },
+    mmine: { town: 'mount', cost: { wood: 700, stone: 300, silver: 200 }, secs: 60, makes: 'stone', out: 320, workers: 3, max: 20 },
+    msmelt: { town: 'mount', cost: { wood: 600, stone: 700, silver: 300 }, secs: 70, makes: 'silver', out: 240, workers: 2, max: 20 },
+    mhouses: { town: 'mount', cost: { wood: 700, stone: 400 }, secs: 50, beds: 12, max: 20 },
+    mpasture: { town: 'mount', cost: { wood: 600, stone: 150 }, secs: 50, feeds: 22, workers: 1, max: 20 },
+    mtower: { town: 'mount', cost: { wood: 400, stone: 1200, silver: 400 }, secs: 80, max: 20, needHall: 1 },
+    mmonk: { town: 'mount', cost: { wood: 800, stone: 1000, silver: 900 }, secs: 100, workers: 1, max: 20, needHall: 2 }
   };
   const ORDER = ['sawmill', 'quarry', 'mine', 'houses', 'farm', 'fishery', 'hall', 'store', 'market', 'smithy', 'tavern', 'windmill', 'barracks', 'lodge', 'stables', 'vineyard', 'castle',
-    'phall', 'pdock', 'phouses', 'pware', 'ptrade', 'pyard', 'plight'];
+    'phall', 'pdock', 'phouses', 'pware', 'ptrade', 'pyard', 'plight',
+    'mhall', 'mmine', 'msmelt', 'mhouses', 'mpasture', 'mtower', 'mmonk'];
   /* settlements you can found: where on the region map, what it costs, which village level it needs */
-  const TOWNS = { port: { site: 's1', cost: { wood: 4000, stone: 4000, silver: 2500 }, needHall: 8 } };
+  const TOWNS = {   // hall = the building that runs it; name / sub = text keys
+    port: { site: 's1', hall: 'phall', name: 'portName', sub: 'foundSub', cost: { wood: 4000, stone: 4000, silver: 2500 }, needHall: 8 },
+    mount: { site: 's6', hall: 'mhall', name: 'mountName', sub: 'foundSubMount', cost: { wood: 20000, stone: 20000, silver: 15000 }, needHall: 13 }
+  };
   const RES = ['wood', 'stone', 'silver'];
 
   /* Soldiers: recruited from villagers in the building `at` once it reaches level `need`. Each eats like one villager.
      kind: inf (infantry, archers and rams attack as infantry) or cav. att = attack; dInf / dCav = defence against
      infantry / cavalry; carry = loot one soldier brings home. Own values, tuned for this game. */
   const UNITS = {
-    spear: { at: 'barracks', need: 1, kind: 'inf', att: 8, dInf: 14, dCav: 30, carry: 20, cost: { wood: 50, stone: 30, silver: 10 }, secs: 15 },
-    sword: { at: 'barracks', need: 3, kind: 'inf', att: 18, dInf: 34, dCav: 12, carry: 12, cost: { wood: 30, stone: 30, silver: 70 }, secs: 22 },
-    axe: { at: 'barracks', need: 5, kind: 'inf', att: 30, dInf: 8, dCav: 6, carry: 15, cost: { wood: 60, stone: 30, silver: 40 }, secs: 20 },
-    archer: { at: 'lodge', need: 1, kind: 'inf', att: 14, dInf: 30, dCav: 26, carry: 8, cost: { wood: 100, stone: 30, silver: 60 }, secs: 25 },
+    spear: { at: 'barracks', need: 1, kind: 'inf', att: 8, dInf: 14, dCav: 30, carry: 40, cost: { wood: 50, stone: 30, silver: 10 }, secs: 15 },
+    sword: { at: 'barracks', need: 3, kind: 'inf', att: 18, dInf: 34, dCav: 12, carry: 24, cost: { wood: 30, stone: 30, silver: 70 }, secs: 22 },
+    axe: { at: 'barracks', need: 5, kind: 'inf', att: 30, dInf: 8, dCav: 6, carry: 30, cost: { wood: 60, stone: 30, silver: 40 }, secs: 20 },
+    archer: { at: 'lodge', need: 1, kind: 'inf', att: 14, dInf: 30, dCav: 26, carry: 16, cost: { wood: 100, stone: 30, silver: 60 }, secs: 25 },
     scout: { at: 'stables', need: 1, kind: 'cav', att: 0, dInf: 1, dCav: 1, carry: 0, cost: { wood: 50, stone: 50, silver: 20 }, secs: 15 },
-    lcav: { at: 'stables', need: 3, kind: 'cav', att: 70, dInf: 18, dCav: 24, carry: 60, cost: { wood: 125, stone: 100, silver: 250 }, secs: 30 },
-    hcav: { at: 'stables', need: 10, kind: 'cav', att: 110, dInf: 90, dCav: 50, carry: 35, cost: { wood: 200, stone: 150, silver: 600 }, secs: 60 },
+    lcav: { at: 'stables', need: 3, kind: 'cav', att: 70, dInf: 18, dCav: 24, carry: 120, cost: { wood: 125, stone: 100, silver: 250 }, secs: 30 },
+    hcav: { at: 'stables', need: 10, kind: 'cav', att: 110, dInf: 90, dCav: 50, carry: 70, cost: { wood: 200, stone: 150, silver: 600 }, secs: 60 },
     ram: { at: 'smithy', need: 5, kind: 'inf', att: 4, dInf: 12, dCav: 20, carry: 0, ram: true, cost: { wood: 300, stone: 200, silver: 100 }, secs: 80 }
   };
   /* How fast each unit marches: time to a place = its `secs` × the slowest unit's factor. */
@@ -60,38 +72,38 @@
      fort: neutral stronghold; beat its garrison and it is yours and gives `bonus` (share added to that output).
      site: a place where a second settlement can be founded later. */
   const REGION = [
-    { id: 'c1', kind: 'camp', x: 1997, y: 1443, secs: 60, wall: 0, regen: 20, guard: { spear: 5 }, loot: { wood: 160, stone: 60, silver: 60 } },
-    { id: 'c2', kind: 'camp', x: 1704, y: 1401, secs: 180, wall: 1, regen: 45, guard: { spear: 14, archer: 6 }, loot: { wood: 400, stone: 400, silver: 250 } },
-    { id: 'c3', kind: 'camp', x: 2932, y: 1862, secs: 300, wall: 2, regen: 60, guard: { spear: 20, axe: 12, archer: 8 }, loot: { wood: 700, stone: 500, silver: 600 } },
-    { id: 'c4', kind: 'camp', x: 2883, y: 1247, secs: 600, wall: 4, regen: 120, guard: { spear: 25, sword: 25, archer: 14 }, loot: { wood: 900, stone: 1400, silver: 1500 } },
-    { id: 'c5', kind: 'camp', x: 2932, y: 1108, secs: 1800, wall: 8, regen: 240, guard: { spear: 60, sword: 50, archer: 40, lcav: 12 }, loot: { wood: 5000, stone: 5000, silver: 4000 } },
-    { id: 'c6', kind: 'camp', x: 2625, y: 1094, secs: 3600, wall: 14, regen: 480, guard: { spear: 150, sword: 140, archer: 110, hcav: 40 }, loot: { wood: 20000, stone: 20000, silver: 18000 } },
+    { id: 'c1', kind: 'camp', x: 1997, y: 1443, secs: 60, wall: 0, regen: 20, guard: { spear: 5 }, loot: { wood: 300, stone: 100, silver: 100 } },
+    { id: 'c2', kind: 'camp', x: 1704, y: 1401, secs: 180, wall: 1, regen: 45, guard: { spear: 14, archer: 6 }, loot: { wood: 800, stone: 800, silver: 500 } },
+    { id: 'c3', kind: 'camp', x: 2932, y: 1862, secs: 300, wall: 2, regen: 60, guard: { spear: 20, axe: 12, archer: 8 }, loot: { wood: 1400, stone: 1000, silver: 1200 } },
+    { id: 'c4', kind: 'camp', x: 2883, y: 1247, secs: 600, wall: 4, regen: 120, guard: { spear: 25, sword: 25, archer: 14 }, loot: { wood: 1800, stone: 2800, silver: 3000 } },
+    { id: 'c5', kind: 'camp', x: 2932, y: 1108, secs: 1800, wall: 8, regen: 240, guard: { spear: 60, sword: 50, archer: 40, lcav: 12 }, loot: { wood: 10000, stone: 10000, silver: 8000 } },
+    { id: 'c6', kind: 'camp', x: 2625, y: 1094, secs: 3600, wall: 14, regen: 480, guard: { spear: 150, sword: 140, archer: 110, hcav: 40 }, loot: { wood: 40000, stone: 40000, silver: 36000 } },
     { id: 'f1', kind: 'fort', x: 2206, y: 1561, secs: 240, wall: 3, guard: { spear: 20, sword: 10, archer: 10 }, bonus: { silver: .1 } },
     { id: 'f2', kind: 'fort', x: 1711, y: 1129, secs: 480, wall: 5, guard: { archer: 40, sword: 20 }, bonus: { wood: .1 } },
     { id: 'f3', kind: 'fort', x: 2206, y: 1129, secs: 900, wall: 6, guard: { spear: 40, sword: 40, archer: 25 }, bonus: { stone: .15 } },
-    { id: 'c7', kind: 'camp', x: 3971, y: 1309, wall: 5, regen: 150, guard: { spear: 40, sword: 30, archer: 25 }, loot: { wood: 1500, stone: 2200, silver: 2000 } },
-    { id: 'c8', kind: 'camp', x: 4388, y: 2691, wall: 10, regen: 300, guard: { spear: 90, sword: 80, archer: 60, lcav: 25 }, loot: { wood: 8000, stone: 9000, silver: 7000 } },
-    { id: 'c9', kind: 'camp', x: 3313, y: 2538, wall: 3, regen: 90, guard: { spear: 30, axe: 20, archer: 15 }, loot: { wood: 1200, stone: 900, silver: 1100 } },
-    { id: 'c10', kind: 'camp', x: 1843, y: 2373, wall: 6, regen: 180, guard: { sword: 45, axe: 35, archer: 30 }, loot: { wood: 2500, stone: 1800, silver: 3500 } },
-    { id: 'c11', kind: 'camp', x: 2260, y: 2779, wall: 2, regen: 100, guard: { spear: 25, axe: 25, archer: 10 }, loot: { wood: 1400, stone: 700, silver: 1800 } },
-    { id: 'c12', kind: 'camp', x: 4454, y: 1199, wall: 4, regen: 240, guard: { axe: 60, lcav: 50 }, loot: { wood: 3000, stone: 2500, silver: 4500 } },
+    { id: 'c7', kind: 'camp', x: 3971, y: 1309, wall: 5, regen: 150, guard: { spear: 40, sword: 30, archer: 25 }, loot: { wood: 3000, stone: 4400, silver: 4000 } },
+    { id: 'c8', kind: 'camp', x: 4388, y: 2691, wall: 10, regen: 300, guard: { spear: 90, sword: 80, archer: 60, lcav: 25 }, loot: { wood: 16000, stone: 18000, silver: 14000 } },
+    { id: 'c9', kind: 'camp', x: 3313, y: 2538, wall: 3, regen: 90, guard: { spear: 30, axe: 20, archer: 15 }, loot: { wood: 2400, stone: 1800, silver: 2200 } },
+    { id: 'c10', kind: 'camp', x: 1843, y: 2373, wall: 6, regen: 180, guard: { sword: 45, axe: 35, archer: 30 }, loot: { wood: 5000, stone: 3600, silver: 7000 } },
+    { id: 'c11', kind: 'camp', x: 2260, y: 2779, wall: 2, regen: 100, guard: { spear: 25, axe: 25, archer: 10 }, loot: { wood: 1950, stone: 1000, silver: 2500 } },
+    { id: 'c12', kind: 'camp', x: 4454, y: 1199, wall: 4, regen: 240, guard: { axe: 60, lcav: 50 }, loot: { wood: 4200, stone: 3500, silver: 6300 } },
     { id: 'f4', kind: 'fort', x: 4015, y: 1638, wall: 7, guard: { spear: 60, sword: 50, archer: 40 }, bonus: { silver: .15 } },
     { id: 'f5', kind: 'fort', x: 4432, y: 1496, wall: 8, guard: { spear: 70, sword: 70, archer: 50, lcav: 10 }, bonus: { wood: .15 } },
     { id: 'f6', kind: 'fort', x: 4235, y: 2209, wall: 9, guard: { spear: 90, sword: 80, archer: 70 }, bonus: { stone: .2 } },
     { id: 'f7', kind: 'fort', x: 3445, y: 1259, wall: 10, guard: { sword: 90, archer: 90, hcav: 15 }, bonus: { silver: .2 } },
-    { id: 'c13', sea: true, kind: 'camp', x: 706, y: 1526, wall: 8, regen: 300, guard: { sword: 110, axe: 90, archer: 80 }, loot: { wood: 4000, stone: 14000, silver: 12000 } },
-    { id: 'c14', sea: true, kind: 'camp', x: 878, y: 2477, wall: 1, regen: 200, guard: { axe: 70, archer: 40 }, loot: { wood: 6000, stone: 1500, silver: 9000 } },
-    { id: 'c15', sea: true, kind: 'camp', x: 432, y: 216, wall: 6, regen: 280, guard: { axe: 140, sword: 60, archer: 50 }, loot: { wood: 7000, stone: 6000, silver: 11000 } },
-    { id: 'c16', kind: 'camp', x: 3499, y: 706, wall: 14, regen: 480, guard: { spear: 200, sword: 220, archer: 180, hcav: 60 }, loot: { wood: 20000, stone: 25000, silver: 40000 } },
-    { id: 'c17', kind: 'camp', x: 4320, y: 619, wall: 7, regen: 260, guard: { spear: 80, sword: 70, archer: 90 }, loot: { wood: 5000, stone: 9000, silver: 8000 } },
-    { id: 'c18', kind: 'camp', x: 4032, y: 864, wall: 5, regen: 220, guard: { spear: 70, axe: 60, archer: 40 }, loot: { wood: 3500, stone: 7000, silver: 5000 } },
+    { id: 'c13', sea: true, kind: 'camp', x: 706, y: 1526, wall: 8, regen: 300, guard: { sword: 110, axe: 90, archer: 80 }, loot: { wood: 5600, stone: 19600, silver: 16800 } },
+    { id: 'c14', sea: true, kind: 'camp', x: 878, y: 2477, wall: 1, regen: 200, guard: { axe: 70, archer: 40 }, loot: { wood: 8400, stone: 2100, silver: 12600 } },
+    { id: 'c15', sea: true, kind: 'camp', x: 432, y: 216, wall: 6, regen: 280, guard: { axe: 140, sword: 60, archer: 50 }, loot: { wood: 9800, stone: 8400, silver: 15400 } },
+    { id: 'c16', kind: 'camp', x: 3499, y: 706, wall: 14, regen: 480, guard: { spear: 200, sword: 220, archer: 180, hcav: 60 }, loot: { wood: 28000, stone: 35000, silver: 56000 } },
+    { id: 'c17', kind: 'camp', x: 4320, y: 619, wall: 7, regen: 260, guard: { spear: 80, sword: 70, archer: 90 }, loot: { wood: 7000, stone: 12600, silver: 11200 } },
+    { id: 'c18', kind: 'camp', x: 4032, y: 864, wall: 5, regen: 220, guard: { spear: 70, axe: 60, archer: 40 }, loot: { wood: 4900, stone: 9800, silver: 7000 } },
     { id: 'f8', sea: true, kind: 'fort', x: 274, y: 1763, wall: 12, guard: { spear: 120, sword: 110, archer: 120 }, bonus: { silver: .25 } },
     { id: 'f9', sea: true, kind: 'fort', x: 230, y: 2664, wall: 9, guard: { spear: 80, sword: 60, archer: 110 }, bonus: { wood: .2 } },
     { id: 'f10', kind: 'fort', x: 2117, y: 432, wall: 13, guard: { spear: 130, sword: 150, archer: 90 }, bonus: { stone: .3 } },
     { id: 'f11', kind: 'fort', x: 2808, y: 518, wall: 10, guard: { spear: 100, sword: 80, archer: 100 }, bonus: { silver: .2, wood: .1 } },
     { id: 'f12', kind: 'fort', x: 3859, y: 173, wall: 15, guard: { spear: 160, sword: 170, archer: 150, hcav: 30 }, bonus: { stone: .2, silver: .2 } },
     { id: 's5', sea: true, kind: 'site', x: 922, y: 1987, needHall: 16 },
-    { id: 's6', kind: 'site', x: 3139, y: 490, needHall: 18 },
+    { id: 's6', kind: 'site', x: 3139, y: 490, needHall: 13 },
     { id: 's4', kind: 'site', x: 2677, y: 2209, needHall: 14 },
     { id: 's1', kind: 'site', x: 1815, y: 1722, secs: 600, needHall: 8 },
     { id: 's2', kind: 'site', x: 2388, y: 1806, secs: 500, needHall: 10 },
@@ -193,8 +205,19 @@
     { id: 'e_timber', gain: { wood: 2.5 } },
     { id: 'e_stone', gain: { stone: 2.5 } },
     { id: 'e_caravan', gain: { wood: 1, stone: 1, silver: 1 } },
-    { id: 'e_ship', town: 'port', gain: { wood: 1.5, stone: 1.5, silver: 3 } }
+    { id: 'e_ship', town: 'port', gain: { wood: 1.5, stone: 1.5, silver: 3 } },
+    { id: 'e_offer', offer: true }   // a neighbour offers a swap: a tenth of your storage of one resource for more of another
   ];
+  /* Research in the smithy: one study at a time, up to level 10; a study cannot outrun the smithy's own level.
+     `per` = bonus per level (as a share); cost and time grow by half with every level. */
+  const RESEARCH = {
+    r_blades: { per: .04, cost: { wood: 120, stone: 80, silver: 220 }, secs: 150 },
+    r_armour: { per: .04, cost: { wood: 80, stone: 160, silver: 220 }, secs: 150 },
+    r_tools: { per: .03, cost: { wood: 200, stone: 200, silver: 150 }, secs: 180 },
+    r_carts: { per: .06, cost: { wood: 260, stone: 60, silver: 120 }, secs: 120 },
+    r_boots: { per: .03, cost: { wood: 100, stone: 60, silver: 180 }, secs: 120 },
+    r_masonry: { per: .03, cost: { wood: 150, stone: 300, silver: 150 }, secs: 180 }
+  };
   /* share of the storage each day of the daily-reward streak gives (wood and stone; silver gets 70 % of it) */
   const DAILY = [.08, .1, .12, .15, .18, .22, .4];
 
@@ -230,6 +253,9 @@
       locked: 'Odemkne se s úrovní osady {n}', needStore: 'Cena se nevejde do skladu – zvětši sklad nebo radnici',
       task: 'Úkol osady', taskDone: 'Splněno – vyzvednout', reward: 'Odměna', allTasks: 'Osada vzkvétá', allTasksSub: 'Všechny úkoly splněny',
       t_level1: 'Postav: {b}', t_level: '{b} na úroveň {n}', t_people: 'Měj {n} obyvatel', t_army: 'Měj {n} vojáků',
+      research: 'Výzkum', study: 'Zkoumat', studying: 'Zkoumá se', needSmithy: 'Kovárna na úroveň {n}', studyBusy: 'Kovárna už něco zkoumá',
+      r_blades: 'Kalené čepele', rd_blades: 'útok vojska', r_armour: 'Kroužková zbroj', rd_armour: 'obrana vojska', r_tools: 'Lepší nářadí', rd_tools: 'výroba dřeva, kamene a stříbra',
+      r_carts: 'Nákladní vozy', rd_carts: 'kořist, kterou vojsko unese', r_boots: 'Pevné boty', rd_boots: 'rychlost pochodu', r_masonry: 'Stavitelské umění', rd_masonry: 'rychlost stavby',
       t_forts1: 'Dobuď první tvrz', t_forts: 'Drž {n} tvrzí', t_town: 'Založ přístav', t_raid: 'Vyplen: {b}',
       daily: 'Denní odměna', dailySub: 'Den {n} ze 7. Přijď každý den, odměna roste; sedmý den je největší.', dailyTake: 'Vyzvednout', dailyDay: 'Den',
       event: 'Událost', eventTake: 'Přijmout', eventLeft: 'Nabídka platí ještě', boostOn: 'Běží',
@@ -241,6 +267,7 @@
       e_stone: 'Sesuv v lomu', ed_stone: 'Ve skále se uvolnila stěna a kámen leží připravený.',
       e_caravan: 'Kupecká karavana', ed_caravan: 'Kupci platí za nocleh zbožím.',
       e_ship: 'Loď v přístavu', ed_ship: 'V Tiché zátoce zakotvila kupecká koga s plným podpalubím.',
+      e_offer: 'Nabídka souseda', ed_offer: 'Soused nabízí výhodnou výměnu.', youGive: 'Dáš', youGet: 'Dostaneš', revengeT: 'Odveta!', siegeT: 'Útok na tvrz', siegeHeld: 'Tvrz ubráněna', siegeLost: 'Tvrz padla', holds: 'Drží ji',
       b_prod: 'výroba', b_grow: 'příchod lidí', settlers: 'noví obyvatelé',
       buildings: 'Budovy', empty: 'Volná parcela', away: 'Zatímco jsi byl pryč', awaySub: 'Osada pracovala {t}', ok: 'Pokračovat',
       shortHands: 'Chybí pracovníci – výroba běží na {p} %', reset: 'Začít znovu', resetAsk: 'Opravdu smazat celou osadu?', yes: 'Smazat', no: 'Zpět',
@@ -256,6 +283,11 @@
       region: 'Mapa kraje', backHome: 'Zpět do osady', camp: 'Tábor', fort: 'Pevnost', site: 'Místo pro sídlo', held: 'Je tvoje', unknown: 'Posádka neznámá – pošli zvěda',
       scoutIt: 'Vyslat zvěda', attack: 'Zaútočit', pickArmy: 'Koho poslat', all: 'Vše', none: 'Nikoho', travel: 'Cesta tam', lootNow: 'Kořist', regrow: 'obnoví se za',
       bonus: 'Bonus za držení', b_wood: 'dřevo', b_stone: 'kámen', b_silver: 'stříbro', siteSoon: 'Tady půjde založit nové sídlo. Připravujeme.',
+      mhall: 'Horská rychta', mmine: 'Kamenný důl', msmelt: 'Stříbrná huť', mhouses: 'Horské chalupy', mpasture: 'Salaš', mtower: 'Strážní věž', mmonk: 'Klášter',
+      d_mhall: 'Řídí horské město. Každá úroveň dovolí stavět jeho budovy o dvě úrovně výš a zrychluje stavbu.', d_mmine: 'Ve skále se láme nejlepší kámen v kraji.', d_msmelt: 'Taví rudu z okolních štol na čisté stříbro.',
+      d_mhouses: 'Dřevěné chalupy pro horníky a pastevce. Víc lůžek znamená víc lidí.', d_mpasture: 'Ovce, krávy a sýr z horských luk nakrmí další obyvatele i vojáky.', d_mtower: 'Hlídá průsmyky. Kdo chce přepadnout vesnici, je vidět zdaleka: obrana říše roste.', d_mmonk: 'Mniši opisují knihy a radí kovářům. Výzkum v kovárně jde rychleji.',
+      mountName: 'Skryté údolí', foundSubMount: 'Třetí osada tvé říše: kámen a stříbro z hor, pastviny, strážní věž a klášter, který urychlí výzkum.', toTown: 'Do osady', foundTown: 'Založit osadu', enterTown: 'Vstoupit do osady', needTownHall: 'Nejdřív zvyš správu této osady', needHomeHall2: 'Správa osady nemůže být výš než radnice ve vesnici',
+      fx_guard: 'Obrana říše', fx_study: 'Rychlost výzkumu',
       phall: 'Přístavní správa', pdock: 'Rybářské molo', phouses: 'Rybářské domky', pware: 'Přístavní sklad', ptrade: 'Obchodní stanice', pyard: 'Loděnice', plight: 'Maják',
       d_phall: 'Řídí přístav. Každá úroveň dovolí stavět ostatní přístavní budovy o dvě úrovně výš a zrychluje stavbu.', d_pdock: 'Rybáři z mola nakrmí další obyvatele i vojáky celé říše.', d_phouses: 'Domky pro rybáře a námořníky. Víc lůžek znamená víc lidí.',
       d_pware: 'Zboží z lodí se skládá tady. Zvětšuje sklady celé říše.', d_ptrade: 'Kupci vykupují zboží z lodí. Přináší stříbro.', d_pyard: 'Staví lodě. Bez loděnice se vojsko nedostane na ostrovy; vyšší úroveň zrychluje plavbu.', d_plight: 'Bezpečně navádí kupecké lodě. Obchodní stanice díky němu vydělá víc.',
@@ -300,6 +332,9 @@
       locked: 'Unlocks at village level {n}', needStore: 'The cost exceeds your storage – enlarge the storehouse or town hall',
       task: 'Village task', taskDone: 'Done – collect', reward: 'Reward', allTasks: 'The village thrives', allTasksSub: 'All tasks complete',
       t_level1: 'Build: {b}', t_level: '{b} to level {n}', t_people: 'Reach {n} villagers', t_army: 'Have {n} soldiers',
+      research: 'Research', study: 'Study', studying: 'Studying', needSmithy: 'Smithy to level {n}', studyBusy: 'The smithy is already studying',
+      r_blades: 'Tempered blades', rd_blades: 'army attack', r_armour: 'Mail armour', rd_armour: 'army defence', r_tools: 'Better tools', rd_tools: 'wood, stone and silver output',
+      r_carts: 'Supply wagons', rd_carts: 'loot the army can carry', r_boots: 'Sturdy boots', rd_boots: 'marching speed', r_masonry: 'Masonry', rd_masonry: 'building speed',
       t_forts1: 'Capture your first stronghold', t_forts: 'Hold {n} strongholds', t_town: 'Found the harbour', t_raid: 'Plunder: {b}',
       daily: 'Daily reward', dailySub: 'Day {n} of 7. Come back every day, the reward grows; day seven is the biggest.', dailyTake: 'Collect', dailyDay: 'Day',
       event: 'Event', eventTake: 'Accept', eventLeft: 'Offer lasts', boostOn: 'Active',
@@ -311,6 +346,7 @@
       e_stone: 'Rockslide in the quarry', ed_stone: 'A face of the rock came loose and the stone lies ready.',
       e_caravan: 'Merchant caravan', ed_caravan: 'The merchants pay for their lodging in goods.',
       e_ship: 'A ship in the harbour', ed_ship: 'A merchant cog with a full hold has anchored in Quiet Bay.',
+      e_offer: 'A neighbour’s offer', ed_offer: 'A neighbour offers a good swap.', youGive: 'You give', youGet: 'You get', revengeT: 'Revenge!', siegeT: 'Attack on a stronghold', siegeHeld: 'Stronghold held', siegeLost: 'Stronghold lost', holds: 'Held by',
       b_prod: 'output', b_grow: 'settlers', settlers: 'new villagers',
       buildings: 'Buildings', empty: 'Empty plot', away: 'While you were away', awaySub: 'The village worked for {t}', ok: 'Continue',
       shortHands: 'Short of workers – output at {p}%', reset: 'Start over', resetAsk: 'Really erase the whole village?', yes: 'Erase', no: 'Back',
@@ -326,6 +362,11 @@
       region: 'Region map', backHome: 'Back to the village', camp: 'Camp', fort: 'Stronghold', site: 'Settlement site', held: 'Yours', unknown: 'Garrison unknown – send a scout',
       scoutIt: 'Send a scout', attack: 'Attack', pickArmy: 'Who to send', all: 'All', none: 'None', travel: 'Travel time', lootNow: 'Loot', regrow: 'regrows in',
       bonus: 'Bonus while held', b_wood: 'wood', b_stone: 'stone', b_silver: 'silver', siteSoon: 'A new settlement can be founded here. Coming soon.',
+      mhall: 'Mountain Reeve', mmine: 'Stone Mine', msmelt: 'Silver Smelter', mhouses: 'Mountain Chalets', mpasture: 'Alpine Dairy', mtower: 'Watchtower', mmonk: 'Monastery',
+      d_mhall: 'Runs the mountain town. Each level lets its buildings rise two levels higher and speeds up building.', d_mmine: 'The best stone in the region is quarried from this rock.', d_msmelt: 'Smelts ore from the surrounding adits into pure silver.',
+      d_mhouses: 'Timber chalets for miners and herdsmen. More beds, more people.', d_mpasture: 'Sheep, cows and cheese from the high meadows feed more villagers and soldiers.', d_mtower: 'Watches the passes. Raiders are seen from afar: the defence of your realm grows.', d_mmonk: 'Monks copy books and advise the smiths. Research in the smithy goes faster.',
+      mountName: 'Hidden Valley', foundSubMount: 'The third settlement of your realm: stone and silver from the mountains, pastures, a watchtower and a monastery that speeds up research.', toTown: 'To settlement', foundTown: 'Found the settlement', enterTown: 'Enter the settlement', needTownHall: 'Raise this settlement’s hall first', needHomeHall2: 'A settlement’s hall cannot outrank the village hall',
+      fx_guard: 'Realm defence', fx_study: 'Research speed',
       phall: 'Harbour Office', pdock: 'Fishing Jetty', phouses: 'Fishermen’s Cottages', pware: 'Harbour Warehouse', ptrade: 'Trading Post', pyard: 'Shipyard', plight: 'Lighthouse',
       d_phall: 'Runs the harbour. Each level lets the other harbour buildings rise two levels higher and speeds up building.', d_pdock: 'Fishermen from the jetty feed more villagers and soldiers across your realm.', d_phouses: 'Homes for fishermen and sailors. More beds, more people.',
       d_pware: 'Goods from the ships are stacked here. Enlarges the storage of your whole realm.', d_ptrade: 'Merchants buy up goods from the ships. Brings silver.', d_pyard: 'Builds ships. Without it your army cannot reach the islands; higher levels sail faster.', d_plight: 'Guides merchant ships in safely. The trading post earns more.',
@@ -341,5 +382,5 @@
     }
   };
 
-  window.VillageData = Object.freeze({ BUILDINGS, ORDER, RES, TASKS, TEXT, UNITS, SPEED, REGION, HOME, BOTS, MOODS, REGION_SIZE, TOWNS, EVENTS, DAILY });
+  window.VillageData = Object.freeze({ BUILDINGS, ORDER, RES, TASKS, TEXT, UNITS, SPEED, REGION, HOME, BOTS, MOODS, REGION_SIZE, TOWNS, EVENTS, DAILY, RESEARCH });
 })();
