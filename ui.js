@@ -16,7 +16,7 @@
   const $ = id => document.getElementById(id);
   let lang = G.state.lang || ((navigator.language || 'en').toLowerCase().startsWith('cs') ? 'cs' : 'en');
   let open = null, toastTimer = 0, sig = '', scale = 1, zoom = innerHeight > innerWidth ? 1 : window.TOWN === 'port' ? 1.15 : 1.5, panX = 0,   /* a phone held upright already sees the map large */ panY = 0, drag = null;
-  const ARTV = '?v=40', touches = new Map();   // ARTV: bump when pictures change so browsers fetch the new ones
+  const ARTV = '?v=41', touches = new Map();   // ARTV: bump when pictures change so browsers fetch the new ones
   let lastBuildings = '';
   let viewed = false;
   const shown = {};   // which picture each plot showed last time, so only a newly finished building fades in
@@ -147,13 +147,34 @@
     const task = G.taskInfo(), el = $('task');
     if (!task) el.innerHTML = icon('crest', 'big') + '<div><small>' + t('task') + '</small><b>' + t('allTasks') + '</b><span>' + t('allTasksSub') + '</span></div>';
     else {
-      const label = task.kind === 'people' ? t('t_people', { n: task.n }) : task.kind === 'army' ? t('t_army', { n: task.n }) : task.n === 1 ? t('t_level1', { b: t(task.what) }) : t('t_level', { b: t(task.what), n: task.n });
+      const label = task.kind === 'people' ? t('t_people', { n: task.n }) : task.kind === 'army' ? t('t_army', { n: task.n }) : task.kind === 'forts' ? t(task.n === 1 ? 't_forts1' : 't_forts', { n: task.n }) : task.kind === 'town' ? t('t_town')
+        : task.kind === 'raid' ? t('t_raid', { b: t(task.what) }) : task.n === 1 ? t('t_level1', { b: t(task.what) }) : t('t_level', { b: t(task.what), n: task.n });
       el.innerHTML = icon('hammer', 'big') + '<div><small>' + (task.done ? t('taskDone') : t('task')) + '</small><b>' + label + '</b><span class="rew">' + Object.keys(task.reward).map(k => icon(k) + '+' + num(task.reward[k])).join(' ') + '</span></div>';
       el.classList.toggle('done', task.done);
-      el.dataset.what = task.kind === 'level' ? task.what : task.kind === 'army' ? 'barracks' : 'houses';
+      el.dataset.what = task.kind === 'level' ? task.what : task.kind === 'army' ? 'barracks' : task.kind === 'people' ? 'houses' : 'region';   // where a tap on the task leads
     }
     const warn = st.eff < 1 ? t('shortHands', { p: Math.round(st.eff * 100) }) : '';
     $('warn').textContent = warn; $('warn').hidden = !warn;
+    const ev = G.eventInfo(), eb = $('eventBtn'), bo = G.boost, bb = $('boost');
+    eb.hidden = !ev; if (ev) eb.textContent = '✦ ' + t(ev.id);
+    bb.hidden = !bo; if (bo) bb.innerHTML = t(bo.id) + ' · +' + Math.round((bo.mult - 1) * 100) + ' % ' + t('b_' + bo.kind) + ' · <span data-until="' + bo.until + '">' + clock(bo.until - Date.now()) + '</span>';
+  }
+  /* ---------- daily reward and events ---------- */
+  let dailySeen = false;
+  const gainRow = g => Object.keys(g).filter(k => g[k] > 0).map(k => '<span>' + icon(k) + '+' + num(g[k]) + '</span>').join('');
+  function dailyBox() {
+    const d = G.dailyInfo(); dailySeen = true;
+    $('sheet').innerHTML = '<h2>' + t('daily') + '</h2><p class="desc">' + t('dailySub', { n: d.streak }) + '</p><div class="days">' +
+      D.DAILY.map((_, i) => '<i class="' + (i + 1 < d.streak ? 'had' : i + 1 === d.streak ? 'now' : '') + '">' + (i + 1) + '</i>').join('') + '</div>' +
+      '<div class="cost gains">' + gainRow(d.reward) + '</div><button class="go" data-daily>' + t('dailyTake') + '</button>';
+    $('modal').hidden = false;
+  }
+  function eventBox() {
+    const e = G.eventInfo(); if (!e) return;
+    $('sheet').innerHTML = '<button class="x" data-shut aria-label="close">✕</button><h2>' + t(e.id) + '</h2><p class="desc">' + t('ed_' + e.id.slice(2)) + '</p>' +
+      (Object.keys(e.gain).length || e.people ? '<div class="cost gains">' + gainRow(e.gain) + (e.people ? '<span>' + icon('people') + '+' + e.people + '</span>' : '') + '</div>' : '') +
+      '<p class="time">' + t('eventLeft') + ' <b data-until="' + e.until + '">' + clock(e.until - Date.now()) + '</b></p><button class="go" data-event>' + t('eventTake') + '</button>';
+    $('modal').hidden = false;
   }
 
   /* ---------- building panel ---------- */
@@ -258,6 +279,7 @@
     const finished = G.sync();
     for (const f of finished) toast(t('done', { b: t(f.id), l: t('level') + ' ' + f.level }));
     for (const n of G.news()) reportBox(n);
+    if (!dailySeen && $('modal').hidden && G.dailyInfo().available) dailyBox();   // once a day, after any other message has been closed
     hud();
     const now = Date.now();
     document.querySelectorAll('[data-until]').forEach(el => { el.textContent = clock(Number(el.dataset.until) - now); });
@@ -287,10 +309,13 @@
   stage.addEventListener('dblclick', e => zoomAt(zoom > 1.6 ? 1 / zoom : 1.8, e.clientX, e.clientY));
   document.addEventListener('click', e => {
     if (drag && drag.moved > 6) return;
-    const el = e.target.closest('[data-open],[data-close],[data-up],[data-shut],[data-lang],[data-reset],[data-wipe],[data-rec],[data-region],[data-trade],#task,#listBtn,#testBtn,#townBtn');
+    const el = e.target.closest('[data-open],[data-close],[data-up],[data-shut],[data-lang],[data-reset],[data-wipe],[data-rec],[data-region],[data-trade],[data-daily],[data-event],#task,#listBtn,#testBtn,#townBtn,#eventBtn');
     if (!el) { if (e.target === $('modal')) $('modal').hidden = true; return; }
     if (el.id === 'listBtn') { drawList(); return; }
     if (el.id === 'testBtn') { drawTest(); return; }
+    if (el.id === 'eventBtn') { eventBox(); return; }
+    if ('daily' in el.dataset) { const r = G.claimDaily(); $('modal').hidden = true; if (r.ok) toast(t('claimed')); render(); return; }
+    if ('event' in el.dataset) { const r = G.takeEvent(); $('modal').hidden = true; if (r.ok) toast(t(r.event.id)); render(); return; }
     if (el.id === 'townBtn') { goTown(TOWN === 'port' ? 'home' : 'port'); return; }
     if (el.dataset.rec) { const r = G.recruit(el.dataset.rec); if (!r.ok) toast(t(r.why, r)); render(); return; }
     if (el.dataset.trade) { const [a, b] = el.dataset.trade.split(':'), r = G.trade(a, b); toast(r.ok ? t('tradeDone') : t(r.why, r)); render(); return; }
@@ -298,6 +323,8 @@
     if (el.id === 'task') {
       const task = G.taskInfo();
       if (task && task.done) { const r = G.claim(); if (r.ok) toast(t('claimed')); render(); }
+      else if (task && el.dataset.what === 'region') { if (window.VillageRegion) window.VillageRegion.open(); }
+      else if (task && G.townOf(el.dataset.what) !== TOWN) goTown(G.townOf(el.dataset.what));   // the building stands in the other settlement
       else if (task) { open = el.dataset.what; focus(open); render(); }
       return;
     }

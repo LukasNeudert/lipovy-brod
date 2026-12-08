@@ -33,6 +33,7 @@
     if (state.task > D.TASKS.length) state.task = D.TASKS.length;
     if (!state.towns) state.towns = {};   // settlements founded besides the village
     if (!state.jobs) state.jobs = {};     // their build queues (the village keeps state.job)
+    if (!state.daily) state.daily = { day: 0, streak: 0 };   // daily reward: last day collected and the streak
     const news = [];   // things that happened since the screen last asked (raid results)
     if (options.demo) {   // showcase village (?demo=10 in the address): never saved, the real game is untouched
       const level = Math.max(1, Math.min(30, Math.floor(options.demo)));
@@ -175,16 +176,18 @@
         news.push(m.result); state.region.marches.splice(i, 1);
       }
     }
-    function status(lv = state.lv) {
+    const boostAt = (kind, at) => state.boost && state.boost.kind === kind && state.boost.until > at ? state.boost.mult : 1;   // an event's bonus still running at that moment
+    function status(lv = state.lv, at = now()) {
       const need = D.ORDER.reduce((a, id) => a + workers(id, lv[id]), 0), folk = Math.floor(state.people);
       const eff = need > 0 ? Math.min(1, folk / need) : 1;
       const rate = { wood: 0, stone: 0, silver: 0 };
       for (const id of D.ORDER) { const m = D.BUILDINGS[id].makes; if (m) rate[m] += output(id, lv[id]) * eff * (id === 'ptrade' ? 1 + .05 * lv.plight : 1); }   // the lighthouse brings more merchant ships
       for (const n of D.REGION) if (n.kind === 'fort' && (state.region.nodes[n.id] || {}).held) for (const k of Object.keys(n.bonus)) rate[k] *= 1 + n.bonus[k];   // strongholds you hold
       rate.silver += folk * (TAX + lv.tavern);
+      for (const k of D.RES) rate[k] *= boostAt('prod', at);
       const food = feeds(lv.farm, lv.fishery, lv.windmill, lv.pdock), army = soldiers();
       return { need, eff, rate, cap: storage(lv.hall, lv.store, lv.pware), beds: beds(lv.houses, lv.phouses), food, mouths: folk + army, army,
-        room: Math.max(0, Math.min(beds(lv.houses, lv.phouses), food - army)), levelCap: levelCap(lv.hall), growMs: GROW_MS / (1 + .15 * lv.vineyard) };
+        room: Math.max(0, Math.min(beds(lv.houses, lv.phouses), food - army)), levelCap: levelCap(lv.hall), growMs: GROW_MS / (1 + .15 * lv.vineyard) / boostAt('grow', at) };
     }
     /* What a building gives at a level, as rows the panel can compare (current level against the next). */
     function effects(id, level) {
@@ -210,7 +213,7 @@
     }
     function run(from, to) {
       if (to <= from) return;
-      const s = status(), hours = (to - from) / 3600000;
+      const s = status(state.lv, from), hours = (to - from) / 3600000;
       for (const k of D.RES) state.res[k] = Math.max(state.res[k], Math.min(s.cap, state.res[k] + s.rate[k] * hours));
       if (state.people < s.room) {
         const add = Math.floor((to - state.growAt) / s.growMs);
@@ -229,8 +232,10 @@
         state.lv[job.id] = job.to; finished.push({ id: job.id, level: job.to });
         if (town === 'home') state.job = null; else delete state.jobs[town];
       }
+      if (state.boost && state.boost.until > from && state.boost.until < time) { run(from, state.boost.until); from = state.boost.until; }   // the bonus ended in between
       run(from, time);
       state.at = time;
+      eventStep(time);
       while (state.train.length && state.train[0].endAt <= time) state.army[state.train.shift().type]++;
       marchStep(time);
       botRaids(time);
@@ -252,11 +257,37 @@
     function taskInfo() {
       const t = D.TASKS[state.task];
       if (!t) return null;
-      const have = t.kind === 'people' ? Math.floor(state.people) : t.kind === 'army' ? soldiers() : state.lv[t.what];
+      const have = t.kind === 'people' ? Math.floor(state.people) : t.kind === 'army' ? soldiers() : t.kind === 'forts' ? D.REGION.filter(n => n.kind === 'fort' && (state.region.nodes[n.id] || {}).held).length
+        : t.kind === 'town' ? (state.towns[t.what] ? 1 : 0) : t.kind === 'raid' ? ((state.region.nodes[t.what] || {}).emptiedAt ? 1 : 0) : state.lv[t.what];
       return Object.assign({ have, done: have >= t.n }, t);
     }
 
     if (options.demo) state.people = Math.max(state.people, status().need);   // the showcase is fully staffed
+    /* ---- events: one waits at a time; if nobody takes it within three hours it passes and another comes later ---- */
+    function eventStep(time) {
+      if (options.demo) return;
+      if (!state.nextEventAt) state.nextEventAt = time + 20 * 60000;
+      if (state.event && state.event.until <= time) { state.event = null; state.nextEventAt = time + (1.5 + 2 * Math.random()) * 3600000; }
+      if (!state.event && state.nextEventAt <= time && state.lv.hall >= 1) {
+        const pool = D.EVENTS.filter(e => (!e.town || state.towns[e.town]) && (!e.people || status().room > Math.floor(state.people)));
+        state.event = { id: pool[Math.floor(Math.random() * pool.length)].id, until: time + 3 * 3600000 };
+      }
+    }
+    function eventInfo() {
+      const E = state.event && D.EVENTS.find(e => e.id === state.event.id);
+      if (!E) return null;
+      const s = status(), gain = {};
+      for (const k of Object.keys(E.gain || {})) gain[k] = Math.max(100, Math.round(s.rate[k] * E.gain[k] / 10) * 10);
+      return { id: E.id, until: state.event.until, gain, people: E.people ? Math.min(E.people + state.lv.hall, Math.max(0, s.room - Math.floor(state.people))) : 0, boost: E.boost || null };
+    }
+    const dayOf = t => { const d = new Date(t); return d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate(); };   // the player's own calendar day
+    function dailyInfo() {
+      const today = dayOf(now()), last = state.daily.day, streak = last === today ? state.daily.streak : last === dayOf(now() - 86400000) ? state.daily.streak % 7 + 1 : 1;
+      const cap = status().cap, share = D.DAILY[streak - 1], round = v => Math.max(50, Math.round(v / 10) * 10);
+      return { available: last !== today && !options.demo, streak, reward: { wood: round(cap * share), stone: round(cap * share), silver: round(cap * share * .7) } };
+    }
+    const give = gain => { const cap = status().cap * 1.5; for (const k of Object.keys(gain)) state.res[k] = Math.max(state.res[k], Math.min(cap, state.res[k] + gain[k])); };
+
     const started = now(), gap = started - state.at, before = Object.assign({}, state.res), peopleBefore = state.people;
     const finishedAway = sync(started);
     if (gap > 60000) away = { ms: Math.min(gap, OFFLINE_MAX), gained: Object.fromEntries(D.RES.map(k => [k, Math.floor(state.res[k] - before[k])])), people: Math.floor(state.people - peopleBefore), finished: finishedAway };
@@ -269,7 +300,27 @@
       save, status, effects, cost, secs, tier, check, taskInfo, unlocked, maxLevel, powerOf, soldiers, tradeRate, homeDefence, forecast, campNow, travelSecs, botNow, ranking, myPoints,
       placeInfo(id) { const m = mem(id); return { held: !!m.held, known: (m.intelUntil || 0) > now(), intelUntil: m.intelUntil || 0 }; },
       news() { return news.splice(0); },
-      townOf, townJob: jobOf,
+      townOf, townJob: jobOf, eventInfo, dailyInfo,
+      get boost() { return state.boost && state.boost.until > now() ? state.boost : null; },
+      takeEvent() {
+        sync();
+        const e = eventInfo();
+        if (!e) return { ok: false };
+        give(e.gain);
+        if (e.people) state.people += e.people;
+        if (e.boost) state.boost = { kind: e.boost.kind, mult: e.boost.mult, until: now() + e.boost.mins * 60000, id: e.id };
+        state.event = null; state.nextEventAt = now() + (2 + 2 * Math.random()) * 3600000;
+        save();
+        return { ok: true, event: e };
+      },
+      claimDaily() {
+        sync();
+        const d = dailyInfo();
+        if (!d.available) return { ok: false };
+        give(d.reward); state.daily = { day: dayOf(now()), streak: d.streak };
+        save();
+        return { ok: true, reward: d.reward, streak: d.streak };
+      },
       /* found a settlement on its site of the region map: pay once, its hall starts at level 1 */
       canFound(town) {
         const T = D.TOWNS[town];

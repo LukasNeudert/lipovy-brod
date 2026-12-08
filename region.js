@@ -52,7 +52,7 @@
         if (shown.has(key)) continue;
         const im = new Image(); im.draggable = false; im.alt = ''; im.decoding = 'async';
         im.style.cssText = 'left:' + (c * TILE / W * 100) + '%;top:' + (r * TILE / H * 100) + '%;width:' + (TILE / W * 100 + .02) + '%;height:' + (TILE / H * 100 + .03) + '%';
-        im.src = 'art/rg/t-' + key + '.jpg?v=40';
+        im.src = 'art/rg/t-' + key + '.jpg?v=41';
         $('rtiles').appendChild(im); shown.set(key, im);
       }
     }
@@ -181,7 +181,7 @@
   setInterval(() => { if (!root.hidden && !document.hidden) refresh(); }, 500);
 
   window.VillageRegion = {
-    open() { root.hidden = false; if (!$('rlo').src) $('rlo').src = 'art/region-lo.jpg?v=40';   // the region picture is fetched only when the map is first opened
+    open() { root.hidden = false; if (!$('rlo').src) $('rlo').src = 'art/region-lo.jpg?v=41';   // the region picture is fetched only when the map is first opened
       $('rback').textContent = t('backHome'); $('rrank').textContent = t('rank'); panX = panY = 0; fit(); refresh(true); },
     refresh: () => refresh(true)
   };

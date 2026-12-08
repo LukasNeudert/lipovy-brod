@@ -162,8 +162,41 @@
     { id: 't29', kind: 'people', n: 90, reward: { silver: 2500 } },
     { id: 't30', kind: 'level', what: 'hall', n: 6, reward: { wood: 5000, stone: 5000, silver: 3000 } },
     { id: 't31', kind: 'level', what: 'castle', n: 5, reward: { wood: 12000, stone: 12000 } },
-    { id: 't32', kind: 'level', what: 'hall', n: 10, reward: { wood: 30000, stone: 30000, silver: 20000 } }
+    { id: 't32', kind: 'level', what: 'hall', n: 10, reward: { wood: 30000, stone: 30000, silver: 20000 } },
+    /* the realm: strongholds, the harbour, the islands. kinds: forts (hold n strongholds), town (found it), raid (plunder that camp once) */
+    { id: 't33', kind: 'forts', n: 1, reward: { silver: 4000 } },
+    { id: 't34', kind: 'town', what: 'port', n: 1, reward: { wood: 4000, stone: 4000 } },
+    { id: 't35', kind: 'level', what: 'pdock', n: 1, reward: { wood: 1500, silver: 800 } },
+    { id: 't36', kind: 'level', what: 'phouses', n: 1, reward: { stone: 1500, silver: 800 } },
+    { id: 't37', kind: 'level', what: 'ptrade', n: 1, reward: { wood: 2000, stone: 2000 } },
+    { id: 't38', kind: 'level', what: 'phall', n: 2, reward: { wood: 3000, stone: 3000, silver: 1500 } },
+    { id: 't39', kind: 'level', what: 'pyard', n: 1, reward: { silver: 4000 } },
+    { id: 't40', kind: 'raid', what: 'c14', n: 1, reward: { wood: 5000, stone: 5000 } },
+    { id: 't41', kind: 'level', what: 'pware', n: 3, reward: { wood: 6000, stone: 6000 } },
+    { id: 't42', kind: 'forts', n: 3, reward: { silver: 9000 } },
+    { id: 't43', kind: 'level', what: 'plight', n: 1, reward: { silver: 6000 } },
+    { id: 't44', kind: 'level', what: 'phall', n: 5, reward: { wood: 12000, stone: 12000, silver: 8000 } },
+    { id: 't45', kind: 'raid', what: 'c13', n: 1, reward: { silver: 15000 } },
+    { id: 't46', kind: 'level', what: 'pyard', n: 5, reward: { wood: 15000, stone: 10000 } },
+    { id: 't47', kind: 'forts', n: 6, reward: { wood: 20000, stone: 20000, silver: 20000 } },
+    { id: 't48', kind: 'level', what: 'phall', n: 10, reward: { wood: 40000, stone: 40000, silver: 25000 } },
+    { id: 't49', kind: 'raid', what: 'c16', n: 1, reward: { silver: 60000 } },
+    { id: 't50', kind: 'forts', n: 12, reward: { wood: 100000, stone: 100000, silver: 100000 } }
   ];
+  /* Things that happen in the village now and then. gain: hours of your own output of that resource, given at once;
+     boost: prod = all output x mult, grow = settlers arrive x mult, for `mins`; people: settlers who join if there is room. */
+  const EVENTS = [
+    { id: 'e_harvest', boost: { kind: 'prod', mult: 1.3, mins: 60 } },
+    { id: 'e_feast', boost: { kind: 'grow', mult: 2.5, mins: 90 } },
+    { id: 'e_pilgrims', people: 4 },
+    { id: 'e_vein', gain: { silver: 2 } },
+    { id: 'e_timber', gain: { wood: 2.5 } },
+    { id: 'e_stone', gain: { stone: 2.5 } },
+    { id: 'e_caravan', gain: { wood: 1, stone: 1, silver: 1 } },
+    { id: 'e_ship', town: 'port', gain: { wood: 1.5, stone: 1.5, silver: 3 } }
+  ];
+  /* share of the storage each day of the daily-reward streak gives (wood and stone; silver gets 70 % of it) */
+  const DAILY = [.08, .1, .12, .15, .18, .22, .4];
 
   const TEXT = {
     cs: {
@@ -197,6 +230,18 @@
       locked: 'Odemkne se s úrovní osady {n}', needStore: 'Cena se nevejde do skladu – zvětši sklad nebo radnici',
       task: 'Úkol osady', taskDone: 'Splněno – vyzvednout', reward: 'Odměna', allTasks: 'Osada vzkvétá', allTasksSub: 'Všechny úkoly splněny',
       t_level1: 'Postav: {b}', t_level: '{b} na úroveň {n}', t_people: 'Měj {n} obyvatel', t_army: 'Měj {n} vojáků',
+      t_forts1: 'Dobuď první tvrz', t_forts: 'Drž {n} tvrzí', t_town: 'Založ přístav', t_raid: 'Vyplen: {b}',
+      daily: 'Denní odměna', dailySub: 'Den {n} ze 7. Přijď každý den, odměna roste; sedmý den je největší.', dailyTake: 'Vyzvednout', dailyDay: 'Den',
+      event: 'Událost', eventTake: 'Přijmout', eventLeft: 'Nabídka platí ještě', boostOn: 'Běží',
+      e_harvest: 'Dobrá úroda', ed_harvest: 'Počasí přeje a všem jde práce od ruky. Hodinu vyrábíš o 30 % víc.',
+      e_feast: 'Slavnost v osadě', ed_feast: 'O slavnosti se mluví v celém kraji. Hodinu a půl přicházejí noví obyvatelé mnohem rychleji.',
+      e_pilgrims: 'Poutníci', ed_pilgrims: 'Skupina poutníků se chce v osadě usadit.',
+      e_vein: 'Nová žíla', ed_vein: 'Havíři narazili na bohatou stříbrnou žílu.',
+      e_timber: 'Polom v lese', ed_timber: 'Vichr porazil kus lesa. Stačí dřevo svézt.',
+      e_stone: 'Sesuv v lomu', ed_stone: 'Ve skále se uvolnila stěna a kámen leží připravený.',
+      e_caravan: 'Kupecká karavana', ed_caravan: 'Kupci platí za nocleh zbožím.',
+      e_ship: 'Loď v přístavu', ed_ship: 'V Tiché zátoce zakotvila kupecká koga s plným podpalubím.',
+      b_prod: 'výroba', b_grow: 'příchod lidí', settlers: 'noví obyvatelé',
       buildings: 'Budovy', empty: 'Volná parcela', away: 'Zatímco jsi byl pryč', awaySub: 'Osada pracovala {t}', ok: 'Pokračovat',
       shortHands: 'Chybí pracovníci – výroba běží na {p} %', reset: 'Začít znovu', resetAsk: 'Opravdu smazat celou osadu?', yes: 'Smazat', no: 'Zpět',
       lang: 'English', done: 'Hotovo: {b} ({l})', claimed: 'Odměna vyzvednuta',
@@ -255,6 +300,18 @@
       locked: 'Unlocks at village level {n}', needStore: 'The cost exceeds your storage – enlarge the storehouse or town hall',
       task: 'Village task', taskDone: 'Done – collect', reward: 'Reward', allTasks: 'The village thrives', allTasksSub: 'All tasks complete',
       t_level1: 'Build: {b}', t_level: '{b} to level {n}', t_people: 'Reach {n} villagers', t_army: 'Have {n} soldiers',
+      t_forts1: 'Capture your first stronghold', t_forts: 'Hold {n} strongholds', t_town: 'Found the harbour', t_raid: 'Plunder: {b}',
+      daily: 'Daily reward', dailySub: 'Day {n} of 7. Come back every day, the reward grows; day seven is the biggest.', dailyTake: 'Collect', dailyDay: 'Day',
+      event: 'Event', eventTake: 'Accept', eventLeft: 'Offer lasts', boostOn: 'Active',
+      e_harvest: 'Good harvest', ed_harvest: 'The weather is kind and work goes well. For an hour you produce 30 % more.',
+      e_feast: 'Village feast', ed_feast: 'The whole region talks about your feast. For an hour and a half settlers arrive much faster.',
+      e_pilgrims: 'Pilgrims', ed_pilgrims: 'A group of pilgrims wishes to settle in the village.',
+      e_vein: 'A new vein', ed_vein: 'The miners struck a rich vein of silver.',
+      e_timber: 'Windfall in the forest', ed_timber: 'A gale felled part of the forest. The timber only needs hauling.',
+      e_stone: 'Rockslide in the quarry', ed_stone: 'A face of the rock came loose and the stone lies ready.',
+      e_caravan: 'Merchant caravan', ed_caravan: 'The merchants pay for their lodging in goods.',
+      e_ship: 'A ship in the harbour', ed_ship: 'A merchant cog with a full hold has anchored in Quiet Bay.',
+      b_prod: 'output', b_grow: 'settlers', settlers: 'new villagers',
       buildings: 'Buildings', empty: 'Empty plot', away: 'While you were away', awaySub: 'The village worked for {t}', ok: 'Continue',
       shortHands: 'Short of workers – output at {p}%', reset: 'Start over', resetAsk: 'Really erase the whole village?', yes: 'Erase', no: 'Back',
       lang: 'Česky', done: 'Finished: {b} ({l})', claimed: 'Reward collected',
@@ -284,5 +341,5 @@
     }
   };
 
-  window.VillageData = Object.freeze({ BUILDINGS, ORDER, RES, TASKS, TEXT, UNITS, SPEED, REGION, HOME, BOTS, MOODS, REGION_SIZE, TOWNS });
+  window.VillageData = Object.freeze({ BUILDINGS, ORDER, RES, TASKS, TEXT, UNITS, SPEED, REGION, HOME, BOTS, MOODS, REGION_SIZE, TOWNS, EVENTS, DAILY });
 })();
