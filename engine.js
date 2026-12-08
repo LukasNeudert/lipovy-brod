@@ -148,7 +148,7 @@
         const bot = botNow(b.id, at), party = {};
         for (const u of Object.keys(bot.guard)) party[u] = Math.max(1, Math.round(bot.guard[u] * .35));   // they send a raiding party, not everyone
         const fight = battle(party, state.army, state.lv.castle, 1, defB() * heroDef()), r = { kind: 'defence', bot: b.id, revenge, win: !fight.win, attack: fight.attack, defence: fight.defence, lost: {}, loot: {} };
-        for (const u of Object.keys(state.army)) { const dead = Math.min(state.army[u], Math.round(state.army[u] * Math.min(.5, fight.defLoss))); if (dead) { r.lost[u] = dead; state.army[u] -= dead; } }   // beaten defenders scatter, at most half fall
+        for (const u of Object.keys(state.army)) { if (D.UNITS[u].ship) continue; const dead = Math.min(state.army[u], Math.round(state.army[u] * Math.min(.5, fight.defLoss))); if (dead) { r.lost[u] = dead; state.army[u] -= dead; } }   // beaten defenders scatter, at most half fall
         if (fight.win) {
           const s = status(), safe = hidden(state.lv.hall, state.lv.store);
           let carry = 0; for (const u of Object.keys(party)) carry += Math.round(party[u] * (1 - fight.attLoss)) * D.UNITS[u].carry;
@@ -192,7 +192,9 @@
       for (const k of Object.keys(n.loot || {})) loot[k] = Math.floor(n.loot[k] * f);
       return { guard, loot, full: f >= 1, fullAt: m.emptiedAt ? m.emptiedAt + n.regen * 60000 : 0 };
     }
-    const travelSecs = (id, sent) => Math.max(5, Math.round(place(id).secs * Math.max(.4, ...Object.keys(sent).filter(u => sent[u] > 0).map(u => D.SPEED[u])) / (place(id).sea ? 1 + .05 * state.lv.pyard : 1) / tech('r_boots')));   // a better shipyard sails faster
+    const movers = (id, sent) => { const all = Object.keys(sent).filter(u => sent[u] > 0), ships = all.filter(u => D.UNITS[u].ship); return place(id).sea && ships.length ? ships : all; };   // across the sea the soldiers ride: only the ships set the pace
+    const fleet = sent => { let hold = 0, men = 0; for (const u of Object.keys(sent)) { const U = D.UNITS[u], k = sent[u] || 0; if (!U) continue; if (U.ship) hold += k * U.hold; else men += k; } return { hold, men }; };
+    const travelSecs = (id, sent) => Math.max(5, Math.round(place(id).secs * Math.max(.4, ...movers(id, sent).map(u => D.SPEED[u])) / (place(id).sea ? 1 + .05 * state.lv.pyard : 1) / tech('r_boots')));   // a better shipyard sails faster
     function forecast(id, sent) {
       const n = place(id), here = campNow(id), b = battle(sent, here.guard, here.wall !== undefined ? here.wall : n.wall, attB() * (state.horn ? 1.2 : 1) * (H().lead && heroFit() && !heroAway() ? heroAtt() : 1));
       return Object.assign(b, { label: !b.win ? 'f_bad' : b.attLoss < .12 ? 'f_sure' : b.attLoss < .4 ? 'f_good' : 'f_even' });
@@ -205,7 +207,7 @@
         else {
           const here = campNow(m.node, m.arriveAt), b = battle(m.sent, here.guard, here.wall !== undefined ? here.wall : n.wall, attB() * (m.bonus || 1) * (m.hero ? heroAtt() : 1));
           let carry = 0; m.left = {};
-          for (const u of Object.keys(m.sent)) { const dead = Math.min(m.sent[u], Math.round(m.sent[u] * b.attLoss)); if (dead) r.lost[u] = dead; m.left[u] = m.sent[u] - dead; carry += m.left[u] * D.UNITS[u].carry * tech('r_carts') * (m.hero ? 1 + gearOf('charm') : 1); }
+          for (const u of Object.keys(m.sent)) { const dead = Math.min(m.sent[u], Math.round(m.sent[u] * b.attLoss * (D.UNITS[u].ship ? .5 : 1))); if (dead) r.lost[u] = dead; m.left[u] = m.sent[u] - dead; carry += m.left[u] * D.UNITS[u].carry * tech('r_carts') * (m.hero ? 1 + gearOf('charm') : 1); }
           Object.assign(r, { win: b.win, attack: b.attack, defence: b.defence });
           if (m.hero) {   // the hero learns from the fight; a lost one leaves a wound, a won one may yield a piece of gear
             const gain = b.win ? 5 + b.defence / 25 : 3; heroXp(gain); r.hero = { xp: Math.round(gain) };
@@ -469,6 +471,7 @@
       },
       unitSecs: u => Math.max(3, Math.round(D.UNITS[u].secs / (1 + .1 * state.lv[D.UNITS[u].at]))),
       /* how many of a unit can be recruited right now: limited by stock and by villagers (four always stay) */
+      fleet,
       maxRecruit(u) {
         const U = D.UNITS[u];
         if (state.lv[U.at] < U.need) return 0;
@@ -504,7 +507,9 @@
         if (state.region.marches.length >= 3) return { ok: false, why: 'tooMany' };
         for (const u of Object.keys(D.UNITS)) { const k = Math.max(0, Math.min(state.army[u], Math.floor(sent[u] || 0))); if (k) party[u] = k; }
         if (kind === 'scout') { if (!party.scout) return { ok: false, why: 'needScout' }; for (const u of Object.keys(party)) if (u !== 'scout') delete party[u]; }
-        else if (attackOf(party).total <= 0) return { ok: false, why: 'pickSome' };
+        if (!n.sea) for (const u of Object.keys(party)) if (D.UNITS[u].ship) delete party[u];   // ships stay in the harbour unless the way leads over water
+        if (kind !== 'scout' && n.sea) { const f = fleet(party); if (!f.hold) return { ok: false, why: 'needFleet' }; if (f.men > f.hold) return { ok: false, why: 'needHold' }; }
+        if (kind !== 'scout' && attackOf(party).total <= 0) return { ok: false, why: 'pickSome' };
         if (kind !== 'scout' && n.kind === 'fort' && mem(id).held) return { ok: false, why: 'pickSome' };
         if (kind !== 'scout' && n.kind === 'bot' && botNow(id).shieldUntil > now()) return { ok: false, why: 'shield' };
         if (kind !== 'scout' && ally(id)) return { ok: false, why: 'allyNo' };

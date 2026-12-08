@@ -16,7 +16,7 @@
   const $ = id => document.getElementById(id);
   let lang = G.state.lang || ((navigator.language || 'en').toLowerCase().startsWith('cs') ? 'cs' : 'en');
   let open = null, toastTimer = 0, sig = '', scale = 1, zoom = innerHeight > innerWidth ? 1 : window.TOWN !== 'home' ? 1.15 : 1.5, panX = 0,   /* a phone held upright already sees the map large */ panY = 0, drag = null;
-  const ARTV = '?v=56', touches = new Map();   // ARTV: bump when pictures change so browsers fetch the new ones
+  const ARTV = '?v=59', touches = new Map();   // ARTV: bump when pictures change so browsers fetch the new ones
   let lastBuildings = '';
   let viewed = false;
   const shown = {};   // which picture each plot showed last time, so only a newly finished building fades in
@@ -195,7 +195,7 @@
   /* ---------- army: recruiting with a chosen number, training in progress, the army overview ---------- */
   const qty = {};   // how many of each unit the player has dialled in
   const uimg = (u, cls = '') => '<img class="uimg ' + cls + '" data-unit="' + u + '" src="art/units/' + u + '.jpg' + ARTV + '" alt="">';   // tap a portrait for the unit's card
-  const unitStats = u => { const U = D.UNITS[u]; return t('att') + ' <b>' + U.att + '</b> · ' + t('def') + ' <b>' + U.dInf + '</b>/<b>' + U.dCav + '</b>' + (U.carry ? ' · ' + t('carry') + ' <b>' + U.carry + '</b>' : ''); };
+  const unitStats = u => { const U = D.UNITS[u]; if (U.ship) return (U.att ? t('att') + ' <b>' + U.att + '</b> · ' : '') + '<b>' + U.hold + '</b> ' + t('holdL') + ' · ' + t('carry') + ' <b>' + num(U.carry) + '</b>'; return t('att') + ' <b>' + U.att + '</b> · ' + t('def') + ' <b>' + U.dInf + '</b>/<b>' + U.dCav + '</b>' + (U.carry ? ' · ' + t('carry') + ' <b>' + U.carry + '</b>' : ''); };
   function armyHtml(id) {
     const s = G.state, now = Date.now(), st = G.status();
     let html = '<h3><span>' + t('army') + ' ' + st.army + ' · ' + t('armyAtt') + ' ' + num(G.powerOf(s.army)) + ' · ' + t('armyDef') + ' ' + num(G.homeDefence()) + '</span></h3>';
@@ -207,7 +207,7 @@
         (locked ? '<p class="why">' + t(U.at) + ' ' + t('needLevel', { n: U.need }) + '</p>' :
           '<div class="uqty"><button class="step" data-qstep="' + k + ':-1">−</button><input class="cnt" type="number" inputmode="numeric" min="1" max="' + Math.max(1, max) + '" value="' + n + '" data-qin="' + k + '"><button class="step" data-qstep="' + k + ':1">+</button>' +
           '<button class="step wide" data-qmax="' + k + '">' + t('maxBtn') + ' ' + max + '</button></div>' +
-          '<button class="mini rec" data-rec="' + k + '"' + (c.ok ? '' : ' disabled') + '><b>' + t('recruit') + ' ' + n + '×</b><small>' + Object.keys(U.cost).map(r => icon(r) + num(U.cost[r] * n)).join(' ') + ' · ◷ ' + dur(G.unitSecs(k) * n) + '</small></button>' +
+          '<button class="mini rec" data-rec="' + k + '"' + (c.ok ? '' : ' disabled') + '><b>' + t(U.ship ? 'buildShip' : 'recruit') + ' ' + n + '×</b><small>' + Object.keys(U.cost).map(r => icon(r) + num(U.cost[r] * n)).join(' ') + ' · ◷ ' + dur(G.unitSecs(k) * n) + '</small></button>' +
           (c.ok ? '' : '<p class="why">' + t(c.why, c) + '</p>')) + '</div>';
     }
     if (s.train.length) {
@@ -223,7 +223,7 @@
   function drawUnit(u) {
     const U = D.UNITS[u], s = G.state, row = (label, value) => '<div class="stat"><span>' + label + '</span><b>' + value + '</b></div>';
     $('sheet').innerHTML = '<button class="x" data-shut aria-label="close">✕</button><img class="portrait" src="art/units/' + u + '.jpg' + ARTV + '" alt=""><h2>' + t('u_' + u) + ' <small>×' + s.army[u] + '</small></h2><p class="desc">' + t('ud_' + u) + '</p><div class="stats">' +
-      row(t('att'), U.att + ' (' + t(U.kind === 'cav' ? 'kindCav' : 'kindInf') + ')') + row(t('defInf'), U.dInf) + row(t('defCav'), U.dCav) + row(t('carry'), U.carry) + row(t('speedL'), Math.round(100 / D.SPEED[u]) + ' %') +
+      row(t('att'), U.att + ' (' + t(U.kind === 'cav' ? 'kindCav' : U.ship ? 'kindShip' : 'kindInf') + ')') + (U.ship ? row(t('holdL'), U.hold) : row(t('defInf'), U.dInf) + row(t('defCav'), U.dCav)) + row(t('carry'), U.carry) + row(t('speedL'), Math.round(100 / D.SPEED[u]) + ' %') +
       row(t('cost'), Object.keys(U.cost).map(r => icon(r) + U.cost[r]).join(' ')) + row(t('trainTime'), dur(G.unitSecs(u))) + row(t('where'), t(U.at) + ' · ' + t('needLevel', { n: U.need })) + '</div><button class="go" data-shut>' + t('ok') + '</button>';
     $('modal').hidden = false;
   }

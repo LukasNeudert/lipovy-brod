@@ -6,6 +6,15 @@
   if (!V) return;
   const { G, t, num, icon, clock, dur, toast } = V;
   const W = (D.REGION_SIZE || [1536, 1024])[0], H = (D.REGION_SIZE || [1536, 1024])[1];
+  /* across the sea: take all ships and only as many soldiers as fit aboard, the strongest attackers first */
+  function fitHold() {
+    const n = D.REGION.find(x => x.id === node), army = G.state.army;
+    if (!n || !n.sea) return;
+    let room = 0; for (const u of Object.keys(D.UNITS)) if (D.UNITS[u].ship) room += (pick[u] === undefined ? army[u] : pick[u]) * D.UNITS[u].hold;
+    for (const u of Object.keys(D.UNITS).filter(u => !D.UNITS[u].ship).sort((a, b) => D.UNITS[b].att - D.UNITS[a].att)) {
+      const want = pick[u] === undefined ? (u === 'scout' ? 0 : army[u]) : pick[u]; pick[u] = Math.min(want, room); room -= pick[u];
+    }
+  }
   let node = null, pick = {}, scale = 1, zoom = 0, maxZoom = 4, panX = 0, panY = 0, drag = null, sig = '';
   const touches = new Map(); let pinch = 0;
 
@@ -17,7 +26,7 @@
   const $ = id => document.getElementById(id);
   const pos = (x, y) => 'left:' + (x / W * 100) + '%;top:' + (y / H * 100) + '%';
   const glyph = { camp: '<path d="M3 20 12 4l9 16zM12 4v16"/>', fort: '<path d="M4 21V9h3V6h3v3h4V6h3v3h3v12zM10 21v-5h4v5"/>', site: '<path d="M6 22V3M6 4h12l-3 4 3 4H6"/>', home: '<path d="M3 12 12 4l9 8M6 10v10h12V10"/>' };
-  const svg = k => '<img class="rico" src="art/ui/m-' + k + '.png?v=56" alt="">';   // painted map icons (camp, fort, site, bot, home)
+  const svg = k => '<img class="rico" src="art/ui/m-' + k + '.png?v=59" alt="">';   // painted map icons (camp, fort, site, bot, home)
 
   function fit() {
     const vw = root.clientWidth, vh = root.clientHeight;
@@ -52,7 +61,7 @@
         if (shown.has(key)) continue;
         const im = new Image(); im.draggable = false; im.alt = ''; im.decoding = 'async';
         im.style.cssText = 'left:' + (c * TILE / W * 100) + '%;top:' + (r * TILE / H * 100) + '%;width:' + (TILE / W * 100 + .02) + '%;height:' + (TILE / H * 100 + .03) + '%';
-        im.src = 'art/rg/t-' + key + '.jpg?v=56';
+        im.src = 'art/rg/t-' + key + '.jpg?v=59';
         $('rtiles').appendChild(im); shown.set(key, im);
       }
     }
@@ -112,19 +121,22 @@
       html += '<h3><span>' + t('pickArmy') + '</span></h3><div class="acts2"><button class="mini" data-rall="1">' + t('pickAll') + '</button><button class="mini" data-rall="0">' + t('pickNone') + '</button></div>';
       let any = false;
       for (const u of Object.keys(D.UNITS)) {
+        if (D.UNITS[u].ship && !n.sea) { pick[u] = 0; continue; }
         if (!s.army[u]) continue; any = true;
         pick[u] = Math.min(pick[u] === undefined ? (u === 'scout' ? 0 : s.army[u]) : pick[u], s.army[u]);
-        html += '<div class="unit">' + V.uimg(u, 'sm') + '<div><b>' + t('u_' + u) + '</b><span>' + t('att') + ' ' + D.UNITS[u].att + ' · ' + t('carry') + ' ' + D.UNITS[u].carry + '</span></div>' +
+        html += '<div class="unit">' + V.uimg(u, 'sm') + '<div><b>' + t('u_' + u) + '</b><span>' + (D.UNITS[u].ship ? D.UNITS[u].hold + ' ' + t('holdL') : t('att') + ' ' + D.UNITS[u].att) + ' · ' + t('carry') + ' ' + D.UNITS[u].carry + '</span></div>' +
           '<button class="step" data-rstep="' + u + ':-5">−</button><input class="cnt" type="number" inputmode="numeric" min="0" max="' + s.army[u] + '" value="' + pick[u] + '" data-rcnt="' + u + '"><button class="step" data-rstep="' + u + ':5">+</button><small>/ ' + s.army[u] + '</small></div>';
       }
-      if (any) { const h = G.heroInfo(); html += '<button class="mini wide herob' + (h.lead && h.fit && !h.away ? ' on' : '') + '" data-rhero' + (h.fit && !h.away ? '' : ' disabled') + '><img src="art/hero/' + h.cls + '.jpg' + V.ARTV + '" alt="">' + (!h.fit ? t('heroHurt') : h.away ? t('heroAway') : t(h.lead ? 'leadOn' : 'leadOff') + (h.lead ? ' · +' + h.att + ' %' : '')) + '</button>'; }
+      if (any) { const h = G.heroInfo(); html += '<button class="mini wide herob' + (h.lead && h.fit && !h.away ? ' on' : '') + '" data-rhero' + (h.fit && !h.away ? '' : ' disabled') + '><img src="art/hero/' + h.cls + '.jpg' + V.ARTV + '" alt="">' + (!h.fit ? t('heroHurt') + ' <span data-until="' + h.healAt + '">' + clock(h.healAt - now) + '</span>' : h.away ? t('heroAway') : t(h.lead ? 'leadOn' : 'leadOff') + (h.lead ? ' · +' + h.att + ' %' : '')) + '</button>'; }
       if (!any) html += '<p class="why">' + t('noArmy') + '</p>';
       else {
         const sent = Object.fromEntries(Object.keys(pick).filter(u => pick[u] > 0).map(u => [u, pick[u]])), has = Object.keys(sent).some(u => D.UNITS[u].att > 0);
+        const fl = G.fleet(sent), sail = !n.sea || (fl.hold > 0 && fl.men <= fl.hold);
+        if (n.sea) html += '<p class="time hold' + (sail ? '' : ' bad') + '">' + t('holdNow') + ' <b>' + fl.men + ' / ' + fl.hold + '</b></p>' + (sail ? '' : '<p class="why">' + t(fl.hold ? 'needHold' : 'needFleet') + '</p>');
         const f = has ? G.forecast(node, sent) : null;
         html += '<p class="time">' + t('travel') + ' <b>' + (Object.keys(sent).length ? dur(G.travelSecs(node, sent)) : '–') + '</b>' + (f && info.known ? ' · ' + t('armyAtt') + ' ' + num(f.attack) + ' / ' + t('def') + ' ' + num(f.defence) : '') + '</p>' +
           '<div class="acts2"><button class="mini" data-rscout' + (s.army.scout ? '' : ' disabled') + '>' + t('scoutIt') + '</button>' +
-          '<button class="mini go2 ' + (f && info.known ? f.label : '') + '" data-rattack' + (has ? '' : ' disabled') + '>' + t('attack') + (f && info.known ? '<small>' + t(f.label) + '</small>' : '') + '</button></div>';
+          '<button class="mini go2 ' + (f && info.known ? f.label : '') + '" data-rattack' + (has && sail ? '' : ' disabled') + '>' + t('attack') + (f && info.known ? '<small>' + t(f.label) + '</small>' : '') + '</button></div>';
       }
     }
     const out = s.region.marches.filter(m => m.node === node);
@@ -162,7 +174,7 @@
     if (drag && drag.moved > 6) return;
     const el = e.target.closest('[data-rnode],[data-rclose],[data-rshut],[data-rstep],[data-rscout],[data-rattack],[data-rrank],[data-rfound],[data-rtown],[data-rall],[data-rhero]');
     if (el && 'rhero' in el.dataset) { G.heroLead(!G.heroInfo().lead); drawPanel(); return; }
-    if (el && el.dataset.rall) { for (const u of Object.keys(D.UNITS)) pick[u] = el.dataset.rall === '1' && u !== 'scout' ? G.state.army[u] : 0; drawPanel(); return; }
+    if (el && el.dataset.rall) { for (const u of Object.keys(D.UNITS)) pick[u] = el.dataset.rall === '1' && u !== 'scout' ? G.state.army[u] : 0; fitHold(); drawPanel(); return; }
     if (el && el.dataset.rtown) { V.goTown(el.dataset.rtown); return; }
     if (el && el.dataset.rfound) { const r = G.found(el.dataset.rfound); toast(r.ok ? t('founded') : t(r.why, r)); V.render(); refresh(true); return; }
     if (!el) return;
@@ -171,7 +183,7 @@
       document.getElementById('sheet').innerHTML = '<button class="x" data-shut aria-label="close">✕</button><h2>' + t('rank') + '</h2>' + rows.map((r, i) => '<div class="unit' + (r.me ? ' me' : '') + '"><div><b>' + (i + 1) + '. ' + (r.me ? t('village') : r.town) + '</b><span>' + (r.me ? t('you') : r.who) + '</span></div><b>' + num(r.points) + '</b></div>').join('');
       document.getElementById('modal').hidden = false; return;
     }
-    if (el.dataset.rnode) { node = el.dataset.rnode; pick = {}; refresh(true); }
+    if (el.dataset.rnode) { node = el.dataset.rnode; pick = {}; fitHold(); refresh(true); }
     else if ('rclose' in el.dataset) { root.hidden = true; node = null; V.render(); }
     else if ('rshut' in el.dataset) { node = null; refresh(true); }
     else if (el.dataset.rstep) { const [u, d] = el.dataset.rstep.split(':'); pick[u] = Math.max(0, Math.min(G.state.army[u], (pick[u] || 0) + Number(d))); drawPanel(); }
@@ -186,7 +198,7 @@
   setInterval(() => { if (!root.hidden && !document.hidden) refresh(); }, 500);
 
   window.VillageRegion = {
-    open() { root.hidden = false; if (!$('rlo').src) $('rlo').src = 'art/region-lo.jpg?v=56';   // the region picture is fetched only when the map is first opened
+    open() { root.hidden = false; if (!$('rlo').src) $('rlo').src = 'art/region-lo.jpg?v=59';   // the region picture is fetched only when the map is first opened
       $('rback').textContent = t('backHome'); $('rrank').textContent = t('rank'); panX = panY = 0; fit(); refresh(true); },
     refresh: () => refresh(true)
   };
