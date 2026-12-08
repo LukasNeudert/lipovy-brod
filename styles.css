@@ -226,6 +226,6 @@ h3::before,h3::after{content:"";flex:1;height:1px;background:var(--line2)}
 @media (max-width:859px){#pills{top:calc(104px + env(safe-area-inset-top));left:calc(8px + env(safe-area-inset-left))}#warn{top:calc(140px + env(safe-area-inset-top))}#eventBtn{font-size:14px;padding:6px 12px}#boost{font-size:12px}}
 #townBtn{max-width:44vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .rnode.fort.theirs{border-color:#9fb7d9;background:linear-gradient(#1f3350,#131f33)}.rnode.fort.theirs svg{color:#bcd3f2}
-.rnode .rico{width:40px;height:40px;flex:none;object-fit:contain;margin:-13px -2px -11px -10px;filter:drop-shadow(0 2px 3px #000b);pointer-events:none}
+.rnode .rico{width:48px;height:48px;flex:none;object-fit:contain;margin:-17px -2px -14px -14px;filter:drop-shadow(0 2px 3px #000b);pointer-events:none}
 #region.far .rnode .rico{width:30px;height:30px;margin:-9px -2px -8px -7px}
 @media (max-width:859px){.rnode .rico{width:32px;height:32px;margin:-10px -2px -9px -7px}}

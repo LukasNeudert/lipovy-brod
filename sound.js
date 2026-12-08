@@ -79,7 +79,8 @@
 
   const api = window.VillageSound = {
     get on() { return on; },
-    play(name) { if (on && ctx && ctx.state === 'running' && fx[name]) { try { fx[name](); } catch {} } },
+    get state() { return ctx ? ctx.state : 'off'; },
+    play(name) { if (on && ctx && ctx.state === 'running' && fx[name]) { try { fx[name](); } catch (err) { console.warn('sound', name, err); } } },
     toggle() { on = !on; try { localStorage.setItem(KEY, on ? 'on' : 'off'); } catch {} if (on) start(); else stop(); return on; }
   };
 })();
