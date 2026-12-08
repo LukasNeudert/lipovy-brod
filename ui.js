@@ -16,7 +16,7 @@
   const $ = id => document.getElementById(id);
   let lang = G.state.lang || ((navigator.language || 'en').toLowerCase().startsWith('cs') ? 'cs' : 'en');
   let open = null, toastTimer = 0, sig = '', scale = 1, zoom = innerHeight > innerWidth ? 1 : window.TOWN !== 'home' ? 1.15 : 1.5, panX = 0,   /* a phone held upright already sees the map large */ panY = 0, drag = null;
-  const ARTV = '?v=45', touches = new Map();   // ARTV: bump when pictures change so browsers fetch the new ones
+  const ARTV = '?v=46', touches = new Map();   // ARTV: bump when pictures change so browsers fetch the new ones
   let lastBuildings = '';
   let viewed = false;
   const shown = {};   // which picture each plot showed last time, so only a newly finished building fades in
@@ -148,11 +148,11 @@
     const task = G.taskInfo(), el = $('task');
     if (!task) el.innerHTML = icon('crest', 'big') + '<div><small>' + t('task') + '</small><b>' + t('allTasks') + '</b><span>' + t('allTasksSub') + '</span></div>';
     else {
-      const label = task.kind === 'people' ? t('t_people', { n: task.n }) : task.kind === 'army' ? t('t_army', { n: task.n }) : task.kind === 'forts' ? t(task.n === 1 ? 't_forts1' : 't_forts', { n: task.n }) : task.kind === 'town' ? t('t_town')
+      const label = task.kind === 'people' ? t('t_people', { n: task.n }) : task.kind === 'army' ? t('t_army', { n: task.n }) : task.kind === 'forts' ? t(task.n === 1 ? 't_forts1' : 't_forts', { n: task.n }) : task.kind === 'town' ? t('t_town', { b: t(D.TOWNS[task.what].name) }) : task.kind === 'tech' ? t('t_tech', { n: task.n })
         : task.kind === 'raid' ? t('t_raid', { b: t(task.what) }) : task.n === 1 ? t('t_level1', { b: t(task.what) }) : t('t_level', { b: t(task.what), n: task.n });
       el.innerHTML = icon('hammer', 'big') + '<div><small>' + (task.done ? t('taskDone') : t('task')) + '</small><b>' + label + '</b><span class="rew">' + Object.keys(task.reward).map(k => icon(k) + '+' + num(task.reward[k])).join(' ') + '</span></div>';
       el.classList.toggle('done', task.done);
-      el.dataset.what = task.kind === 'level' ? task.what : task.kind === 'army' ? 'barracks' : task.kind === 'people' ? 'houses' : 'region';   // where a tap on the task leads
+      el.dataset.what = task.kind === 'level' ? task.what : task.kind === 'army' ? 'barracks' : task.kind === 'people' ? 'houses' : task.kind === 'tech' ? 'smithy' : 'region';   // where a tap on the task leads
     }
     const warn = st.eff < 1 ? t('shortHands', { p: Math.round(st.eff * 100) }) : '';
     $('warn').textContent = warn; $('warn').hidden = !warn;

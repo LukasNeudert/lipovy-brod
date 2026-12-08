@@ -294,7 +294,7 @@
       const t = D.TASKS[state.task];
       if (!t) return null;
       const have = t.kind === 'people' ? Math.floor(state.people) : t.kind === 'army' ? soldiers() : t.kind === 'forts' ? D.REGION.filter(n => n.kind === 'fort' && (state.region.nodes[n.id] || {}).held).length
-        : t.kind === 'town' ? (state.towns[t.what] ? 1 : 0) : t.kind === 'raid' ? ((state.region.nodes[t.what] || {}).emptiedAt ? 1 : 0) : state.lv[t.what];
+        : t.kind === 'tech' ? Object.values(state.tech).reduce((a, b) => a + b, 0) : t.kind === 'town' ? (state.towns[t.what] ? 1 : 0) : t.kind === 'raid' ? ((state.region.nodes[t.what] || {}).emptiedAt ? 1 : 0) : state.lv[t.what];
       return Object.assign({ have, done: have >= t.n }, t);
     }
 

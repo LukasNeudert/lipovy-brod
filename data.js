@@ -193,7 +193,18 @@
     { id: 't47', kind: 'forts', n: 6, reward: { wood: 20000, stone: 20000, silver: 20000 } },
     { id: 't48', kind: 'level', what: 'phall', n: 10, reward: { wood: 40000, stone: 40000, silver: 25000 } },
     { id: 't49', kind: 'raid', what: 'c16', n: 1, reward: { silver: 60000 } },
-    { id: 't50', kind: 'forts', n: 12, reward: { wood: 100000, stone: 100000, silver: 100000 } }
+    { id: 't50', kind: 'forts', n: 12, reward: { wood: 100000, stone: 100000, silver: 100000 } },
+    /* the mountain town and research */
+    { id: 't51', kind: 'tech', n: 6, reward: { silver: 20000 } },
+    { id: 't52', kind: 'town', what: 'mount', n: 1, reward: { wood: 30000, stone: 30000 } },
+    { id: 't53', kind: 'level', what: 'mmine', n: 1, reward: { wood: 12000, silver: 8000 } },
+    { id: 't54', kind: 'level', what: 'mpasture', n: 1, reward: { stone: 12000, silver: 8000 } },
+    { id: 't55', kind: 'level', what: 'msmelt', n: 1, reward: { wood: 15000, stone: 15000 } },
+    { id: 't56', kind: 'level', what: 'mhall', n: 3, reward: { wood: 30000, stone: 30000, silver: 20000 } },
+    { id: 't57', kind: 'level', what: 'mmonk', n: 1, reward: { silver: 40000 } },
+    { id: 't58', kind: 'level', what: 'mtower', n: 5, reward: { wood: 50000, stone: 80000 } },
+    { id: 't59', kind: 'tech', n: 30, reward: { wood: 120000, stone: 120000, silver: 120000 } },
+    { id: 't60', kind: 'level', what: 'mhall', n: 10, reward: { wood: 200000, stone: 200000, silver: 150000 } }
   ];
   /* Things that happen in the village now and then. gain: hours of your own output of that resource, given at once;
      boost: prod = all output x mult, grow = settlers arrive x mult, for `mins`; people: settlers who join if there is room. */
@@ -256,7 +267,7 @@
       research: 'Výzkum', study: 'Zkoumat', studying: 'Zkoumá se', needSmithy: 'Kovárna na úroveň {n}', studyBusy: 'Kovárna už něco zkoumá',
       r_blades: 'Kalené čepele', rd_blades: 'útok vojska', r_armour: 'Kroužková zbroj', rd_armour: 'obrana vojska', r_tools: 'Lepší nářadí', rd_tools: 'výroba dřeva, kamene a stříbra',
       r_carts: 'Nákladní vozy', rd_carts: 'kořist, kterou vojsko unese', r_boots: 'Pevné boty', rd_boots: 'rychlost pochodu', r_masonry: 'Stavitelské umění', rd_masonry: 'rychlost stavby',
-      t_forts1: 'Dobuď první tvrz', t_forts: 'Drž {n} tvrzí', t_town: 'Založ přístav', t_raid: 'Vyplen: {b}',
+      t_forts1: 'Dobuď první tvrz', t_forts: 'Drž {n} tvrzí', t_town: 'Založ osadu: {b}', t_raid: 'Vyplen: {b}', t_tech: 'Měj {n} úrovní výzkumu',
       daily: 'Denní odměna', dailySub: 'Den {n} ze 7. Přijď každý den, odměna roste; sedmý den je největší.', dailyTake: 'Vyzvednout', dailyDay: 'Den',
       event: 'Událost', eventTake: 'Přijmout', eventLeft: 'Nabídka platí ještě', boostOn: 'Běží',
       e_harvest: 'Dobrá úroda', ed_harvest: 'Počasí přeje a všem jde práce od ruky. Hodinu vyrábíš o 30 % víc.',
@@ -336,7 +347,7 @@
       research: 'Research', study: 'Study', studying: 'Studying', needSmithy: 'Smithy to level {n}', studyBusy: 'The smithy is already studying',
       r_blades: 'Tempered blades', rd_blades: 'army attack', r_armour: 'Mail armour', rd_armour: 'army defence', r_tools: 'Better tools', rd_tools: 'wood, stone and silver output',
       r_carts: 'Supply wagons', rd_carts: 'loot the army can carry', r_boots: 'Sturdy boots', rd_boots: 'marching speed', r_masonry: 'Masonry', rd_masonry: 'building speed',
-      t_forts1: 'Capture your first stronghold', t_forts: 'Hold {n} strongholds', t_town: 'Found the harbour', t_raid: 'Plunder: {b}',
+      t_forts1: 'Capture your first stronghold', t_forts: 'Hold {n} strongholds', t_town: 'Found: {b}', t_raid: 'Plunder: {b}', t_tech: 'Have {n} research levels',
       daily: 'Daily reward', dailySub: 'Day {n} of 7. Come back every day, the reward grows; day seven is the biggest.', dailyTake: 'Collect', dailyDay: 'Day',
       event: 'Event', eventTake: 'Accept', eventLeft: 'Offer lasts', boostOn: 'Active',
       e_harvest: 'Good harvest', ed_harvest: 'The weather is kind and work goes well. For an hour you produce 30 % more.',
