@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The harbour's pictures. Like build_art.py, for the second settlement (one 1536x1024 scene, three stages per building):
+"""The harbour's pictures. Like build_art.py, for the second settlement (one 1536x1024 scene, five stages per building):
   cut    - cut every art/raw/port/<building>-<stage>.jpg out of the empty bay (art/raw/port/base.jpg): writes the
            normal-resolution crop art/src/port/b/<name>.jpg (the source for upscaling), the outline art/port/b/<name>-m.png
            and art/port/boxes.js (window.PortArt)
@@ -19,7 +19,7 @@ for d in (OUT, SRC, RAW + '/up'): os.makedirs(d, exist_ok=True)
 if sys.argv[1:] == ['cut']:
     art = {'size': [1536, 1024], 'roads': []}; shapes = {}
     for b in NAMES:
-        for tier in (1, 2, 3):
+        for tier in (1, 2, 3, 4, 5):
             name = '%s-%d' % (b, tier); src = '%s/%s.jpg' % (RAW, name)
             if not os.path.exists(src): continue
             box, changed, total = imgtool.diff(RAW + '/base.jpg', src)

@@ -7,14 +7,14 @@
 <meta name="description" content="Build a medieval village in a river valley: sawmill, quarry, farm, market and chapel. It keeps working while you are away.">
 <title>Lipový Brod</title>
 <link rel="icon" href="art/ui/crest.png">
-<link rel="stylesheet" href="styles.css?v=38">
+<link rel="stylesheet" href="styles.css?v=39">
 </head>
 <body>
 <script>window.TOWN = new URLSearchParams(location.search).get('town') === 'port' ? 'port' : 'home';</script>
 <div id="stage">
   <div id="map"><img id="ground" alt="" draggable="false"><div id="folk"></div><div id="layer"></div><div id="night"></div><canvas id="fx"></canvas><div id="spots"></div></div>
 </div>
-<script>document.getElementById('ground').src = window.TOWN === 'port' ? 'art/port/base.jpg?v=38' : 'art/base.jpg?v=38';</script>
+<script>document.getElementById('ground').src = window.TOWN === 'port' ? 'art/port/base.jpg?v=39' : 'art/base.jpg?v=39';</script>
 <header id="crest"><img src="art/ui/crest.png" alt=""><div><b id="vName"></b><span id="vLevel"></span></div></header>
 <div id="res"></div>
 <div id="warn" hidden></div>
@@ -27,17 +27,18 @@
 <div id="modal" hidden><div id="sheet"></div></div>
 <div id="toast" hidden></div>
 <noscript>Enable JavaScript to play.</noscript>
-<script src="art/boxes.js?v=38"></script>
-<script src="art/anchors.js?v=38"></script>
-<script src="art/paths.js?v=38"></script>
-<script src="art/people.js?v=38"></script>
-<script src="art/port/boxes.js?v=38"></script>
-<script>/* the harbour page uses the harbour pictures; no walkers or chimney smoke there yet */
-if (window.TOWN === 'port') { window.VillageArt = window.PortArt || { size: [1536, 1024] }; window.VillageAnchors = { smoke: {}, fire: {} }; window.VillagePaths = {}; window.VillagePeople = []; }</script>
-<script src="data.js?v=38"></script>
-<script src="engine.js?v=38"></script>
-<script src="fx.js?v=38"></script>
-<script src="ui.js?v=38"></script>
-<script src="region.js?v=38"></script>
+<script src="art/boxes.js?v=39"></script>
+<script src="art/anchors.js?v=39"></script>
+<script src="art/paths.js?v=39"></script>
+<script src="art/people.js?v=39"></script>
+<script src="art/port/boxes.js?v=39"></script>
+<script src="art/port/extras.js?v=39"></script>
+<script>/* the harbour page uses the harbour's pictures, routes and figures */
+if (window.TOWN === 'port') { window.VillageArt = window.PortArt || { size: [1536, 1024] }; window.VillageAnchors = window.PortAnchors || { smoke: {}, fire: {} }; window.VillagePaths = window.PortPaths || {}; window.VillagePeople = window.PortPeople || []; }</script>
+<script src="data.js?v=39"></script>
+<script src="engine.js?v=39"></script>
+<script src="fx.js?v=39"></script>
+<script src="ui.js?v=39"></script>
+<script src="region.js?v=39"></script>
 </body>
 </html>

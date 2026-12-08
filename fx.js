@@ -24,7 +24,7 @@
       if (b > r + 28 && g > r + 12 && b > 100 && r < 150) { water[i] = 1; waterCells.push(i); }
     }
     // white water (falls, weir, rapids): very bright, slightly bluish cells that touch the river
-    for (let i = 0; i < mw * mh; i++) {
+    for (let i = 0; i < (window.TOWN === 'port' ? 0 : mw * mh); i++) {   // not in the harbour: surf on the beach is not a waterfall
       const r = d[i * 4], g = d[i * 4 + 1], b = d[i * 4 + 2];
       if (Math.min(r, g, b) < 172 || b < r - 6) continue;
       const x = i % mw, y = Math.floor(i / mw);
@@ -154,8 +154,9 @@
       c.fillStyle = p.dust ? 'rgba(' + p.tone + ',170,120,' + a.toFixed(3) + ')' : 'rgba(' + p.tone + ',' + (p.tone - 4) + ',' + (p.tone - 12) + ',' + a.toFixed(3) + ')';
       c.beginPath(); c.arc(p.x, p.y, p.r, 0, 7); c.fill();
     }
-    const tier = world.shown.smithy, fire = tier && ANCH.fire['smithy-' + tier];
-    if (fire) {
+    for (const id of Object.keys(world.shown)) {   // open fires: the forge, the lighthouse beacon
+      const fire = world.shown[id] && ANCH.fire[id + '-' + world.shown[id]];
+      if (!fire) continue;
       const r = 26 + Math.sin(time * 9) * 4 + Math.sin(time * 23) * 2, g = c.createRadialGradient(fire[0], fire[1], 2, fire[0], fire[1], r);
       g.addColorStop(0, 'rgba(255,190,90,.55)'); g.addColorStop(1, 'rgba(255,120,30,0)');
       c.globalCompositeOperation = 'lighter'; c.fillStyle = g; c.fillRect(fire[0] - r, fire[1] - r, r * 2, r * 2); c.globalCompositeOperation = 'source-over';
@@ -165,17 +166,20 @@
   /* ----- people and carts on the roads ----- */
   const P = window.VillagePaths || {};
   const MAIN = P.main || [[0, 503], [188, 589], [563, 683], [819, 776], [956, 751], [1195, 725], [1365, 657], [1502, 563], [1536, 512]];
-  const ROUTES = [MAIN, MAIN].concat(P.side || []);
+  const ROUTES = [MAIN, MAIN].concat(P.side || []), SEA = P.sea || [];   // SEA: where boats sail (the harbour)
   const lengths = route => { let t = 0; const out = [0]; for (let i = 1; i < route.length; i++) { t += Math.hypot(route[i][0] - route[i - 1][0], route[i][1] - route[i - 1][1]); out.push(t); } return out; };
   const SPRITES = window.VillagePeople || [], folkEl = document.getElementById('folk');
   const walkers = [], showPaths = /[?&]paths=1/.test(location.search);
   function spawn(anywhere) {
-    const kind = pick(SPRITES), route = kind.cart ? MAIN : pick(ROUTES), len = lengths(route), total = len[len.length - 1];
+    let kind = pick(SPRITES);
+    if (kind.sea && (!SEA.length || walkers.filter(w => w.kind.sea).length >= 3)) kind = pick(SPRITES.filter(k => !k.sea));   // only a few boats in the bay at once
+    if (!kind) return;
+    const route = kind.sea ? pick(SEA) : kind.cart ? MAIN : pick(ROUTES), len = lengths(route), total = len[len.length - 1];
     const el = document.createElement('img');
     el.src = 'art/people/' + kind.src + '.png'; el.alt = ''; el.draggable = false;
     el.style.width = (kind.size / W * 100) + '%';
     folkEl.appendChild(el);
-    walkers.push({ route, len, total, d: anywhere ? rnd(0, total) : 0, back: Math.random() < .5, v: kind.cart ? rnd(20, 26) : rnd(11, 18), kind, el, ph: rnd(0, 6), side: rnd(-6, 6) });
+    walkers.push({ route, len, total, d: anywhere ? rnd(0, total) : 0, back: Math.random() < .5, v: kind.sea ? rnd(9, 15) : kind.cart ? rnd(20, 26) : rnd(11, 18), kind, el, ph: rnd(0, 6), side: kind.sea ? rnd(-14, 14) : rnd(-6, 6) });
   }
   function place(w) {
     const d = w.back ? w.total - w.d : w.d;
@@ -187,12 +191,12 @@
   function folk(dt, night) {
     if (!folkEl || !SPRITES.length) return;
     const want = calm ? 4 : Math.min(24, 6 + Math.floor(world.people / 10));
-    while (walkers.length < want) spawn(walkers.length < want - 1 || time < 1);
+    for (let n = walkers.length; n < want; n++) spawn(n < want - 1 || time < 1);
     folkEl.style.filter = night > .05 ? 'brightness(' + (1 - night * .55).toFixed(2) + ') saturate(' + (1 - night * .3).toFixed(2) + ')' : '';
     for (let i = walkers.length - 1; i >= 0; i--) {
       const w = walkers[i]; w.d += w.v * dt; w.ph += dt * w.v * .5;
       if (w.d >= w.total) { w.el.remove(); walkers.splice(i, 1); continue; }
-      const [x, y, face] = place(w), s = w.kind.size, bob = w.kind.cart ? 0 : Math.abs(Math.sin(w.ph)) * 1.2;
+      const [x, y, face] = place(w), s = w.kind.size, bob = w.kind.sea ? Math.sin(w.ph * .25) * 1.5 : w.kind.cart ? 0 : Math.abs(Math.sin(w.ph)) * 1.2;
       w.el.style.left = ((x - s / 2) / W * 100).toFixed(3) + '%';
       w.el.style.top = ((y - s * .93 - bob) / H * 100).toFixed(3) + '%';
       w.el.style.transform = face < 0 ? 'scaleX(-1)' : '';
@@ -202,7 +206,7 @@
 
   /* ----- "+3 wood" rising from buildings that produce something ----- */
   const icons = {}; for (const k of ['wood', 'stone', 'silver']) { icons[k] = new Image(); icons[k].src = 'art/ui/' + k + '.png'; }
-  const makers = { sawmill: 'wood', quarry: 'stone', mine: 'silver' }, due = {}, pops = [];
+  const makers = { sawmill: 'wood', quarry: 'stone', mine: 'silver', ptrade: 'silver' }, due = {}, pops = [];
   function yields(dt) {
     for (const id of Object.keys(makers)) {
       const tier = world.shown[id], rate = world.rates[makers[id]] || 0;
