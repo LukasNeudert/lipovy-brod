@@ -3,7 +3,7 @@
   --gold:#f2cf73;--green:#7fd06a;--bad:#ff8f7a;--go1:#4f9a3c;--go2:#2c6a25;
 }
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-html,body{margin:0;height:100%;overflow:hidden;background:#0a120d;color:var(--text);font:15px/1.35 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overscroll-behavior:none}
+html,body{-webkit-user-select:none;user-select:none;margin:0;height:100%;overflow:hidden;background:#0a120d;color:var(--text);font:15px/1.35 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overscroll-behavior:none}
 h2,h3,b.serif,#crest b,#task b,.chip b,.go{font-family:Georgia,"Times New Roman",serif}
 button{font:inherit;color:inherit;border:0;background:none;cursor:pointer;padding:0}
 img{display:block}
