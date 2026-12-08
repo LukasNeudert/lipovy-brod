@@ -30,8 +30,8 @@ cache = json.load(open(CACHE)) if os.path.exists(CACHE) else {}
 os.makedirs(B1, exist_ok=True)
 for names, folder, base, off, offy in GROUPS:
     for b in names:
-        for tier in (1, 2, 3):
-            name = '%s-%d' % (b, tier); src = '%s/%s.jpg' % (folder, name)
+        for tier in (1, 2, 3, 4, 5):   # stages 4 and 5 (levels 10 and 20) are painted later and live in art/raw/gen3
+            name = '%s-%d' % (b, tier); src = '%s/%s.jpg' % (folder if tier <= 3 else RAW + '/gen3', name)
             if not os.path.exists(src): continue
             key = name + ':' + str(int(os.path.getmtime(src)))
             if key in cache and not (only and any(name.startswith(o) for o in only)) and os.path.exists('%s/%s.jpg' % (B1, name)) and os.path.exists('%s/%s-m.png' % (OUT, name)):
@@ -49,7 +49,7 @@ latest = {}
 for key, v in cache.items():
     if v['name'].startswith('roads'): continue
     folder = next(f for names, f, _, _, _ in GROUPS if v['name'].rsplit('-', 1)[0] in names)
-    src = '%s/%s.jpg' % (folder, v['name'])
+    src = '%s/%s.jpg' % (folder if int(v['name'].rsplit('-', 1)[1]) <= 3 else RAW + '/gen3', v['name'])
     if os.path.exists(src) and key == v['name'] + ':' + str(int(os.path.getmtime(src))): latest[v['name']] = v['box']
 for name, box in sorted(latest.items()):
     b, tier = name.rsplit('-', 1)

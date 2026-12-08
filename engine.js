@@ -24,7 +24,7 @@
     if (state.raid === undefined) state.raid = null;
     const news = [];   // things that happened since the screen last asked (raid results)
     if (options.demo) {   // showcase village (?demo=10 in the address): never saved, the real game is untouched
-      const level = Math.max(1, Math.min(D.MAX_LEVEL, Math.floor(options.demo)));
+      const level = Math.max(1, Math.min(30, Math.floor(options.demo)));
       for (const id of D.ORDER) state.lv[id] = level;
       state.army = { spear: 6 * level, archer: 3 * level, rider: level }; state.people = 30 * level; state.res = { wood: 6000 * level, stone: 6000 * level, gold: 4000 * level }; state.task = D.TASKS.length;
     }
@@ -39,7 +39,7 @@
     const feeds = (farm, fishery, mill = 0) => 6 + Math.round((curve(D.BUILDINGS.farm.feeds, farm) + curve(D.BUILDINGS.fishery.feeds, fishery)) * (1 + .1 * mill));
     const storage = (hall, depot) => Math.round(600 * Math.pow(1.6, hall) * (1 + .5 * depot) / 50) * 50;
     const levelCap = hall => Math.min(D.MAX_LEVEL, 2 + hall * 2);
-    const tier = level => level >= 6 ? 3 : level >= 3 ? 2 : level >= 1 ? 1 : 0;
+    const tier = level => level >= 20 ? 5 : level >= 10 ? 4 : level >= 6 ? 3 : level >= 3 ? 2 : level >= 1 ? 1 : 0;   // which picture a building shows
     const tools = level => 1 + .1 * level;
     const armyCap = (lv = state.lv) => 10 * lv.barracks + 15 * lv.castle;
     const powerOf = army => Object.keys(D.UNITS).reduce((a, u) => a + (army[u] || 0) * D.UNITS[u].power, 0);

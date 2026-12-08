@@ -7,7 +7,7 @@
   const $ = id => document.getElementById(id);
   let lang = G.state.lang || ((navigator.language || 'en').toLowerCase().startsWith('cs') ? 'cs' : 'en');
   let open = null, toastTimer = 0, sig = '', scale = 1, zoom = 1.5, panX = 0, panY = 0, drag = null;
-  const ARTV = '?v=23', touches = new Map();   // ARTV: bump when pictures change so browsers fetch the new ones
+  const ARTV = '?v=24', touches = new Map();   // ARTV: bump when pictures change so browsers fetch the new ones
   let lastBuildings = '';
   const ARMY = /[?&]army=1/.test(location.search);   // recruiting and raids are written but switched off until the building roles are designed
   const shown = {};   // which picture each plot showed last time, so only a newly finished building fades in
@@ -29,6 +29,8 @@
     clearTimeout(toastTimer); toastTimer = setTimeout(() => { el.hidden = true; }, 2600);
   }
   const costRow = (c, s) => Object.keys(c).map(k => '<span class="' + (s.res[k] < c[k] ? 'lack' : '') + '">' + icon(k) + num(c[k]) + '</span>').join('<i></i>');
+  /* The picture for a level: the highest stage that has been painted, at or below the stage the level calls for. */
+  const artTier = (id, lv) => { let k = G.tier(lv); while (k > 1 && !(ART[id] && ART[id][k])) k--; return k; };
   const pct = (v, of) => (v / of * 100).toFixed(3) + '%';
   const box = b => 'left:' + pct(b.x, W) + ';top:' + pct(b.y, H) + ';width:' + pct(b.w, W) + ';height:' + pct(b.h, H);
 
@@ -68,10 +70,10 @@
     let html = '', spots = '';   // all buildings first, labels on top of them
     for (const r of (ART.roads || [])) html += '<div class="bld" style="' + box(r) + ';background-image:url(art/b/' + r.name + '.jpg' + ARTV + ');-webkit-mask-image:url(art/b/' + r.name + '-m.png' + ARTV + ');mask-image:url(art/b/' + r.name + '-m.png' + ARTV + ')"></div>';   // footpaths lie under everything
     // far buildings first, near ones last, so a house in front overlaps the one behind it
-    const order = D.ORDER.filter(id => ART[id]).sort((p, q) => { const bp = ART[p][G.tier(s.lv[p])] || ART[p].plot, bq = ART[q][G.tier(s.lv[q])] || ART[q].plot; return (bp.y + bp.h) - (bq.y + bq.h); });
+    const order = D.ORDER.filter(id => ART[id]).sort((p, q) => { const bp = ART[p][artTier(p, s.lv[p])] || ART[p].plot, bq = ART[q][artTier(q, s.lv[q])] || ART[q].plot; return (bp.y + bp.h) - (bq.y + bq.h); });
     for (const id of order) {
       const a = ART[id];
-      const lv = s.lv[id], tier = G.tier(lv), job = s.job && s.job.id === id ? s.job : null, locked = !G.unlocked(id);
+      const lv = s.lv[id], tier = artTier(id, lv), job = s.job && s.job.id === id ? s.job : null, locked = !G.unlocked(id);
       if (tier && a[tier]) html += '<div class="bld' + (shown[id] !== undefined && shown[id] !== tier ? ' fresh' : '') + '" style="' + box(a[tier]) + ';background-image:url(art/b/' + id + '-' + tier + '.jpg' + ARTV + ');-webkit-mask-image:url(art/b/' + id + '-' + tier + '-m.png' + ARTV + ');mask-image:url(art/b/' + id + '-' + tier + '-m.png' + ARTV + ')"></div>';
       shown[id] = tier;
       const can = G.check(id).ok;
@@ -131,7 +133,7 @@
     const el = $('panel');
     if (!open) { el.hidden = true; return; }
     const s = G.state, id = open, lv = s.lv[id], max = lv >= D.MAX_LEVEL, to = Math.min(D.MAX_LEVEL, lv + 1), chk = G.check(id), job = s.job && s.job.id === id ? s.job : null;
-    const thumb = (level, label) => { const tr = G.tier(level); return '<figure>' + (tr ? '<img src="art/b/' + id + '-' + tr + '.jpg' + ARTV + '" alt="">' : '<div class="plot">' + t('empty') + '</div>') + '<figcaption>' + label + '</figcaption></figure>'; };
+    const thumb = (level, label) => { const tr = artTier(id, level); return '<figure>' + (tr ? '<img src="art/b/' + id + '-' + tr + '.jpg' + ARTV + '" alt="">' : '<div class="plot">' + t('empty') + '</div>') + '<figcaption>' + label + '</figcaption></figure>'; };
     let html = '<button class="x" data-close aria-label="close">✕</button><h2>' + t(id) + '</h2><p class="desc">' + t('d_' + id) + '</p>' +
       '<div class="tiers">' + thumb(lv, lv ? t('level') + ' ' + lv : t('notBuilt')) + (max ? '' : '<span>➜</span>' + thumb(to, t('level') + ' ' + to)) + '</div>';
     if (!max) {
@@ -147,9 +149,21 @@
   function drawList() {
     const s = G.state;
     $('sheet').innerHTML = '<button class="x" data-shut aria-label="close">✕</button><h2>' + t('buildings') + '</h2>' + D.ORDER.filter(id => G.unlocked(id)).map(id => {
-      const tr = G.tier(s.lv[id]);
+      const tr = artTier(id, s.lv[id]);
       return '<button class="item" data-open="' + id + '">' + (tr ? '<img src="art/b/' + id + '-' + tr + '.jpg' + ARTV + '" alt="">' : '<div class="plot"></div>') + '<div><b>' + t(id) + '</b><span>' + (s.lv[id] ? t('level') + ' ' + s.lv[id] : t('notBuilt')) + '</span></div>' + (G.check(id).ok ? '<em>▲</em>' : '') + '</button>';
     }).join('') + '<div class="menu"><button data-lang>' + t('lang') + '</button><button data-reset>' + t('reset') + '</button></div>';
+    $('modal').hidden = false;
+  }
+  /* Test panel: jump the whole village to a level, switch day and night, turn the army screen on. Nothing here is saved. */
+  function drawTest() {
+    const q = new URLSearchParams(location.search), link = (k, v) => { const n = new URLSearchParams(q); if (v === null) n.delete(k); else n.set(k, v); const s = n.toString(); return location.pathname + (s ? '?' + s : ''); };
+    const cur = q.get('demo'), time = q.get('time');
+    const btn = (href, label, on) => '<a class="tbtn' + (on ? ' on' : '') + '" href="' + href + '">' + label + '</a>';
+    $('sheet').innerHTML = '<button class="x" data-shut aria-label="close">✕</button><h2>Test</h2><p class="desc">' + (lang === 'cs' ? 'Ukázka se neukládá, vaše hra zůstane, jak je.' : 'The preview is never saved; your game stays as it is.') + '</p>' +
+      '<h3><span>' + (lang === 'cs' ? 'Všechny budovy na úrovni' : 'All buildings at level') + '</span></h3><div class="trow">' + [1, 3, 5, 6, 10, 15, 20, 30].map(n => btn(link('demo', n), n, String(n) === cur)).join('') + '</div>' +
+      '<h3><span>' + (lang === 'cs' ? 'Denní doba' : 'Time of day') + '</span></h3><div class="trow">' + btn(link('time', 'day'), lang === 'cs' ? 'Den' : 'Day', time === 'day') + btn(link('time', 'night'), lang === 'cs' ? 'Noc' : 'Night', time === 'night') + btn(link('time', null), lang === 'cs' ? 'Střídat' : 'Cycle', !time) + '</div>' +
+      '<h3><span>' + (lang === 'cs' ? 'Ostatní' : 'Other') + '</span></h3><div class="trow">' + btn(link('army', q.get('army') ? null : '1'), (lang === 'cs' ? 'Vojsko v kasárnách' : 'Army in barracks'), !!q.get('army')) + btn(link('paths', q.get('paths') ? null : '1'), (lang === 'cs' ? 'Trasy postav' : 'Walker routes'), !!q.get('paths')) + '</div>' +
+      '<div class="menu">' + btn(location.pathname, lang === 'cs' ? 'Zpět do mé hry' : 'Back to my game', false) + '</div>';
     $('modal').hidden = false;
   }
   function awayBox(a) {
@@ -197,9 +211,10 @@
   stage.addEventListener('dblclick', e => zoomAt(zoom > 1.6 ? 1 / zoom : 1.8, e.clientX, e.clientY));
   document.addEventListener('click', e => {
     if (drag && drag.moved > 6) return;
-    const el = e.target.closest('[data-open],[data-close],[data-up],[data-shut],[data-lang],[data-reset],[data-wipe],[data-rec],[data-raid],#task,#listBtn');
+    const el = e.target.closest('[data-open],[data-close],[data-up],[data-shut],[data-lang],[data-reset],[data-wipe],[data-rec],[data-raid],#task,#listBtn,#testBtn');
     if (!el) { if (e.target === $('modal')) $('modal').hidden = true; return; }
     if (el.id === 'listBtn') { drawList(); return; }
+    if (el.id === 'testBtn') { drawTest(); return; }
     if (el.dataset.rec) { const r = G.recruit(el.dataset.rec); if (!r.ok) toast(t(r.why, r)); render(); return; }
     if (el.dataset.raid) { const r = G.march(el.dataset.raid); if (!r.ok) toast(t(r.why, r)); render(); return; }
     if (el.id === 'task') {
