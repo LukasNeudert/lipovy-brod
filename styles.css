@@ -157,3 +157,10 @@ h3::before,h3::after{content:"";flex:1;height:1px;background:var(--line2)}
 .menu .tbtn{font-size:15px;color:var(--dim)}
 
 .unit b .ic{width:20px;height:20px;vertical-align:-4px;margin:0 2px}
+
+.mini small{display:block;font:11px system-ui,sans-serif;opacity:.85}
+.mini.f_sure{background:linear-gradient(#3f8a33,#245c20);border-color:#bfe39a}
+.mini.f_good{background:linear-gradient(#6f8a2f,#465c1c);border-color:#d9e39a}
+.mini.f_even{background:linear-gradient(#a9782f,#6f4a1b);border-color:#e0c070}
+.verdict{text-align:center;font:34px Georgia,serif;margin:4px 0 12px}
+.verdict.win{color:var(--gold)}.verdict.lose{color:var(--bad)}

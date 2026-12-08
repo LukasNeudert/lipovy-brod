@@ -7,7 +7,7 @@
   const $ = id => document.getElementById(id);
   let lang = G.state.lang || ((navigator.language || 'en').toLowerCase().startsWith('cs') ? 'cs' : 'en');
   let open = null, toastTimer = 0, sig = '', scale = 1, zoom = 1.5, panX = 0, panY = 0, drag = null;
-  const ARTV = '?v=25', touches = new Map();   // ARTV: bump when pictures change so browsers fetch the new ones
+  const ARTV = '?v=26', touches = new Map();   // ARTV: bump when pictures change so browsers fetch the new ones
   let lastBuildings = '';
   const shown = {};   // which picture each plot showed last time, so only a newly finished building fades in
 
@@ -112,10 +112,10 @@
   const unitsOf = id => Object.keys(D.UNITS).filter(k => D.UNITS[k].at === id);
   function armyHtml(id) {
     const s = G.state, now = Date.now(), st = G.status();
-    let html = '<h3><span>' + t('units') + ' · ' + t('army') + ' ' + st.army + ' · ' + t('power') + ' ' + num(G.powerOf(s.army)) + '</span></h3>';
+    let html = '<h3><span>' + t('army') + ' ' + st.army + ' · ' + t('armyAtt') + ' ' + num(G.powerOf(s.army)) + ' · ' + t('armyDef') + ' ' + num(G.homeDefence()) + '</span></h3>';
     for (const k of unitsOf(id)) {
       const U = D.UNITS[k], c = G.canRecruit(k), locked = c.why === 'needLevel';
-      html += '<div class="unit"><div><b>' + t('u_' + k) + ' <em>×' + s.army[k] + '</em></b><span>' + t('power') + ' ' + U.power + ' · ' + dur(G.unitSecs(k)) + ' · ' + Object.keys(U.cost).map(r => icon(r) + U.cost[r]).join(' ') + '</span></div>' +
+      html += '<div class="unit"><div><b>' + t('u_' + k) + ' <em>×' + s.army[k] + '</em></b><span>' + t('att') + ' ' + U.att + ' · ' + t('def') + ' ' + U.dInf + '/' + U.dCav + (U.carry ? ' · ' + t('carry') + ' ' + U.carry : '') + '<br>' + dur(G.unitSecs(k)) + ' · ' + Object.keys(U.cost).map(r => icon(r) + U.cost[r]).join(' ') + '</span></div>' +
         '<button class="mini" data-rec="' + k + '"' + (c.ok ? '' : ' disabled') + '>' + (locked ? t(c.why, c) : t('recruit')) + '</button></div>';
     }
     const mine = s.train.filter(x => D.UNITS[x.type].at === id);
@@ -126,9 +126,9 @@
       const r = D.RAIDS.find(x => x.id === s.raid.id);
       html += '<div class="prog"><i data-from="' + s.raid.startAt + '" data-to="' + s.raid.endAt + '"></i><b>' + t(r.id) + ' · <span data-until="' + s.raid.endAt + '">' + clock(s.raid.endAt - now) + '</span></b></div>';
     } else for (const r of D.RAIDS) {
-      const can = G.powerOf(s.army) >= r.power;
-      html += '<div class="unit"><div><b>' + t(r.id) + '</b><span>' + t('needPower', { n: r.power }) + ' · ' + dur(r.secs) + ' · ' + Object.keys(r.loot).map(k => icon(k) + '+' + num(r.loot[k])).join(' ') + '</span></div>' +
-        '<button class="mini go2" data-raid="' + r.id + '"' + (can ? '' : ' disabled') + '>' + (can ? t('march') : t('weak')) + '</button></div>';
+      const f = G.forecast(r.id), has = G.powerOf(s.army) > 0;
+      html += '<div class="unit"><div><b>' + t(r.id) + '</b><span>' + t('guards') + ': ' + Object.keys(r.guard).map(k => r.guard[k] + '× ' + t('u_' + k)).join(', ') + (r.wall ? ' · ' + t('wall') + ' ' + r.wall : '') + '<br>' + Object.keys(r.loot).map(k => icon(k) + num(r.loot[k])).join(' ') + ' · ' + dur(r.secs) + '</span></div>' +
+        '<button class="mini go2 ' + f.label + '" data-raid="' + r.id + '"' + (has ? '' : ' disabled') + '>' + t('march') + '<small>' + (has ? t(f.label) : t('noArmy')) + '</small></button></div>';
     }
     return html;
   }
@@ -177,6 +177,15 @@
       '<div class="menu">' + btn(location.pathname, lang === 'cs' ? 'Zpět do mé hry' : 'Back to my game', false) + '</div>';
     $('modal').hidden = false;
   }
+  function reportBox(n) {
+    const lost = Object.keys(n.lost), loot = Object.keys(n.loot).filter(k => n.loot[k] > 0);
+    $('sheet').innerHTML = '<h2>' + t('report') + '</h2><p class="desc">' + t(n.raid) + ' · ' + t('armyAtt').toLowerCase() + ' ' + num(n.attack) + ' / ' + t('def') + ' ' + num(n.defence) + '</p>' +
+      '<p class="verdict ' + (n.win ? 'win' : 'lose') + '">' + (n.win ? t('won') : t('lostFight')) + '</p>' +
+      '<h3><span>' + t('loot') + '</span></h3><div class="cost gains">' + (loot.length ? loot.map(k => '<span>' + icon(k) + '+' + num(n.loot[k]) + '</span>').join('') : t('nothing')) + '</div>' +
+      '<h3><span>' + t('losses') + '</span></h3><p class="desc">' + (lost.length ? lost.map(k => n.lost[k] + '× ' + t('u_' + k)).join(', ') : t('noLoss')) + '</p>' +
+      '<button class="go" data-shut>' + t('ok') + '</button>';
+    $('modal').hidden = false; render();
+  }
   function awayBox(a) {
     const gains = D.RES.filter(k => a.gained[k] > 0).map(k => '<span>' + icon(k) + '+' + num(a.gained[k]) + '</span>').join('') + (a.people > 0 ? '<span>' + icon('people') + '+' + a.people + '</span>' : '');
     if (!gains && !a.finished.length) return;
@@ -192,7 +201,7 @@
     if (document.hidden) return;
     const finished = G.sync();
     for (const f of finished) toast(t('done', { b: t(f.id), l: t('level') + ' ' + f.level }));
-    for (const n of G.news()) toast(t('raidBack', { t: Object.keys(n.loot).map(k => '+' + num(n.loot[k]) + ' ' + t(k).toLowerCase()).join(', ') + ' · ' + (n.lost ? t('lost', { n: n.lost }) : t('noLoss')) }));
+    for (const n of G.news()) reportBox(n);
     hud();
     const now = Date.now();
     document.querySelectorAll('[data-until]').forEach(el => { el.textContent = clock(Number(el.dataset.until) - now); });

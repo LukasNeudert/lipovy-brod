@@ -27,24 +27,27 @@
   const ORDER = ['sawmill', 'quarry', 'mine', 'houses', 'farm', 'fishery', 'hall', 'store', 'market', 'smithy', 'tavern', 'windmill', 'barracks', 'lodge', 'stables', 'vineyard', 'castle'];
   const RES = ['wood', 'stone', 'silver'];
 
-  /* Soldiers: recruited from villagers in the building `at` once it reaches level `need`. Each eats like one villager. */
+  /* Soldiers: recruited from villagers in the building `at` once it reaches level `need`. Each eats like one villager.
+     kind: inf (infantry, archers and rams attack as infantry) or cav. att = attack; dInf / dCav = defence against
+     infantry / cavalry; carry = loot one soldier brings home. Own values, tuned for this game. */
   const UNITS = {
-    spear: { at: 'barracks', need: 1, cost: { wood: 50, stone: 30, silver: 10 }, secs: 15, power: 4 },
-    sword: { at: 'barracks', need: 3, cost: { wood: 30, stone: 30, silver: 70 }, secs: 22, power: 6 },
-    axe: { at: 'barracks', need: 5, cost: { wood: 60, stone: 30, silver: 40 }, secs: 20, power: 7 },
-    archer: { at: 'lodge', need: 1, cost: { wood: 100, stone: 30, silver: 60 }, secs: 25, power: 8 },
-    scout: { at: 'stables', need: 1, cost: { wood: 50, stone: 50, silver: 20 }, secs: 15, power: 1 },
-    lcav: { at: 'stables', need: 3, cost: { wood: 125, stone: 100, silver: 250 }, secs: 30, power: 18 },
-    hcav: { at: 'stables', need: 10, cost: { wood: 200, stone: 150, silver: 600 }, secs: 60, power: 40 },
-    ram: { at: 'smithy', need: 5, cost: { wood: 300, stone: 200, silver: 100 }, secs: 80, power: 12 }
+    spear: { at: 'barracks', need: 1, kind: 'inf', att: 8, dInf: 14, dCav: 30, carry: 20, cost: { wood: 50, stone: 30, silver: 10 }, secs: 15 },
+    sword: { at: 'barracks', need: 3, kind: 'inf', att: 18, dInf: 34, dCav: 12, carry: 12, cost: { wood: 30, stone: 30, silver: 70 }, secs: 22 },
+    axe: { at: 'barracks', need: 5, kind: 'inf', att: 30, dInf: 8, dCav: 6, carry: 15, cost: { wood: 60, stone: 30, silver: 40 }, secs: 20 },
+    archer: { at: 'lodge', need: 1, kind: 'inf', att: 14, dInf: 30, dCav: 26, carry: 8, cost: { wood: 100, stone: 30, silver: 60 }, secs: 25 },
+    scout: { at: 'stables', need: 1, kind: 'cav', att: 0, dInf: 1, dCav: 1, carry: 0, cost: { wood: 50, stone: 50, silver: 20 }, secs: 15 },
+    lcav: { at: 'stables', need: 3, kind: 'cav', att: 70, dInf: 18, dCav: 24, carry: 60, cost: { wood: 125, stone: 100, silver: 250 }, secs: 30 },
+    hcav: { at: 'stables', need: 10, kind: 'cav', att: 110, dInf: 90, dCav: 50, carry: 35, cost: { wood: 200, stone: 150, silver: 600 }, secs: 60 },
+    ram: { at: 'smithy', need: 5, kind: 'inf', att: 4, dInf: 12, dCav: 20, carry: 0, ram: true, cost: { wood: 300, stone: 200, silver: 100 }, secs: 80 }
   };
-  /* Places the army can march to (computer-run for now). It needs at least `power`; a stronger army loses fewer men. */
+  /* Camps the army can raid (computer-run for now). `guard` defends them behind a wall of level `wall`;
+     `loot` is what lies there, the army brings home only what the survivors can carry. */
   const RAIDS = [
-    { id: 'r1', power: 12, secs: 60, loot: { wood: 150, silver: 60 } },
-    { id: 'r2', power: 40, secs: 180, loot: { wood: 300, stone: 300, silver: 150 } },
-    { id: 'r3', power: 110, secs: 600, loot: { stone: 500, silver: 900 } },
-    { id: 'r4', power: 280, secs: 1800, loot: { wood: 2500, stone: 2500, silver: 2000 } },
-    { id: 'r5', power: 700, secs: 3600, loot: { wood: 8000, stone: 8000, silver: 7000 } }
+    { id: 'r1', secs: 60, wall: 0, guard: { spear: 5 }, loot: { wood: 160, stone: 60, silver: 60 } },
+    { id: 'r2', secs: 180, wall: 1, guard: { spear: 14, archer: 6 }, loot: { wood: 400, stone: 400, silver: 250 } },
+    { id: 'r3', secs: 600, wall: 4, guard: { spear: 25, sword: 25, archer: 14 }, loot: { wood: 900, stone: 1400, silver: 1500 } },
+    { id: 'r4', secs: 1800, wall: 8, guard: { spear: 60, sword: 50, archer: 40, lcav: 12 }, loot: { wood: 5000, stone: 5000, silver: 4000 } },
+    { id: 'r5', secs: 3600, wall: 14, guard: { spear: 150, sword: 140, archer: 110, hcav: 40 }, loot: { wood: 20000, stone: 20000, silver: 18000 } }
   ];
 
   const TASKS = [
@@ -120,6 +123,8 @@
       army: 'Vojsko', power: 'síla', recruit: 'Verbovat', training: 'Ve výcviku', raids: 'Výpravy', march: 'Vyrazit', units: 'Jednotky',
       u_spear: 'Kopiník', u_sword: 'Šermíř', u_axe: 'Sekerník', u_archer: 'Lučištník', u_scout: 'Zvěd', u_lcav: 'Lehká jízda', u_hcav: 'Těžká jízda', u_ram: 'Beranidlo',
       needLevel: 'od úrovně {n}', r1: 'Lapkové v lese', r2: 'Tábor zbojníků', r3: 'Vypálená tvrz', r4: 'Vlčí průsmyk', r5: 'Dračí sluj',
+      att: 'útok', def: 'obrana', carry: 'unese', guards: 'Posádka', wall: 'hradby', f_sure: 'Jasná výhra', f_good: 'Dobré šance', f_even: 'Vyrovnané', f_bad: 'Nebezpečné', noArmy: 'Nemáš vojsko',
+      report: 'Hlášení z výpravy', won: 'Vítězství', lostFight: 'Porážka', losses: 'Ztráty', loot: 'Kořist', nothing: 'nic', armyAtt: 'Útok', armyDef: 'Obrana osady',
       onRaid: 'Vojsko je na výpravě', noFood: 'Osada víc krků neuživí – rozšiř statek nebo rybárnu', noPeople: 'Osada potřebuje aspoň 5 obyvatel', weak: 'Slabé vojsko', needPower: 'potřeba síla {n}',
       raidBack: 'Vojsko se vrátilo: {t}', lost: 'padlo {n}', noLoss: 'beze ztrát',
       trade: 'Směna', tradeDone: 'Vyměněno', noMarket: 'Postav tržiště'
@@ -161,6 +166,8 @@
       army: 'Army', power: 'power', recruit: 'Recruit', training: 'In training', raids: 'Raids', march: 'March', units: 'Units',
       u_spear: 'Spearman', u_sword: 'Swordsman', u_axe: 'Axeman', u_archer: 'Archer', u_scout: 'Scout', u_lcav: 'Light cavalry', u_hcav: 'Heavy cavalry', u_ram: 'Ram',
       needLevel: 'from level {n}', r1: 'Bandits in the woods', r2: 'Outlaw camp', r3: 'Burned keep', r4: 'Wolf pass', r5: 'Dragon’s lair',
+      att: 'attack', def: 'defence', carry: 'carries', guards: 'Garrison', wall: 'wall', f_sure: 'Certain win', f_good: 'Good odds', f_even: 'Even', f_bad: 'Dangerous', noArmy: 'You have no army',
+      report: 'Raid report', won: 'Victory', lostFight: 'Defeat', losses: 'Losses', loot: 'Loot', nothing: 'nothing', armyAtt: 'Attack', armyDef: 'Village defence',
       onRaid: 'The army is away on a raid', noFood: 'The village cannot feed more mouths – enlarge the farm or fishery', noPeople: 'The village needs at least 5 villagers', weak: 'Army too weak', needPower: 'needs power {n}',
       raidBack: 'The army is back: {t}', lost: '{n} fell', noLoss: 'no losses',
       trade: 'Exchange', tradeDone: 'Exchanged', noMarket: 'Build a market'

@@ -54,7 +54,33 @@
     const tier = level => level >= 20 ? 5 : level >= 10 ? 4 : level >= 6 ? 3 : level >= 3 ? 2 : level >= 1 ? 1 : 0;   // which picture a building shows
     const unlocked = id => state.lv[id] > 0 || state.lv.hall >= (D.BUILDINGS[id].needHall || 0);
     const soldiers = () => Object.keys(D.UNITS).reduce((a, u) => a + state.army[u], 0) + state.train.length + (state.raid ? Object.values(state.raid.sent).reduce((a, b) => a + b, 0) : 0);
-    const powerOf = army => Math.round(Object.keys(D.UNITS).reduce((a, u) => a + (army[u] || 0) * D.UNITS[u].power, 0) * (1 + .03 * state.lv.smithy));
+    /* ---- battle rules (own model): attack splits into infantry and cavalry; the defender's units answer each part
+       with the matching defence value; walls multiply defence, rams knock part of that bonus down ---- */
+    const arms = () => 1 + .03 * state.lv.smithy;
+    function attackOf(army, bonus = 1) {
+      let inf = 0, cav = 0, rams = 0;
+      for (const u of Object.keys(army)) { const U = D.UNITS[u], n = army[u] || 0; if (!U) continue; if (U.kind === 'cav') cav += n * U.att; else inf += n * U.att; if (U.ram) rams += n; }
+      return { inf: inf * bonus, cav: cav * bonus, total: (inf + cav) * bonus, rams };
+    }
+    function defenceOf(army, wall, attack, bonus = 1) {
+      const share = attack.total > 0 ? attack.inf / attack.total : .5;
+      let d = 0;
+      for (const u of Object.keys(army)) { const U = D.UNITS[u], n = army[u] || 0; if (U) d += n * (U.dInf * share + U.dCav * (1 - share)); }
+      const wallLeft = Math.max(0, wall - Math.floor(attack.rams / 2));          // two rams cancel one wall level
+      return (d * bonus + 15 + 12 * wallLeft) * (1 + .05 * wallLeft);
+    }
+    /* returns who wins and what share of each side falls; the loser loses everything */
+    function battle(attackers, defenders, wall, attBonus = 1, defBonus = 1) {
+      const a = attackOf(attackers, attBonus), dv = defenceOf(defenders, wall, a, defBonus), win = a.total > dv;
+      const r = win ? dv / a.total : a.total / dv;
+      return { win, attack: Math.round(a.total), defence: Math.round(dv), attLoss: win ? Math.pow(r, 1.5) : 1, defLoss: win ? 1 : Math.pow(r, 1.5) };
+    }
+    const powerOf = army => Math.round(attackOf(army, arms()).total);
+    const homeDefence = () => Math.round(defenceOf(state.army, state.lv.castle, { inf: 1, cav: 1, total: 2, rams: 0 }, arms()));
+    function forecast(id) {
+      const raid = D.RAIDS.find(r => r.id === id), b = battle(state.army, raid.guard, raid.wall, arms());
+      return Object.assign(b, { label: !b.win ? 'f_bad' : b.attLoss < .12 ? 'f_sure' : b.attLoss < .4 ? 'f_good' : 'f_even' });
+    }
 
     function status(lv = state.lv) {
       const need = D.ORDER.reduce((a, id) => a + workers(id, lv[id]), 0), folk = Math.floor(state.people);
@@ -109,12 +135,15 @@
       state.at = time;
       while (state.train.length && state.train[0].endAt <= time) state.army[state.train.shift().type]++;
       if (state.raid && state.raid.endAt <= time) {
-        const raid = D.RAIDS.find(r => r.id === state.raid.id), sent = state.raid.sent, ratio = powerOf(sent) / raid.power;
-        const rate = Math.min(.3, .3 / (ratio * ratio)), cap = status().cap * 1.5;
-        let lost = 0;
-        for (const u of Object.keys(sent)) { const dead = Math.round(sent[u] * rate); lost += dead; state.army[u] += sent[u] - dead; }
-        for (const k of Object.keys(raid.loot)) state.res[k] = Math.max(state.res[k], Math.min(cap, state.res[k] + raid.loot[k]));
-        news.push({ raid: raid.id, loot: raid.loot, lost }); state.raid = null;
+        const raid = D.RAIDS.find(r => r.id === state.raid.id), sent = state.raid.sent, b = battle(sent, raid.guard, raid.wall, arms());
+        const lost = {}, loot = {};
+        let carry = 0;
+        for (const u of Object.keys(sent)) { const dead = Math.min(sent[u], Math.round(sent[u] * b.attLoss)); if (dead) lost[u] = dead; state.army[u] += sent[u] - dead; carry += (sent[u] - dead) * D.UNITS[u].carry; }
+        if (b.win) {
+          const all = Object.values(raid.loot).reduce((x, y) => x + y, 0), part = Math.min(1, carry / all), cap = status().cap * 1.5;
+          for (const k of Object.keys(raid.loot)) { loot[k] = Math.floor(raid.loot[k] * part); state.res[k] = Math.max(state.res[k], Math.min(cap, state.res[k] + loot[k])); }
+        }
+        news.push({ raid: raid.id, win: b.win, loot, lost, attack: b.attack, defence: b.defence }); state.raid = null;
       }
       return finished;
     }
@@ -145,7 +174,7 @@
       get state() { return state; },
       get away() { const a = away; away = null; return a; },
       sync(time) { const f = sync(time); if (f.length) save(); return f; },
-      save, status, effects, cost, secs, tier, check, taskInfo, unlocked, maxLevel, powerOf, soldiers, tradeRate,
+      save, status, effects, cost, secs, tier, check, taskInfo, unlocked, maxLevel, powerOf, soldiers, tradeRate, homeDefence, forecast,
       news() { return news.splice(0); },
       upgrade(id) {
         sync();
@@ -201,7 +230,7 @@
         const raid = D.RAIDS.find(r => r.id === id);
         if (!raid) return { ok: false, why: 'weak' };
         if (state.raid) return { ok: false, why: 'onRaid' };
-        if (powerOf(state.army) < raid.power) return { ok: false, why: 'weak' };
+        if (powerOf(state.army) <= 0) return { ok: false, why: 'noArmy' };
         state.raid = { id, startAt: now(), endAt: now() + raid.secs * 1000, sent: Object.assign({}, state.army) };
         for (const u of Object.keys(state.army)) state.army[u] = 0;
         save();
