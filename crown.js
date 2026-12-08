@@ -104,7 +104,7 @@
     if (d.qclaim) { const [k, i] = d.qclaim.split(':'), r = G.claimQuest(k, Number(i)); if (r.ok) { toast(got(r)); V.snd('coin'); } all(); tasks(null, true); return; }
     if (d.fin) {
       const [kind, p, slot] = d.fin.split(':'), r = G.finish(kind, p, slot === undefined ? undefined : Number(slot));
-      if (say(r)) { V.snd('done'); toast(r.finished.length ? r.finished.map(f => t('done', { b: t(f.id), l: t('level') + ' ' + f.level })).join(' · ') : t('finDone')); }
+      if (say(r)) { V.snd('done'); toast(r.finished.length ? r.finished.map(f => t('done', { b: t(f.id), l: t('level') + ' ' + f.level }) + (f.xp ? ' · ' + t('xpPlus', { n: num(f.xp) }) : '')).join(' · ') : t('finDone')); }
       all(); return;
     }
     if (d.qcancel) {

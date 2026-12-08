@@ -103,6 +103,7 @@
     if (noble && hi.count < hi.max && G.state.lv.hall >= 3) out.push({ by: now + 1.3 * H, cls: 'todo', pic: 'm-trip', title: V.pname(noble.id), a: t('pnNoble'), b: t('hamCount', { n: hi.count, m: hi.max }), label: t('pnPick'), run: () => { close(); window.VillageRegion.open(); } });
     const h = G.heroInfo();
     if (h.pts > 0) out.push({ by: now + 1.5 * H, cls: 'todo', img: 'art/hero/' + h.cls + '.jpg', title: t('hero'), a: t('ptsFree', { n: h.pts }), b: t('pnHero'), label: t('pnSpendPts'), run: () => window.VillageMenu && window.VillageMenu.go('hero') });
+    else if (h.what === 'idle' && G.missionInfo().list.some(m => m.ok)) out.push({ by: now + 1.6 * H, cls: 'todo', img: 'art/hero/' + h.cls + '.jpg', title: t('hero'), a: t('pnHeroIdle'), b: t('pnHeroIdleB'), label: t('heroTabMis'), run: () => window.VillageHero && window.VillageHero.open('mis') });   // an idle hero and missions on the board
     for (const k of Object.keys(one)) { const o = one[k]; if (o.more) o.b += ' · ' + t('pnMore', { n: o.more }); out.push(o); }
     return out.sort((x, y) => x.by - y.by);
   }

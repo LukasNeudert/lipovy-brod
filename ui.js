@@ -27,7 +27,7 @@
   const $ = id => document.getElementById(id);
   let lang = G.state.lang || ((navigator.language || 'en').toLowerCase().startsWith('cs') ? 'cs' : 'en');
   let open = null, toastTimer = 0, sig = '', scale = 1, zoom = innerHeight > innerWidth ? 1 : window.TOWN !== 'home' ? 1.15 : 1.5, panX = 0,   /* a phone held upright already sees the map large */ panY = 0, drag = null;
-  const ARTV = '?v=91', touches = new Map();   // ARTV: bump when pictures change so browsers fetch the new ones
+  const ARTV = '?v=92', touches = new Map();   // ARTV: bump when pictures change so browsers fetch the new ones
   let lastBuildings = '';
   let viewed = false;
   const shown = {};   // which picture each plot showed last time, so only a newly finished building fades in
@@ -390,7 +390,7 @@
       }
       $('sheet').innerHTML = '<h2>' + t(n.revenge ? 'revengeT' : 'raided') + (where ? ' <small>' + where + '</small>' : '') + '</h2><p class="desc">' + t('attacker') + ': ' + b.who + ' (' + b.town + ') · ' + t('att') + ' ' + num(n.attack) + ' / ' + t('def') + ' ' + num(n.defence) + '</p>' +
         '<p class="verdict ' + (n.win ? 'win' : 'lose') + '">' + (n.win ? t('heldOff') : t(where ? 'plunderedAt' : 'plundered', { b: where })) + '</p>' +
-        (n.duc ? '<p class="verdict win sm">' + coin(n.duc, '+') + '</p>' : '') +
+        (n.duc ? '<p class="verdict win sm">' + coin(n.duc, '+') + '</p>' : '') + (n.heroXp ? '<p class="desc xpl">' + t('hero') + ': ' + t('xpPlus', { n: num(n.heroXp) }) + '</p>' : '') +
         (n.noble ? '<p class="why">' + t('loyDropMine', { n: n.noble.drop, l: n.noble.loy }) + '</p>' : n.nobleOff ? '<p class="verdict win">' + t('nobleOff') + '</p>' : '') +
         (n.win ? '' : '<h3><span>' + t('stolen') + '</span></h3><div class="cost gains">' + (loot.length ? loot.map(k => '<span>' + icon(k) + '−' + num(n.loot[k]) + '</span>').join('') : t('nothing')) + '</div>') +
         '<h3><span>' + t('losses') + '</span></h3><p class="desc">' + (lost.length ? unitChips(n.lost) : t('noLoss')) + '</p><button class="go" data-shut>' + t('ok') + '</button>';
@@ -415,8 +415,9 @@
     if (n.duc) html += '<p class="verdict win sm">' + t('found') + ': ' + coin(n.duc, '+') + '</p>';
     if (n.noble) html += '<p class="desc">' + t('loyDrop', { n: n.noble.drop, l: n.noble.loy }) + '</p>';
     if (n.conquered) html += '<p class="verdict win">' + t('conquered') + '</p>';
-    if (n.hero) html += '<p class="desc">' + t('hero') + ': +' + n.hero.xp + ' ' + t('xp') + (n.hero.hurt ? ' · ' + t('heroHurtNow') : '') + '</p>';
-    if (n.gear) html += '<p class="verdict win">' + t('found') + ': ' + t('q_' + n.gear.tier) + ' ' + t('g_' + n.gear.slot).toLowerCase() + '</p>';
+    const hxp = (n.hero ? n.hero.xp : 0) + (n.xpMore || 0), hurt = !!(n.hero && n.hero.hurt);
+    if (hxp || hurt) html += '<p class="desc xpl">' + t('hero') + ': ' + [hxp ? t('xpPlus', { n: num(hxp) }) : '', hurt ? t('heroHurtNow') : ''].filter(Boolean).join(' · ') + '</p>';
+    if (n.gear) html += '<p class="verdict win sm">' + t('found') + ': <img class="gic" src="art/gear/' + n.gear.slot + '-' + n.gear.tier + '.jpg' + ARTV + '" alt=""> ' + t('g_' + n.gear.slot) + ' ' + '★'.repeat(n.gear.tier) + ' <small>(' + (n.gear.sold ? t('gearSold', { n: num(n.gear.sold) }) : t('gq_' + n.gear.tier)) + ')</small></p>';
     $('sheet').innerHTML = html + '<button class="go" data-shut>' + t('ok') + '</button>';
     $('modal').hidden = false; render();
     if (window.VillageRegion) window.VillageRegion.refresh();
@@ -425,7 +426,7 @@
     const gains = D.RES.filter(k => a.gained[k] > 0).map(k => '<span>' + icon(k) + '+' + num(a.gained[k]) + '</span>').join('') + (a.people > 0 ? '<span>' + icon('people') + '+' + a.people + '</span>' : '');
     if (!gains && !a.finished.length) return;
     $('sheet').innerHTML = '<h2>' + t('away') + '</h2><p class="desc">' + t('awaySub', { t: dur(Math.round(a.ms / 60000) * 60) }) + '</p><div class="cost gains">' + gains + '</div>' +
-      a.finished.map(f => '<p class="desc">' + t('done', { b: t(f.id), l: t('level') + ' ' + f.level }) + '</p>').join('') + '<button class="go" data-shut>' + t('ok') + '</button>';
+      a.finished.map(f => '<p class="desc">' + t('done', { b: t(f.id), l: t('level') + ' ' + f.level }) + (f.xp ? ' · ' + t('xpPlus', { n: num(f.xp) }) : '') + '</p>').join('') + '<button class="go" data-shut>' + t('ok') + '</button>';
     $('modal').hidden = false;
   }
 
@@ -436,16 +437,18 @@
   function tick() {
     if (document.hidden) return;
     const finished = G.sync();
-    for (const f of finished) toast(t('done', { b: t(f.id), l: t('level') + ' ' + f.level }));
+    for (const f of finished) toast(t('done', { b: t(f.id), l: t('level') + ' ' + f.level }) + (f.xp ? ' · ' + t('xpPlus', { n: num(f.xp) }) : ''));   // every finished construction and study teaches the hero
     if (finished.length) snd('done');
     let beaten = 0, beatenAt = null;
     for (const n of G.news()) {
       if (n.quiet) { beaten++; beatenAt = n.node; continue; }   // a helper party: only its defeat is news, and many at once make one line
       if (n.kind === 'duc') { toast('+' + ducWord(n.n) + ' · ' + ducWhy(n)); snd('coin'); continue; }   // dukáty that came by themselves
       if (n.kind === 'vipEnd') { toast(t('vipEnd')); continue; }
+      if (n.kind === 'xp') { toast(t('xpToast', { n: num(n.n), b: t('xw_' + n.why) })); continue; }
+      if (n.kind === 'heroUp' || n.kind === 'mission' || n.kind === 'heroEvent') { if (window.VillageHero) window.VillageHero.news(n); continue; }   // the hero's own sheets, one after another
       if (n.kind === 'ham') { toast(t('hamFounded', { b: n.name })); snd('done'); if (window.VillageRegion) window.VillageRegion.refresh(); continue; }
       if (n.kind === 'haul') { toast(t('haulDone', { b: pname(n.to) }) + (n.lost ? ' · ' + t('haulLost') : '')); snd('coin'); continue; }   // carts and soldiers that arrived: a short note
-      if (n.kind === 'shift') { toast(t('shiftDone', { b: pname(n.to) })); snd('drum'); continue; }
+      if (n.kind === 'shift') { toast(t(n.hero && !Object.keys(n.units || {}).length ? 'heroArrived' : 'shiftDone', { b: pname(n.to) })); snd('drum'); continue; }
       if (n.kind === 'tribe') { if (window.VillageMenu) toast(window.VillageMenu.line(n)); snd('coin'); continue; }   // tribe news is a short note, not a full report
       reportBox(n); snd(n.kind === 'defence' || n.kind === 'siege' || n.kind === 'taken' ? 'horn' : 'drum');
     }

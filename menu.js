@@ -20,7 +20,7 @@
     const p = G.profile();
     put(head(t('menu'), false) + '<div class="mgrid">' +
       tile('profile', 'art/ui/m-home.png', t('profile'), t(p.title) + ' · ' + num(p.points) + ' ' + t('points')) +
-      tile('hero', 'art/hero/' + G.heroInfo().cls + '.jpg', t('hero'), t('level') + ' ' + G.heroInfo().lv + (G.heroInfo().pts ? ' · ' + t('ptsFree', { n: G.heroInfo().pts }) : ''), (G.heroInfo().pts + G.heroInfo().bag.length) || '') +
+      tile('hero', 'art/hero/' + G.heroInfo().cls + '.jpg', t('hero'), t('level') + ' ' + G.heroInfo().lv + (G.heroInfo().pts ? ' · ' + t('ptsFree', { n: G.heroInfo().pts }) : ''), heroBadge() || '') +
       tile('buildings', 'art/tech/r_masonry.jpg', t('buildings'), t('mBuildSub')) +
       tile('army', 'art/units/sword.jpg', t('army'), num(p.army) + ' · ' + t('armyAtt').toLowerCase() + ' ' + num(p.attack)) +
       tile('farm', 'art/units/lcav.jpg', t('farmH'), t('mFarmSub')) +
@@ -46,26 +46,15 @@
       '<h3><span>' + t('titles') + '</span></h3><p class="desc">' + D.TITLES.map(x => '<span class="' + (p.points >= x[0] ? 'got' : 'not') + '">' + t(x[1]) + ' (' + num(x[0]) + ')</span>').join(' · ') + '</p>');
   }
 
-  /* ---------- hero ---------- */
-  const gearPic = (slot, tier) => '<img class="uimg sm" src="art/gear/' + slot + '-' + tier + '.jpg' + V.ARTV + '" alt="">';
-  const gearName = (slot, tier) => t('q_' + tier) + ' ' + t('g_' + slot).toLowerCase() + ' · +' + Math.round(D.GEAR[slot][tier - 1] * 100) + ' % ' + t('gd_' + slot);
-  function hero() {
-    const h = G.heroInfo(), now = Date.now();
-    const state = !h.fit ? '<p class="verdict lose">' + t('heroHurt') + ' <span data-until="' + h.healAt + '">' + clock(h.healAt - now) + '</span></p>' : h.away ? '<p class="verdict win">' + t('heroAway') + '</p>' : '<p class="verdict win">' + (V.many() ? t('heroElse', { b: V.pname(h.at) }) : t('heroHome')) + '</p>';
-    put(head(t('hero')) + '<img class="portrait" src="art/hero/' + h.cls + '.jpg' + V.ARTV + '" alt=""><div class="looks">' + D.HEROES.map(c => '<button class="' + (c === h.cls ? 'on' : '') + '" data-hero-cls="' + c + '"><img src="art/hero/' + c + '.jpg' + V.ARTV + '" alt=""></button>').join('') + '</div>' +
-      '<h2>' + (G.state.name ? esc(G.state.name) : t('hc_' + h.cls)) + ' <small>' + t('level') + ' ' + h.lv + '</small></h2>' + state +
-      '<div class="prog still"><i style="width:' + Math.min(100, h.xp / h.need * 100) + '%"></i><b>' + t('xp') + ' ' + num(h.xp) + ' / ' + num(h.need) + '</b></div>' +
-      '<div class="stats"><div class="stat"><span>' + t('heroAttB') + '</span><b>+' + h.att + ' %</b></div><div class="stat"><span>' + t('heroDefB') + '</span><b>+' + h.def + ' %</b></div><div class="stat"><span>' + t('heroLootB') + '</span><b>+' + h.loot + ' %</b></div><div class="stat"><span>' + t('heroEconB') + '</span><b>+' + h.econ + ' %</b></div></div>' +
-      '<button class="mini wide" data-hero-lead>' + t(h.lead ? 'leadOn' : 'leadOff') + '</button>' +
-      '<h3><span>' + t('skills') + (h.pts ? ' · ' + t('ptsFree', { n: h.pts }) : '') + '</span></h3>' + ['war', 'guard', 'econ'].map(k => '<div class="unit"><div><b>' + t('sk_' + k) + ' <em>' + h.skills[k] + '</em></b><span>' + t('skd_' + k) + '</span></div><button class="mini" data-hero-skill="' + k + '"' + (h.pts && h.skills[k] < 15 ? '' : ' disabled') + '>＋</button></div>').join('') +
-      '<h3><span>' + t('gear') + '</span></h3>' + ['weapon', 'armour', 'charm'].map(sl => '<div class="unit">' + (h.gear[sl] ? gearPic(sl, h.gear[sl]) : '<div class="slot"></div>') + '<div><b>' + t('g_' + sl) + '</b><span>' + (h.gear[sl] ? gearName(sl, h.gear[sl]) : t('gearNone')) + '</span></div></div>').join('') +
-      '<h3><span>' + t('bag') + ' ' + h.bag.length + ' / 12</span></h3>' + (h.bag.length ? h.bag.map((it, i) => '<div class="unit q' + it.tier + '">' + gearPic(it.slot, it.tier) + '<div><b>' + t('g_' + it.slot) + '</b><span>' + gearName(it.slot, it.tier) + '</span></div><button class="mini" data-hero-equip="' + i + '">' + t('equip') + '</button><button class="mini" data-hero-sell="' + i + '">' + t('sell') + '</button></div>').join('') : '<p class="desc">' + t('bagEmpty') + '</p>') +
-      '<p class="desc more">' + t('heroHow') + (V.many() ? ' ' + t('heroHow2') : '') + '</p>');
-  }
+  /* ---------- hero: the whole screen lives in hero.js ---------- */
+  const hero = () => { if (window.VillageHero) window.VillageHero.open(); };
+  const heroBadge = () => { const h = G.heroInfo(); return h.pts + h.bag.filter(it => it.n).length; };   // points to spend and gear not looked at yet
 
   /* ---------- messages: every report can be read again ---------- */
   function logLine(n) {
     if (n.kind === 'defence') { const where = n.place && n.place !== 'home' ? (D.TOWNS[n.place] ? t(D.TOWNS[n.place].name) : esc(n.name || '?')) : ''; return [(n.revenge ? t('revengeT') : t('raided')) + (where ? ' · ' + where : ''), botName(n.bot) + ' · ' + (n.win ? t('heldOff') : t(where ? 'plunderedAt' : 'plundered', { b: where })), n.win ? 'win' : 'lose', 'art/units/axe.jpg']; }
+    if (n.kind === 'mission') return [t('misRep') + ' · ' + t('mi_' + n.type), t(n.win ? 'misWin' : 'misLose') + ' · ' + t('xpPlus', { n: num(n.xp) }) + (gains(n.res) ? ' · ' + gains(n.res) : ''), n.win ? 'win' : 'lose', 'art/hero/mi-' + n.type + '.jpg'];
+    if (n.kind === 'heroEvent') return [t('ev_' + n.ev), t('evOverD', { b: t('evOverT'), n: n.place, m: n.of, p: num(n.score) }), 'win', 'art/hero/mi-' + n.ev + '.jpg'];
     if (n.kind === 'taken') return [t('takenT'), t('takenD', { who: botName(n.bot), b: esc(n.name) }), 'lose', 'art/units/noble.jpg'];
     if (n.kind === 'ham') return [t('hams'), t('hamFounded', { b: n.name }), 'win', 'art/units/noble.jpg'];
     if (n.kind === 'siege') return [t('siegeT'), t(n.node) + ' · ' + t(n.win ? 'siegeHeld' : 'siegeLost'), n.win ? 'win' : 'lose', 'art/ui/m-fort.png'];
@@ -133,7 +122,7 @@
   let current = null;
 
   document.addEventListener('click', e => {
-    const el = e.target.closest('[data-menu],[data-go],[data-rename],[data-logi],[data-use],[data-buy],[data-totem],[data-set-totem],[data-found-tribe],[data-donate],[data-leave-tribe],[data-feat],[data-hero-cls],[data-hero-lead],[data-hero-skill],[data-hero-equip],[data-hero-sell]');
+    const el = e.target.closest('[data-menu],[data-go],[data-rename],[data-logi],[data-use],[data-buy],[data-totem],[data-set-totem],[data-found-tribe],[data-donate],[data-leave-tribe],[data-feat]');
     if (!el) return;
     const d = el.dataset;
     if ('menu' in d) { current = null; menu(); return; }
@@ -148,13 +137,8 @@
       current = d.go; screens[d.go](); return;
     }
     if (d.feat) { const r = G.claimFeat(d.feat); if (r.ok) { toast(t('claimed') + (r.duc ? ' · +' + V.ducWord(r.duc) : '')); snd('coin'); } V.render(); profile(); return; }
-    if (d.heroCls) { G.heroClass(d.heroCls); hero(); return; }
-    if ('heroLead' in d) { G.heroLead(!G.heroInfo().lead); hero(); return; }
-    if (d.heroSkill) { if (G.heroSkill(d.heroSkill).ok) snd('study'); V.render(); hero(); return; }
-    if (d.heroEquip !== undefined) { G.heroEquip(Number(d.heroEquip)); snd('tick'); V.render(); hero(); return; }
-    if (d.heroSell !== undefined) { const r = G.heroSell(Number(d.heroSell)); if (r.ok) { toast('+' + num(r.silver) + ' ' + t('silver').toLowerCase()); snd('coin'); } V.render(); hero(); return; }
     if ('rename' in d) { const n = window.prompt(t('renameAsk'), G.state.name || ''); if (n !== null) { G.rename(n); profile(); } return; }
-    if (d.logi !== undefined) { const n = G.state.log[Number(d.logi)]; if (n && n.kind === 'ham') { if (G.hamView(n.ham)) { document.getElementById('modal').hidden = true; window.VillageHam.open(n.ham); } } else if (n && n.kind !== 'tribe') V.reportBox(n); return; }
+    if (d.logi !== undefined) { const n = G.state.log[Number(d.logi)]; if (n && (n.kind === 'mission' || n.kind === 'heroEvent')) { if (window.VillageHero) window.VillageHero.report(n); } else if (n && n.kind === 'ham') { if (G.hamView(n.ham)) { document.getElementById('modal').hidden = true; window.VillageHam.open(n.ham); } } else if (n && n.kind !== 'tribe') V.reportBox(n); return; }
     if (d.use) {
       let r = G.useItem(d.use, V.TOWN);
       if (!r.ok && r.why === 'packOver') { if (!window.confirm(t('packOver', { n: num(r.n) }))) return; r = G.useItem(d.use, V.TOWN, true); }   // part would not fit under the roof: ask first
@@ -171,5 +155,5 @@
   /* language or sound changed from the settings screen: stay there */
   document.addEventListener('click', e => { if (current === 'settings' && e.target.closest('[data-lang],[data-sound]')) setTimeout(settings, 0); });
 
-  window.VillageMenu = { go: k => { if (screens[k]) { current = k; screens[k](); } }, line: n => { const [title, text] = logLine(n); return title + ': ' + text.replace(/<[^>]+>/g, ''); }, open: menu, badge: () => G.incoming().length + G.unread + Object.values(G.state.items).reduce((a, b) => a + b, 0) + G.heroInfo().pts + G.feats().filter(f => f.done && !f.claimed).length };
+  window.VillageMenu = { go: k => { if (screens[k]) { current = k; screens[k](); } }, line: n => { const [title, text] = logLine(n); return title + ': ' + text.replace(/<[^>]+>/g, ''); }, open: menu, badge: () => G.incoming().length + G.unread + Object.values(G.state.items).reduce((a, b) => a + b, 0) + heroBadge() + G.feats().filter(f => f.done && !f.claimed).length };
 })();

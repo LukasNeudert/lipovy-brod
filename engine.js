@@ -26,7 +26,8 @@
        water at its door and the open sea around it is a coastal village: ships may lie there. */
     land: { radius: 300, wide: 900, step: .05, max: .4, keep: 3, sum: .7, least: .2, foodMin: -.2, coast: [.12, .3],
       w: { wood: { forest: 1.1, field: .1 }, stone: { rock: .6, sand: .15 }, silver: { snow: .9, rock: .15 }, food: { field: .4, water: .7 }, cart: { water: .7, sand: .3, field: .1 }, build: { field: .4, sand: .2 } } },
-    reach: 20                                       // "within easy reach" for the founding panel: minutes of infantry on the march
+    reach: 20,                                      // "within easy reach" for the founding panel: minutes of infantry on the march
+    farGrow: [.04, .9]                              // camps and strongholds outside the home region: garrison and stock x (1 + a x days^b): x1.9 after a month, x3.3 after three, x5.3 after six
   };
   const LANDS = ['forest', 'rock', 'snow', 'water', 'field', 'sand'], TB = ['wood', 'stone', 'silver', 'food', 'cart', 'build'];
   const PACE = .9, INTEL = 2 * 3600000, FARM_BUCKET = 300000, PARTY_CAP = 3000;   // seconds per map pixel for infantry; how long a look at a place stays fresh; raid summary grain; most parties ever
@@ -240,9 +241,33 @@
       focus('home');
     }
     const garrisons = () => { let n = 0; for (const p in state.armies) { const a = state.armies[p]; for (const u in a) n += a[u]; } for (const x of shifts()) for (const u in x.units) n += x.units[u]; return n; };
-    const soldiers = () => hamSum(s => (s.train || []).length) + garrisons() + state.train.length + agg().away;
-    /* ---- battle rules (own model): attack splits into infantry and cavalry; the defender's units answer each part
-       with the matching defence value; walls multiply defence, rams knock part of that bonus down ---- */
+    const soldiers = () => hamSum(s => (s.train || []).length) + garrisons() + state.train.length + agg().away + (state.hero && state.hero.mission ? count(state.hero.mission.escort || {}) : 0);   // a mission's escort still eats
+    /* ================= the battle model, in plain words (every fight in the game goes through battle()) =================
+       ATTACK   = sum of the attackers' attack values, split into an infantry part and a cavalry part,
+                  x the attacker's bonuses: smithy (+3 % a level), research "blades" (+4 % a level), the tribe's war totem,
+                  the war horn (+20 %, one attack), the hero when he leads (Velitel skill + weapon + banner, at most about +46 %).
+       DEFENCE  = sum over the defenders of (defence against infantry x the infantry share of the attack
+                  + defence against cavalry x the cavalry share), so the right defenders matter against the right attackers,
+                  x the defender's bonuses: smithy, research "armour", the mountain watchtower (+4 % a level), the guard totem,
+                  the hero where he stands (Ochránce skill + armour + shield, at most about +54 %),
+                  + the militia of a walled place: 15 + 12 x wall + 4 x wall^2 (an empty village behind a good wall is not free),
+                  and all of it x (1 + 5 % x wall level).
+       RAMS     two rams knock one wall level out of the count for that fight, but never more than three quarters of the wall:
+                  a castle always keeps a quarter of its levels however many rams come.
+       RESULT   the attacker wins when ATTACK > DEFENCE. With r = weaker / stronger (0-1):
+                  the winner loses the share r^1.5 of his men, the loser loses everything that fought
+                  (4 : 1 -> 12 % losses, 2 : 1 -> 35 %, 5 : 4 -> 72 %, an even fight is a bloodbath for both).
+                  Ships lose half that share; the hero's helmet takes up to 14 % off the losses of a party he leads.
+                  Your own beaten garrison scatters: at most half of it falls (botRaids).
+       AFTER    a beaten camp is held by a fifth of its garrison and is back in full after 3 x its `regen`; a neighbour you
+                  plundered is at 30 % and back in two hours. A HELD-OFF attack still costs the defender the share r^1.5 of his
+                  men for a while (dentAdd): a second wave finds a thinner garrison.
+       FORECAST forecast() runs the same battle() with the garrison as it will stand when the party ARRIVES, so what the attack
+                  panel promises is what happens, unless another fight at that place comes in between. Without fresh scouting
+                  (or a recent visit) the panel shows no numbers at all: scouts are what turns a guess into a forecast.
+       NEIGHBOURS grow with the age of the world (botNow): strength s = 0.5 + base x 0.35 + rate x (0.9 x sqrt(hours) + hours / 400),
+                  garrison ~ s^1.6, wall = 0.6 x s but at most 30 (like your own castle), a raid brings 35 % of the garrison.
+       FAR LANDS  camps and strongholds outside the home region grow too: garrison and stock x (1 + 0.04 x days^0.9), see place(). ---- */
     const arms = () => 1 + .03 * state.lv.smithy;
     const attB = () => arms() * tech('r_blades') * totem('war'), defB = () => arms() * tech('r_armour') * (1 + .04 * state.lv.mtower) * totem('guard');   // the watchtower in the mountains warns the whole realm
     function attackOf(army, bonus = 1) {
@@ -254,8 +279,8 @@
       const share = attack.total > 0 ? attack.inf / attack.total : .5;
       let d = 0;
       for (const u of Object.keys(army)) { const U = D.UNITS[u], n = army[u] || 0; if (U) d += n * (U.dInf * share + U.dCav * (1 - share)); }
-      const wallLeft = Math.max(0, wall - Math.floor(attack.rams / 2));          // two rams cancel one wall level
-      return (d * bonus + 15 + 12 * wallLeft) * (1 + .05 * wallLeft);
+      const wallLeft = Math.max(0, wall - Math.min(Math.ceil(wall * .75), Math.floor(attack.rams / 2)));   // two rams cancel one wall level, at most three quarters of the wall
+      return (d * bonus + 15 + 12 * wallLeft + 4 * wallLeft * wallLeft) * (1 + .05 * wallLeft);
     }
     /* returns who wins and what share of each side falls; the loser loses everything */
     function battle(attackers, defenders, wall, attBonus = 1, defBonus = 1) {
@@ -264,17 +289,172 @@
       return { win, attack: Math.round(a.total), defence: Math.round(dv), attLoss: win ? Math.pow(r, 1.5) : 1, defLoss: win ? 1 : Math.pow(r, 1.5) };
     }
     const powerOf = army => Math.round(attackOf(army, attB()).total);
-    /* ---- the hero: leads attacks, guards the village when at home, learns from every fight ---- */
-    const H = () => state.hero || (state.hero = { cls: 'knight', lv: 1, xp: 0, pts: 0, skills: { war: 0, guard: 0, econ: 0 }, gear: {}, bag: [], hurtUntil: 0, lead: true });
-    const gearOf = slot => H().gear[slot] ? D.GEAR[slot][H().gear[slot] - 1] : 0;
+    /* ================= the hero =================
+       One hero for the whole realm; every number is in D.HERO and D.GEAR (data.js). He lives in one settlement (`at`): only
+       there he adds to the defence and to the output, and only from there he leads raids. He is busy while he leads a raid,
+       travels, is on a mission or at an event, and rests after a lost raid or a failed mission.
+       state.hero: { cls, lv, xp, pts, skills: { war, guard, econ, quarter, path, luck }, gear: { slot: quality }, bag: [{ slot, tier }],
+         hurtUntil, lead, at, mission: { type, diff, startAt, endAt, p, from, escort, gain } | null, board: { until, list },
+         busyUntil (an event attempt), st: { n, at } (stamina), ev: { k, score, tries, base, marks } (the running event) } */
+    const HR = D.HERO, SKILLS = Object.keys(HR.skills), SLOTS = Object.keys(D.GEAR);
+    let heroRef = null;
+    const H = () => {
+      if (state.hero && state.hero === heroRef) return heroRef;
+      const h = state.hero || (state.hero = { cls: 'knight', lv: 1, xp: 0, pts: 0, skills: {}, gear: {}, bag: [], hurtUntil: 0, lead: true, v: 2 });
+      if (!h.skills) h.skills = {}; if (!h.gear) h.gear = {}; if (!Array.isArray(h.bag)) h.bag = [];
+      for (const k of Object.keys(h.skills)) if (!HR.skills[k]) delete h.skills[k];
+      for (const k of SKILLS) if (!Number.isFinite(h.skills[k])) h.skills[k] = 0;
+      if (h.v !== 2) { for (const k of SKILLS) { h.pts += h.skills[k]; h.skills[k] = 0; } h.v = 2; h.moved = 1; }   // a hero from before the six skills: his points come back to be spent under the new rules
+      for (const k of Object.keys(h.gear)) if (!D.GEAR[k] || !(h.gear[k] >= 1 && h.gear[k] <= 3)) delete h.gear[k];
+      h.bag = h.bag.filter(it => it && D.GEAR[it.slot] && it.tier >= 1 && it.tier <= 3);
+      if (!(h.lv >= 1)) h.lv = 1; h.lv = Math.min(HR.max, Math.floor(h.lv)); if (!(h.xp >= 0)) h.xp = 0;
+      while (h.lv < HR.max && h.xp >= heroNeed(h.lv)) { h.xp -= heroNeed(h.lv); h.lv++; h.pts++; }   // experience kept from the older, steeper curve
+      return heroRef = h;
+    };
+    const skillAt = (k, n) => HR.skills[k] * (Math.min(n, HR.skillFull) + Math.max(0, n - HR.skillFull) / 2);   // diminishing returns: the upper levels give half
+    const skillVal = k => skillAt(k, H().skills[k]);
+    const gearSum = stat => { const g = H().gear; let v = 0; for (const sl of SLOTS) if (g[sl] && D.GEAR[sl].stat === stat) v += D.GEAR[sl].v[g[sl] - 1]; return v; };
+    const gearPts = () => { const g = H().gear; let n = 0; for (const sl of SLOTS) n += g[sl] || 0; return n; };
     const heroAt = () => { const h = H(); return hasPlace(h.at || 'home') ? h.at || 'home' : 'home'; };   // the settlement the hero lives in
-    const heroAway = () => agg().hero || shifts().some(x => x.hero);
+    const heroBusy = (t = now()) => { const h = H(); return h.mission ? 'mission' : (h.busyUntil || 0) > t ? 'event' : agg().hero ? 'raid' : shifts().some(x => x.hero) ? 'travel' : null; };
+    const heroAway = () => !!heroBusy();
     const heroFit = (t = now()) => H().hurtUntil <= t;
-    const heroAtt = () => 1 + .02 * H().skills.war + gearOf('weapon');
-    const heroDef = (p = 'home') => heroFit() && !heroAway() && heroAt() === p ? 1 + .02 * H().skills.guard + gearOf('armour') : 1;   // he guards only where he is
+    const heroAtt = () => 1 + skillVal('war') + gearSum('att');
+    const heroDef = (p = 'home') => heroFit() && !heroAway() && heroAt() === p ? 1 + skillVal('guard') + gearSum('def') : 1;   // he guards only where he is
+    const heroSave = () => gearSum('save'), heroSpeed = () => 1 + skillVal('path') + gearSum('speed'), heroCarry = () => 1 + skillVal('quarter') + gearSum('loot'), heroLuck = () => skillVal('luck') + gearSum('luck');
     const heroLeads = from => H().lead && heroFit() && !heroAway() && heroAt() === from;
-    const heroNeed = lv => Math.round(80 * Math.pow(lv, 1.6));
-    const heroXp = n => { const h = H(); h.xp += Math.max(1, Math.round(n)); while (h.lv < 30 && h.xp >= heroNeed(h.lv)) { h.xp -= heroNeed(h.lv); h.lv++; h.pts++; } };
+    const heroNeed = lv => Math.max(5, Math.round((HR.need.a * Math.pow(lv, HR.need.pow) + HR.need.b * lv) / 5) * 5);
+    const heroPower = () => { const P = HR.power, h = H(); return Math.round(P.base + P.level * h.lv + P.gear * gearPts() + P.skill * SKILLS.reduce((a, k) => a + h.skills[k], 0)); };
+    /* experience from anywhere; returns what was really added (the ring adds its share). Levels gained are told once, as one
+       "heroUp" note, however many came at a time. */
+    function heroXp(n, at) {
+      const h = H(); if (h.lv >= HR.max) return 0;
+      n = Math.max(1, Math.round(n * (1 + gearSum('luck'))));
+      const from = h.lv; h.xp += n; stat('heroXp', n);
+      while (h.lv < HR.max && h.xp >= heroNeed(h.lv)) { h.xp -= heroNeed(h.lv); h.lv++; h.pts++; }
+      if (h.lv >= HR.max) h.xp = 0;
+      if (h.lv > from) { const up = news.find(x => x.kind === 'heroUp'); if (up) { up.to = h.lv; up.pts += h.lv - from; } else if (news.length < 200) news.push({ kind: 'heroUp', at: at || now(), from, to: h.lv, pts: h.lv - from }); }
+      return n;
+    }
+    const xpNote = (n, why, at) => { const got = heroXp(n, at); if (got && news.length < 200) news.push({ kind: 'xp', n: got, why, at: at || now() }); return got; };   // experience earned away from any report: a short note
+    const builtXp = (level, p, at) => heroXp((HR.xp.build[0] + Math.pow(level, HR.xp.build[1])) * (heroAt() === p ? 1 + HR.xp.here : 1), at);
+    /* a piece of gear found somewhere: q (0-1) says how good the source is; luck shifts the odds towards the better qualities */
+    function gearRoll(q, min = 1) {
+      const L = 1 + heroLuck(), r = Math.random(), p3 = Math.min(.5, q * .25 * L), p2 = Math.min(.8, (.15 + q * .5) * L);
+      return { slot: SLOTS[Math.floor(Math.random() * SLOTS.length)], tier: Math.max(min, r < p3 ? 3 : r < p3 + p2 ? 2 : 1) };
+    }
+    /* into the chest; with the chest full the piece is sold on the spot (the silver goes to the hero's settlement) */
+    function addGear(it, p) {
+      const h = H(); stat('gear');
+      if (h.bag.length >= HR.bag) { it.sold = HR.sell[it.tier - 1]; give({ silver: it.sold }, hasPlace(p) ? p : heroAt()); return it; }
+      h.bag.push({ slot: it.slot, tier: it.tier, n: 1 }); return it;   // n: not looked at yet
+    }
+    /* what a mission / an event hands out: resources into a settlement, dukáty, an item, a piece of gear of a given quality */
+    function grant(r, why, x, p) {
+      const out = {}, res = {}; let any = false;
+      for (const k of D.RES) if (r[k] > 0) { res[k] = r[k]; any = true; }
+      if (any) { give(res, p); out.res = res; }
+      if (r.duc) { ducat(r.duc, why, x); out.duc = r.duc; }
+      if (r.item && D.ITEMS[r.item]) { addItem(r.item); out.item = r.item; }
+      if (r.gear) out.gear = addGear({ slot: SLOTS[Math.floor(Math.random() * SLOTS.length)], tier: r.gear }, p);
+      return out;
+    }
+    /* ---- missions ---- */
+    const MI = HR.mission;
+    const diffOf = (type, diff) => MI.types[type].rare ? MI.dragon : MI.diff[diff];
+    function missionOdds(type, diff) {
+      const T = MI.types[type], h = H(), parts = { base: diffOf(type, diff).base, level: h.lv * MI.per.level, gear: gearPts() * MI.per.gear, skill: h.skills[T.skill] * MI.per.skill };
+      return { p: Math.max(MI.min, Math.min(MI.max, parts.base + parts.level + parts.gear + parts.skill)), parts, skill: T.skill, max: MI.max };
+    }
+    function missionGain(type, diff) {
+      const T = MI.types[type], Df = diffOf(type, diff), rr = realmRate(), sum = Math.max(3 * E.pack.floor, rr.wood + rr.stone + rr.silver) * Df.hours * (T.hours || 1), res = {};
+      for (const k of Object.keys(T.res)) res[k] = Math.max(10, Math.round(sum * T.res[k] / 10) * 10);
+      const xp = Df.xp * (T.xp || 1) * (1 + MI.xpLv * H().lv);
+      return { res, xp, xpShown: Math.round(xp * (1 + gearSum('luck'))), gear: Math.min(1, Df.gear * (T.gear || 1) * (1 + heroLuck())), duc: Math.min(1, E.find.mission * Df.duc * (T.duc || 1)), ducN: Df.ducN || E.find.missionDuc,
+        pack: Math.min(1, Df.pack[0] * (T.pack || 1)), packSize: Df.pack[1], secs: Df.secs, rest: Df.rest, escort: T.escort ? T.escort[diff] : 0 };
+    }
+    function dealMissions() {
+      const types = Object.keys(MI.types).filter(k => !MI.types[k].rare), list = [];
+      for (const d of [0, Math.random() < .5 ? 0 : 1, 1, 2].slice(0, MI.board)) list.push({ type: types.splice(Math.floor(Math.random() * types.length), 1)[0], diff: d });
+      if (H().lv >= MI.dragon.level && Math.random() < MI.dragon.chance) list[list.length - 1] = { type: 'dragon', diff: 2 };   // the dragon is rare and takes the long slot
+      return list;
+    }
+    function missionBoard(time = now()) {
+      const h = H();
+      if (!h.board || !Array.isArray(h.board.list) || h.board.until <= time) h.board = { until: time + MI.refresh * 1000, list: dealMissions() };
+      return h.board;
+    }
+    const ESCORT = ['spear', 'sword', 'axe', 'archer', 'lcav', 'hcav'];   // who rides along, the plainest soldiers first
+    function escortPick(from, n) { const A = armyOf(from), out = {}; let left = n; for (const u of ESCORT) { const k = Math.min(left, A[u] || 0); if (k > 0) { out[u] = k; left -= k; } } return left > 0 ? null : out; }
+    function missionCheck(i) {
+      const it = missionBoard().list[i];
+      if (!it) return { ok: false, why: 'pickSome' };
+      const g = missionGain(it.type, it.diff), odds = missionOdds(it.type, it.diff), from = heroAt(), escort = g.escort ? escortPick(from, g.escort) : {};
+      const base = { type: it.type, diff: it.diff, gain: g, odds, from };
+      if (it.taken) return Object.assign(base, { ok: false, why: 'pickSome' });
+      if (heroBusy()) return Object.assign(base, { ok: false, why: 'heroBusy' });
+      if (!heroFit()) return Object.assign(base, { ok: false, why: 'heroResting' });
+      if (!escort) return Object.assign(base, { ok: false, why: 'needEscort', n: g.escort });
+      return Object.assign(base, { ok: true, escort });
+    }
+    function missionStep(time) {
+      const h = H(), m = h.mission; if (!m || m.endAt > time) return;
+      const at = m.endAt, T = MI.types[m.type] || MI.types.hunt, g = m.gain, win = Math.random() < m.p, f = win ? 1 : MI.fail, p = hasPlace(m.from) ? m.from : 'home', A = armyOf(p);
+      const r = { kind: 'mission', at, type: m.type, diff: m.diff, win, place: p, res: {}, lost: {} };
+      for (const k of Object.keys(g.res)) r.res[k] = Math.round(g.res[k] * f);
+      give(r.res, p);
+      h.mission = null;
+      r.xp = heroXp(g.xp * f, at);
+      for (const u of Object.keys(m.escort || {})) { const dead = win ? 0 : Math.round(m.escort[u] * MI.failEscort); if (dead) r.lost[u] = dead; A[u] += m.escort[u] - dead; }
+      if (win) {
+        if (Math.random() < g.gear) r.gear = addGear(gearRoll(T.rare ? .9 : [.05, .2, .45][m.diff] + h.lv / 200, T.rare ? MI.dragon.gearMin : 1), p);
+        if (Math.random() < g.duc) { r.duc = g.ducN[0] + Math.floor(Math.random() * (g.ducN[1] - g.ducN[0] + 1)); ducat(r.duc, 'mission', m.type); }
+        if (Math.random() < g.pack) { r.pack = 'p_' + (T.rare ? 'all' : D.RES[Math.floor(Math.random() * 3)]) + '_' + g.packSize; addItem(r.pack); }
+        mark('missionWon'); stat('missionsWon');
+      } else { h.hurtUntil = Math.max(h.hurtUntil || 0, at + g.rest * 1000); r.restUntil = h.hurtUntil; }
+      rev++; tell(r);
+    }
+    /* ---- hero events: a rotating contest of the heroes of the whole neighbourhood ---- */
+    const EV = HR.event;
+    const evAt = (t = now()) => { const k = Math.floor((t - EV.epoch) / (EV.len * 1000)), n = EV.list.length; return { k, id: EV.list[((k % n) + n) % n], start: EV.epoch + k * EV.len * 1000, end: EV.epoch + (k + 1) * EV.len * 1000 }; };
+    const evOf = k => evAt(EV.epoch + k * EV.len * 1000 + 1);
+    const rnd01 = (a, b) => { let x = (Math.imul(a | 0, 374761393) + Math.imul(b | 0, 668265263)) | 0; x = Math.imul(x ^ (x >>> 13), 1274126177); x ^= x >>> 16; return (x >>> 0) / 4294967296; };   // the same number for the same event and neighbour, every time
+    /* the neighbours' scores at a moment of an event: each has a hero whose level grows with the age of the world and who makes
+       a steady number of attempts an hour, so the table fills up over the two days. Replace this list with real players later. */
+    function evBots(ev, t) {
+      const e = Math.max(0, Math.min(t, ev.end) - ev.start) / 3600000, age = Math.max(0, (ev.start - state.created) / 3600000), P = HR.power, B = EV.bots, out = [];
+      D.BOTS.forEach((b, i) => {
+        if (gone(b.id)) return;
+        const r1 = rnd01(ev.k, i + 1), r2 = rnd01(ev.k + 101, i + 1), r3 = rnd01(ev.k + 202, i + 1);
+        const lv = Math.max(1, Math.min(HR.max, Math.round((b.base * B.lv[0] + b.rate * B.lv[1] * Math.sqrt(age)) * (.8 + .4 * r1))));
+        const power = P.base + P.level * lv + P.gear * Math.min(24, Math.round(lv / 4)) + P.skill * (lv - 1), tries = Math.floor((B.tries[0] + (B.tries[1] - B.tries[0]) * r2) * e + r3);
+        out.push({ id: b.id, lv, score: Math.round(tries * power * (.95 + .1 * r3)) });
+      });
+      return out;
+    }
+    const evRank = (ev, t, mine) => { const rows = evBots(ev, t); rows.push({ id: 'me', me: true, lv: H().lv, score: mine }); rows.sort((a, b) => b.score - a.score || (a.me ? -1 : 1)); return rows; };
+    function stamina(t = now()) {
+      const h = H(), st = h.st || (h.st = { n: EV.stamina, at: t }), got = Math.floor((t - st.at) / (EV.regen * 1000));
+      if (st.n >= EV.stamina) st.at = t; else if (got > 0) { st.n = Math.min(EV.stamina, st.n + got); st.at = st.n >= EV.stamina ? t : st.at + got * EV.regen * 1000; }
+      return st;
+    }
+    /* an event that ended while the hero had points in it: the final table, the reward for the place, a message */
+    function evSettle(time) {
+      const h = H(), e = h.ev; if (!e || e.k >= evAt(time).k) return;
+      h.ev = null;
+      if (!(e.score > 0)) return;
+      const ev = evOf(e.k), rows = evRank(ev, ev.end, e.score), place = rows.findIndex(r => r.me) + 1, P = EV.places.find(x => place <= x[0]) || EV.places[EV.places.length - 1];
+      tell({ kind: 'heroEvent', at: ev.end, ev: ev.id, place, of: rows.length, score: e.score, got: grant(P[1], 'hevent', ev.id, heroAt()), top: rows.slice(0, 3).map(r => ({ id: r.id, score: r.score })) });
+      stat('events'); if (place <= 3) stat('eventTop');
+    }
+    const evBonus = id => skillVal(EV.skill[id]);
+    function evCheck() {
+      if (heroBusy()) return { ok: false, why: 'heroBusy' };
+      if (!heroFit()) return { ok: false, why: 'heroResting' };
+      if (stamina().n < 1) return { ok: false, why: 'noStamina' };
+      return { ok: true };
+    }
+    function heroStep(time) { missionStep(time); evSettle(time); }
     const defenceAt = p => Math.round(defenceOf(armyOf(p), wallOf(p), { inf: 1, cav: 1, total: 2, rams: 0 }, defB() * heroDef(p)));
     const homeDefence = () => defenceAt(cur);
     /* ---- the region: camps, strongholds, marches ---- */
@@ -294,19 +474,28 @@
       delete n.secs; return n;
     };
     const place0 = id => (PLACES.has(id) && Object.assign({ secs: far(PLACES.get(id)) }, PLACES.get(id))) || (botById(id) ? Object.assign({ kind: 'bot', secs: far(botById(id)) }, botById(id)) : null);
-    const placeMemo = new Map();   // places never change, and thousands of parties ask for them
-    const place = id => { let p = placeMemo.get(id); if (p === undefined) { const f = farCamp(id); p = f ? Object.assign({ secs: far(f) }, f) : place0(id); placeMemo.set(id, p); } return p; };
+    /* Camps and strongholds OUTSIDE the home region grow with the age of the world (RULE.farGrow): garrison and stock both, so
+       the far lands stay worth a march and a risk late in the game. The home region's camps stay as they are (the first days
+       are tuned on them). Places are worked out once a day and remembered: thousands of parties ask for them. */
+    const R0 = D.WORLD.regions[0], isFar = n => n.x < R0.x || n.x >= R0.x + R0.w || n.y < R0.y || n.y >= R0.y + R0.h;
+    const farGrow = days => 1 + RULE.farGrow[0] * Math.pow(days, RULE.farGrow[1]);
+    const grown = (p, days) => { if (!p || days < 1 || (p.kind !== 'camp' && p.kind !== 'fort') || !isFar(p)) return p; const g = farGrow(days), guard = {}, loot = {}; for (const u of Object.keys(p.guard || {})) guard[u] = Math.round(p.guard[u] * g); for (const k of Object.keys(p.loot || {})) loot[k] = Math.round(p.loot[k] * g); return Object.assign({}, p, { guard, loot, grown: g }); };
+    const placeMemo = new Map(); let placeDay = -1;
+    const place = id => {
+      const day = Math.floor(Math.max(0, now() - state.created) / 86400000); if (day !== placeDay) { placeMemo.clear(); placeDay = day; }
+      let p = placeMemo.get(id); if (p === undefined) { const f = farCamp(id); p = grown(f ? Object.assign({ secs: far(f) }, f) : place0(id), day); placeMemo.set(id, p); } return p;
+    };
     /* a neighbour at a given moment: strength grows with the age of the world; stock piles up between raids */
     function botNow(id, time = now()) {
       const b = botById(id), m = mem(id), hours = Math.max(0, (time - state.created) / 3600000);
-      const s = .5 + b.base * .35 + b.rate * .9 * Math.sqrt(hours), level = Math.max(1, Math.min(30, Math.round(s)));   // neighbours start small, like you
-      const hurt = m.raidedAt ? Math.max(.3, Math.min(1, (time - m.raidedAt) / (2 * 3600000))) : 1;
+      const s = .5 + b.base * .35 + b.rate * (.9 * Math.sqrt(hours) + hours / 400), level = Math.max(1, Math.min(30, Math.round(s)));   // neighbours start small, like you; the slow steady part keeps them growing in an old world
+      const hurt = (m.raidedAt ? Math.max(.3, Math.min(1, (time - m.raidedAt) / (2 * 3600000))) : 1) * (1 - dentNow(m, time, 120));
       const guard = {}, mix = D.MOODS[b.mood];
       for (const u of Object.keys(mix)) guard[u] = Math.max(1, Math.round(mix[u] * Math.pow(s, 1.6) * 1.6 * hurt));
       const cap = 800 * Math.pow(s, 1.5), since = Math.max(0, (time - (m.raidedAt || state.created)) / 3600000);
       const stock = Math.min(cap, 150 * Math.pow(s, 1.6) * (m.raidedAt ? since : since + 1.5)), open = stock * (1 - Math.min(.4, .03 * s));
       const loot = { wood: Math.floor(open * .4), stone: Math.floor(open * .33), silver: Math.floor(open * .27) };
-      return { level, points: Math.round(40 * s * s), guard, wall: Math.floor(s * .6), loot, shieldUntil: (m.raidedAt || 0) + 20 * 60000 };
+      return { level, points: Math.round(40 * s * s), guard, wall: Math.min(30, Math.floor(s * .6)), loot, shieldUntil: (m.raidedAt || 0) + 20 * 60000 };
     }
     const myPoints = () => Math.round(hamSum(s => 10 * Math.pow(s.lv, 1.5)) + D.ORDER.reduce((a, id) => a + 10 * Math.pow(state.lv[id], 1.5), 0) + soldiers() * 2);
     function ranking() {
@@ -344,7 +533,7 @@
       const h = hams()[p]; if (!h) return;
       delete hams()[p]; delete state.stores[p]; delete state.armies[p];
       for (const m of state.region.marches) if (m.from === p) delete m.from;   // its parties come home to the village
-      const hero = H(); if (hero.at === p) { hero.at = 'home'; hero.hurtUntil = Math.max(hero.hurtUntil, at + 3 * 3600000); }
+      const hero = H(); if (hero.at === p) { hero.at = 'home'; hero.hurtUntil = Math.max(hero.hurtUntil, at + HR.rest * 1000); }
       const bm = state.region.nodes[p]; if (bm) { bm.loy = 100; bm.loyAt = at; }   // a won-over neighbour's village is his again
       if (cur === p) focus('home');
       rev++; stat('hamsLost');
@@ -386,12 +575,16 @@
             else { m.press = true; m.nextAttack = at + (T.again[0] + Math.random() * (T.again[1] - T.again[0])) * 3600000; state.take = { bot: b.id, ham: p, until: m.nextAttack + 3600000 }; }
           } else { r.nobleOff = true; state.take = null; state.takeRest = at + T.rest; }   // held off: he gives the village up
         }
-        if (r.win && heroDef(p) > 1) heroXp(fight.attack / 40);
+        if (r.win && heroDef(p) > 1) r.heroXp = heroXp(HR.xp.defend[0] + HR.xp.defend[1] * Math.sqrt(fight.attack), at);   // he stood on the wall
         stat(r.win ? 'defended' : 'plundered'); if (r.win) { r.duc = E.defence; ducat(r.duc, 'defence', b.id); } r.at = at; tell(r);
         if (r.taken) loseHam(p, b.id, at);
       }
     }
     const mem = id => state.region.nodes[id] || (state.region.nodes[id] = {});
+    /* a held-off attack still costs the defenders men: the share that fell (`dent.f`) is missing right after the fight and is
+       back after `mins` minutes */
+    const dentNow = (m, time, mins) => m && m.dent ? m.dent.f * Math.max(0, 1 - (time - m.dent.at) / (mins * 60000)) : 0;
+    const dentAdd = (m, time, mins, f) => { m.dent = { at: time, f: Math.min(.9, 1 - (1 - dentNow(m, time, mins)) * (1 - f)) }; };
     /* strongholds: neighbours move in one by one as the world grows older (the nearest neighbour to each); you can take them
        from a neighbour, and now and then one of them tries to take yours back */
     const FORTS = D.REGION.filter(n => n.kind === 'fort');
@@ -431,7 +624,7 @@
       if (botById(id)) { const b = botNow(id, time); return { guard: b.guard, loot: b.loot, full: true, fullAt: 0, wall: b.wall }; }
       const n = place(id), m = mem(id), f = m.beatAt ? Math.min(1, (time - m.beatAt) / (3 * n.regen * 60000)) : 1;
       const guard = {}, loot = {}, rate = {}, own = n.kind === 'fort' ? fortOwner(id, time) : null, more = own && own !== 'me' ? 1.15 + .06 * botNow(own, time).level : 1;   // a neighbour's garrison is stronger
-      for (const u of Object.keys(n.guard)) guard[u] = Math.max(1, Math.round(n.guard[u] * Math.max(.2, f) * more));
+      for (const u of Object.keys(n.guard)) guard[u] = Math.max(1, Math.round(n.guard[u] * Math.max(.2, f) * more * (1 - dentNow(m, time, n.regen))));
       const stock = stockNow(n, m, time); let full = true;
       for (const k of Object.keys(stock)) { loot[k] = Math.floor(stock[k]); rate[k] = Math.round(n.loot[k] / n.regen * 60); if (stock[k] < n.loot[k]) full = false; }
       return { guard, loot, stock, rate, full };
@@ -442,12 +635,14 @@
     const fleet = sent => { let hold = 0, men = 0; for (const u of Object.keys(sent)) { const U = D.UNITS[u], k = sent[u] || 0; if (!U) continue; if (U.ship) hold += k * U.hold; else men += k; } return { hold, men }; };
     const wayBonus = sea => (sea ? 1 + .05 * state.lv.pyard : 1 + .03 * state.lv.dferry) * tech('r_boots');   // a better shipyard sails faster, the ferry and good boots march faster
     const baseSecs = (id, from) => { if (!from || from === 'home') return place(id).secs; const n = place(id), o = posOf(from); return Math.max(40, Math.round(Math.hypot(n.x - o.x, n.y - o.y) * PACE)); };   // infantry's marching time from a settlement
-    const travelSecs = (id, sent, from) => Math.max(5, Math.round(baseSecs(id, from) * Math.max(.4, ...movers(id, sent).map(u => D.SPEED[u])) / wayBonus(place(id).sea)));
+    const travelSecs = (id, sent, from, hero) => Math.max(5, Math.round(baseSecs(id, from) * Math.max(.4, ...movers(id, sent).map(u => D.SPEED[u])) / wayBonus(place(id).sea) / (hero ? heroSpeed() : 1)));   // a party the hero leads moves faster (his horse, the Stopař skill)
     const paceOf = (id, sent) => movers(id, sent).reduce((slow, u) => !slow || D.SPEED[u] > D.SPEED[slow] ? u : slow, null);   // the unit everyone waits for
-    const carryOf = (sent, hero) => { let c = 0; for (const u of Object.keys(sent)) if (D.UNITS[u]) c += (sent[u] || 0) * D.UNITS[u].carry; return Math.floor(c * tech('r_carts') * (hero ? 1 + gearOf('charm') : 1)); };
+    const carryOf = (sent, hero) => { let c = 0; for (const u of Object.keys(sent)) if (D.UNITS[u]) c += (sent[u] || 0) * D.UNITS[u].carry; return Math.floor(c * tech('r_carts') * (hero ? heroCarry() : 1)); };
     const partyMax = () => Math.min(PARTY_CAP, 100 + 100 * state.lv.hall);   // never the bottleneck of farming: soldiers and food are
     function forecast(id, sent, from = cur) {
-      const n = place(id), here = campNow(id), b = battle(sent, here.guard, here.wall !== undefined ? here.wall : n.wall, attB() * (state.horn ? 1.2 : 1) * (heroLeads(from) ? heroAtt() : 1));
+      const lead = heroLeads(from), at = now() + travelSecs(id, sent, from, lead) * 1000;   // counted for the moment the party gets there: a beaten garrison is partly back by then
+      const n = place(id), here = campNow(id, at), b = battle(sent, here.guard, here.wall !== undefined ? here.wall : n.wall, attB() * (state.horn ? 1.2 : 1) * (lead ? heroAtt() : 1));
+      if (lead) b.attLoss *= 1 - heroSave();
       return Object.assign(b, { label: !b.win ? 'f_bad' : b.attLoss < .12 ? 'f_sure' : b.attLoss < .4 ? 'f_good' : 'f_even' });
     }
     /* ---- the raid helper: two saved parties, sent again and again; what they bring is kept as a rolling summary ---- */
@@ -496,12 +691,12 @@
     }
     /* the party leaves at `at`. Helper parties (quiet) go without the hero and the horn and report into the summary. */
     function dispatch(id, party, kind, at, quiet, tpl, from = 'home') {
-      const t = travelSecs(id, party, from) * 1000, march = { node: id, kind, sent: party, startAt: at, arriveAt: at + t, backAt: at + 2 * t }, army = armyOf(from);
+      const lead = !quiet && kind !== 'scout' && heroLeads(from), t = travelSecs(id, party, from, lead) * 1000, march = { node: id, kind, sent: party, startAt: at, arriveAt: at + t, backAt: at + 2 * t }, army = armyOf(from);
       if (from !== 'home') march.from = from;   // where it left from and where it comes back to (the village when not said)
       for (const u of Object.keys(party)) army[u] -= party[u];
       if (quiet) { march.quiet = 1; if (tpl) march.tpl = tpl; }
       else if (kind !== 'scout') {
-        if (heroLeads(from)) march.hero = true;   // the hero rides at the head, from the settlement he lives in
+        if (lead) march.hero = true;   // the hero rides at the head, from the settlement he lives in
         if (state.horn) { march.bonus = 1.2; state.horn = false; }   // the war horn was sounded for this attack
       }
       state.region.marches.push(march); rev++;
@@ -519,16 +714,15 @@
         if (n.kind === 'camp') { r.rate = here.rate; sm.seen = { at: m.arriveAt, loot: here.loot }; sm.rated = 1; }
       } else {
         const here = campNow(m.node, m.arriveAt), b = battle(m.sent, here.guard, here.wall !== undefined ? here.wall : n.wall, attB() * (m.bonus || 1) * (m.hero ? heroAtt() : 1));
+        if (m.hero) b.attLoss *= 1 - heroSave();   // the hero's helmet: fewer of his men fall
         let carry = 0, dead = 0; m.left = {};
-        for (const u of Object.keys(m.sent)) { const d = Math.min(m.sent[u], Math.round(m.sent[u] * b.attLoss * (D.UNITS[u].ship ? .5 : 1))); if (d) { r.lost[u] = d; dead += d; } m.left[u] = m.sent[u] - d; carry += m.left[u] * D.UNITS[u].carry * tech('r_carts') * (m.hero ? 1 + gearOf('charm') : 1); }
+        for (const u of Object.keys(m.sent)) { const d = Math.min(m.sent[u], Math.round(m.sent[u] * b.attLoss * (D.UNITS[u].ship ? .5 : 1))); if (d) { r.lost[u] = d; dead += d; } m.left[u] = m.sent[u] - d; carry += m.left[u] * D.UNITS[u].carry * tech('r_carts') * (m.hero ? heroCarry() : 1); }
         Object.assign(r, { win: b.win, attack: b.attack, defence: b.defence });
-        if (m.hero) {   // the hero learns from the fight; a lost one leaves a wound, a won one may yield a piece of gear
-          const gain = b.win ? 5 + b.defence / 25 : 3; heroXp(gain); r.hero = { xp: Math.round(gain) };
-          if (!b.win) { H().hurtUntil = m.arriveAt + 3 * 3600000; r.hero.hurt = true; }
-          else if (Math.random() < .22 && H().bag.length < 12) {
-            const roll = Math.random(), tier = roll < Math.min(.45, b.defence / 40000) ? 3 : roll < Math.min(.7, .15 + b.defence / 6000) ? 2 : 1, slot = ['weapon', 'armour', 'charm'][Math.floor(Math.random() * 3)];
-            H().bag.push({ slot, tier }); r.gear = { slot, tier };
-          }
+        if (m.hero) {   // the hero learns from the fight (more from a strong enemy, little from a walk-over); a lost one leaves a wound, a won one may yield a piece of gear
+          const X = HR.xp, soft = b.win && b.defence * 4 < b.attack ? Math.max(.3, b.defence * 4 / b.attack) : 1;
+          r.hero = { xp: heroXp(b.win ? (X.win[0] + X.win[1] * Math.sqrt(b.defence)) * soft : X.lose, m.arriveAt) };
+          if (!b.win) { H().hurtUntil = m.arriveAt + HR.rest * 1000; r.hero.hurt = true; }
+          else if (Math.random() < (n.kind === 'fort' ? HR.drop.fort : HR.drop.raid * soft) * (1 + heroLuck())) r.gear = addGear(gearRoll(Math.min(1, b.defence / 20000)), m.from || 'home');
         }
         if (b.win && n.kind === 'bot') {
           const all = Object.values(here.loot).reduce((x, y) => x + y, 0) || 1, part = Math.min(1, carry / all);
@@ -554,10 +748,12 @@
               slots: [{ b: 'hhouses', lv: 2 }, { b: 'hfarm', lv: 2 }, { b: 'hstore', lv: 1 }].concat(Array(D.HAM.slots - 3).fill(null)) };
             if (state.tribe) state.tribe.members = state.tribe.members.filter(x => x !== bot.id);
             for (const f of FORTS) if (mem(f.id).lostTo === bot.id) mem(f.id).lostTo = null;
-            r.conquered = true; stat('conquered'); first('conquer', m.arriveAt);
+            r.conquered = true; stat('conquered'); first('conquer', m.arriveAt); r.xpMore = heroXp(HR.xp.conquer, m.arriveAt);
           }
         }
-        if (b.win && n.kind === 'fort') { const fm = mem(m.node); fm.held = true; fm.heldAt = m.arriveAt; fm.lostTo = null; r.captured = true; first('fort', m.arriveAt); }
+        if (b.win && n.kind === 'fort') { const fm = mem(m.node); fm.held = true; fm.heldAt = m.arriveAt; fm.lostTo = null; r.captured = true; first('fort', m.arriveAt); r.xpMore = heroXp(HR.xp.fort, m.arriveAt); }
+        if (!b.win && b.defLoss > 0) dentAdd(mem(m.node), m.arriveAt, n.kind === 'bot' ? 120 : n.regen, b.defLoss);   // a failed attack thins the garrison for a while
+        if (b.win) delete mem(m.node).dent;
         if (b.win && !m.quiet && b.defence * 4 < b.attack) r.easy = b.defence * 4 / b.attack;   // a walk-over rarely turns up anything worth keeping
         mem(m.node).intelUntil = m.arriveAt + INTEL;
       }
@@ -629,18 +825,18 @@
     /* what multiplies every settlement's output right now */
     const MAKERS = {}; for (const id of D.ORDER) if (D.BUILDINGS[id].makes) (MAKERS[townOf(id)] || (MAKERS[townOf(id)] = [])).push(id);
     function mults(at) {
-      const m = { wood: 1, stone: 1, silver: 1 }, boost = boostAt('prod', at), econ = 1 + .01 * H().skills.econ, tools = tech('r_tools');
+      const m = { wood: 1, stone: 1, silver: 1 }, boost = boostAt('prod', at), tools = tech('r_tools');
       for (const n of FORTS) if ((state.region.nodes[n.id] || {}).held) for (const k of Object.keys(n.bonus)) m[k] *= 1 + n.bonus[k];   // strongholds you hold
       const favour = vip(at) ? 1 + E.vipProd : 1;
-      for (const k of D.RES) m[k] *= tools * totem(k) * econ * favour;
-      return { m, boost };
+      for (const k of D.RES) m[k] *= tools * totem(k) * favour;
+      return { m, boost, hero: heroAt(), econ: 1 + skillVal('econ') };   // the hero's Hospodář skill helps the one settlement he lives in
     }
     /* what one settlement makes in an hour: its own buildings; the people's tax is paid in the home village */
     function rateOf(p, lv, eff, folk, mu) {
       const rate = { wood: 0, stone: 0, silver: 0 }, h = hams()[p];
       if (h) { for (const x of h.slots) if (x && HB[x.b].makes) rate[HB[x.b].makes] += hamOut(x.b, x.lv) * eff * tbx(h, HB[x.b].makes); }   // the land it stands on helps
       else for (const id of MAKERS[p] || []) rate[D.BUILDINGS[id].makes] += output(id, lv[id]) * eff * (id === 'ptrade' ? 1 + .05 * lv.plight : 1);   // the lighthouse brings more merchant ships
-      for (const k of D.RES) rate[k] *= mu.m[k];
+      for (const k of D.RES) rate[k] *= mu.m[k] * (p === mu.hero ? mu.econ : 1);
       if (p === 'home') rate.silver += folk * (TAX + lv.tavern);
       for (const k of D.RES) rate[k] *= mu.boost;
       return rate;
@@ -705,13 +901,13 @@
         if (!job) break;
         const at = Math.max(from, job.endAt);
         run(from, at); from = at;
-        state.lv[job.id] = job.to; finished.push({ id: job.id, level: job.to }); stat('built');
+        state.lv[job.id] = job.to; finished.push({ id: job.id, level: job.to, xp: builtXp(job.to, town, at) }); stat('built');
         if (town === 'home') state.job = null; else delete state.jobs[town];
         const q = queueOf(town).shift(); if (q) startJob(town, q.id, q.to, at, q.cost);
       }
       for (const cut of [state.boost ? state.boost.until : 0, state.vipUntil || 0].sort((a, b) => a - b)) if (cut > from && cut < time) { run(from, cut); from = cut; }   // an event's bonus or the favour ended in between
       if (state.vipUntil && state.vipUntil <= time && state.vipSaid !== state.vipUntil) { state.vipSaid = state.vipUntil; if (news.length < 200) news.push({ kind: 'vipEnd', at: state.vipUntil }); }
-      if (state.study && state.study.endAt <= time) { state.tech[state.study.id] = state.study.to; finished.push({ id: state.study.id, level: state.study.to }); state.study = null; stat('studied'); }
+      if (state.study && state.study.endAt <= time) { state.tech[state.study.id] = state.study.to; finished.push({ id: state.study.id, level: state.study.to, xp: heroXp(HR.xp.study[0] + HR.xp.study[1] * state.study.to, state.study.endAt) }); state.study = null; stat('studied'); }
       run(from, time);
       state.at = time;
       eventStep(time);
@@ -723,7 +919,7 @@
       while (state.train.length && state.train[0].endAt <= time) { const u = state.train.shift().type, p = townOf(D.UNITS[u].at); armyOf(hasPlace(p) ? p : 'home')[u]++; }   // a new soldier joins the garrison of the settlement that trained him
       for (const h of hamList()) {
         for (let guard = 0; guard < 40 && h.job && h.job.endAt <= time; guard++) {
-          const j = h.job, x = h.slots[j.slot]; if (x) x.lv = j.to; else h.slots[j.slot] = { b: j.b, lv: 1 }; finished.push({ id: j.b, level: j.to, ham: h.id }); stat('built'); h.job = null;
+          const j = h.job, x = h.slots[j.slot]; if (x) x.lv = j.to; else h.slots[j.slot] = { b: j.b, lv: 1 }; finished.push({ id: j.b, level: j.to, ham: h.id, xp: builtXp(j.to, h.id, j.endAt) }); stat('built'); h.job = null;
           const q = hamQ(h).shift(); if (q) h.job = { slot: q.slot, b: q.b, to: q.to, startAt: j.endAt, endAt: j.endAt + hamSecs(q.b, q.to, h) * 1000, cost: q.cost };   // the next one in the village's queue
         }
         for (const x of h.slots) if (x && x.train) while (x.train.length && x.train[0].endAt <= time) armyOf(h.id)[x.train.shift().type]++;
@@ -733,9 +929,10 @@
         state.hamSeq = (state.hamSeq || 0) + 1;
         const id = 'v' + state.hamSeq, name = D.HAM.names[(state.hamSeq - 1) % D.HAM.names.length] + (state.hamSeq > D.HAM.names.length ? ' ' + Math.ceil(state.hamSeq / D.HAM.names.length) : '');
         hams()[id] = { id, x: tr.x, y: tr.y, land: tr.land, name, slots: Array(D.HAM.slots).fill(null), job: null, at: tr.arriveAt }; if (tr.tb) hams()[id].tb = tr.tb;
-        trips().splice(i, 1); rev++; stat('founded'); tell({ kind: 'ham', what: 'founded', ham: id, name, at: tr.arriveAt }); first('ham', tr.arriveAt); reach(tr.x, tr.y, tr.arriveAt);
+        trips().splice(i, 1); rev++; stat('founded'); tell({ kind: 'ham', what: 'founded', ham: id, name, at: tr.arriveAt }); first('ham', tr.arriveAt); reach(tr.x, tr.y, tr.arriveAt); xpNote(HR.xp.ham, 'ham', tr.arriveAt);
       }
       moveStep(time);
+      heroStep(time);
       marchStep(time);
       botRaids(time);
       autoStep(time);
@@ -815,7 +1012,7 @@
       for (const u of UKEYS) { const k = Math.max(0, Math.min(A[u], Math.floor(Number((want || {})[u]) || 0))); if (!k) continue; if (D.UNITS[u].ship && !isCoast(to)) return { ok: false, why: 'shipsStay' }; units[u] = k; n += k; }   // ships sail only to the harbour or to a village on the coast
       hero = !!hero && heroAt() === from && heroFit() && !heroAway();
       if (!n && !hero) return { ok: false, why: 'pickSome' };
-      return { ok: true, units, hero, secs: walkSecs(from, to, n ? units : { lcav: 1 }) };
+      return { ok: true, units, hero, secs: Math.max(30, Math.round(walkSecs(from, to, n ? units : { lcav: 1 }) / (hero ? heroSpeed() : 1))) };   // alone he rides like light cavalry; whoever marches with him keeps up with his pace bonus
     }
     /* carts unload (what does not fit under the roof is lost) and roll home; soldiers on the move join their new garrison */
     function moveStep(time) {
@@ -1091,6 +1288,8 @@
         seen: m.seen && now() - m.seen.at < INTEL ? m.seen : null, last: m.last || null, rate: m.rated && n && n.kind === 'camp' ? Object.keys(n.loot).reduce((a, k) => a + Math.round(n.loot[k] / n.regen * 60), 0) : 0, might: n && n.kind === 'camp' ? mightOf(n) : 0, dist: n ? Math.round(Math.hypot(n.x - posOf(from).x, n.y - posOf(from).y)) : 0, rep: m.rep || null, repFrom: m.rep ? m.repFrom || 'home' : null, out: t ? t.out : 0, back: t ? t.back : 0 }; },
       partyInfo: () => ({ n: state.region.marches.length, max: partyMax() }),
       carryOf, paceOf, incoming,
+      /* one fight by the rules, for forecasts and tests: battleOf(attackers, defenders, wall, attBonus, defBonus) */
+      battleOf: battle,
       /* seconds a unit needs for 1000 map pixels right now (ships: by sea) */
       speedOf: u => Math.round(1000 * PACE * Math.max(.4, D.SPEED[u]) / wayBonus(!!D.UNITS[u].ship)),
       /* all movement at a glance: counts, loot on the way home, the next impact and the next return, attacks coming at you */
@@ -1202,7 +1401,7 @@
         if (!c.ok) return c;
         const T = D.TOWNS[town];
         for (const k of Object.keys(T.cost)) state.res[k] -= T.cost[k];
-        state.towns[town] = { at: now() }; state.lv[T.hall] = Math.max(1, state.lv[T.hall]); storeOf(town); armyOf(town);   // it starts with a starter stock of its own
+        state.towns[town] = { at: now() }; state.lv[T.hall] = Math.max(1, state.lv[T.hall]); storeOf(town); armyOf(town); xpNote(HR.xp.ham, 'town');   // it starts with a starter stock of its own
         save();
         return { ok: true };
       },
@@ -1486,15 +1685,80 @@
       get unread() { return state.log.filter(x => x.at > (state.logSeen || 0)).length; },
       /* ---- hero ---- */
       heroInfo() {
-        const h = H();
-        return { at: heroAt(), cls: h.cls, lv: h.lv, xp: h.xp, need: heroNeed(h.lv), pts: h.pts, skills: Object.assign({}, h.skills), gear: Object.assign({}, h.gear), bag: h.bag.slice(), lead: h.lead, away: heroAway(), fit: heroFit(), healAt: h.hurtUntil,
-          att: Math.round((heroAtt() - 1) * 100), def: Math.round((.02 * h.skills.guard + gearOf('armour')) * 100), loot: Math.round(gearOf('charm') * 100), econ: h.skills.econ };
+        const h = H(), t = now(), busy = heroBusy(t), fit = heroFit(t), lead = busy === 'raid' ? state.region.marches.find(m => m.hero) : null, mv = busy === 'travel' ? shifts().find(x => x.hero) : null;
+        const what = busy || (fit ? 'idle' : 'rest'), until = busy === 'mission' ? h.mission.endAt : busy === 'event' ? h.busyUntil : lead ? lead.backAt : mv ? mv.arriveAt : fit ? 0 : h.hurtUntil;
+        return { at: heroAt(), cls: h.cls, lv: h.lv, max: HR.max, xp: h.xp, need: heroNeed(h.lv), pts: h.pts, skills: Object.assign({}, h.skills), gear: Object.assign({}, h.gear), bag: h.bag.map(it => Object.assign({}, it)), bagMax: HR.bag, lead: h.lead, away: !!busy, fit, healAt: h.hurtUntil,
+          what, until, to: mv ? mv.to : lead ? lead.node : null, mission: h.mission ? Object.assign({}, h.mission) : null, moved: !!h.moved,
+          att: Math.round((heroAtt() - 1) * 100), def: Math.round((skillVal('guard') + gearSum('def')) * 100), loot: Math.round((heroCarry() - 1) * 100), econ: Math.round(skillVal('econ') * 100), save: Math.round(heroSave() * 100), speed: Math.round((heroSpeed() - 1) * 100), luck: Math.round(heroLuck() * 100), xpB: Math.round(gearSum('luck') * 100),
+          power: heroPower(), respec: HR.respec, spent: SKILLS.reduce((a, k) => a + h.skills[k], 0),
+          skillList: SKILLS.map(k => ({ k, n: h.skills[k], max: HR.skillMax, val: skillVal(k), next: h.skills[k] < HR.skillMax ? skillAt(k, h.skills[k] + 1) : null, cap: skillAt(k, HR.skillMax) })) };
       },
-      heroSkill(k) { const h = H(); if (h.pts < 1 || !(k in h.skills) || h.skills[k] >= 15) return { ok: false }; h.pts--; h.skills[k]++; save(); return { ok: true }; },
-      heroEquip(i) { const h = H(), it = h.bag[i]; if (!it) return { ok: false }; const old = h.gear[it.slot]; h.gear[it.slot] = it.tier; h.bag.splice(i, 1); if (old) h.bag.push({ slot: it.slot, tier: old }); save(); return { ok: true }; },
-      heroSell(i) { const h = H(), it = h.bag[i]; if (!it) return { ok: false }; h.bag.splice(i, 1); const silver = [200, 1500, 8000][it.tier - 1]; give({ silver }); save(); return { ok: true, silver }; },
+      heroLeads,
+      heroSkill(k) { const h = H(); if (h.pts < 1 || !(k in h.skills) || h.skills[k] >= HR.skillMax) return { ok: false }; h.pts--; h.skills[k]++; delete h.moved; rev++; save(); return { ok: true }; },
+      /* all skill points back, for dukáty */
+      heroRespec() { const h = H(), n = SKILLS.reduce((a, k) => a + h.skills[k], 0); if (!n) return { ok: false, why: 'pickSome' }; const r = pay(HR.respec, 'respec'); if (!r.ok) return r; for (const k of SKILLS) h.skills[k] = 0; h.pts += n; rev++; save(); return { ok: true, n }; },
+      heroEquip(i) { const h = H(), it = h.bag[i]; if (!it) return { ok: false }; const old = h.gear[it.slot]; h.gear[it.slot] = it.tier; h.bag.splice(i, 1); if (old) h.bag.push({ slot: it.slot, tier: old }); rev++; save(); return { ok: true }; },
+      heroUnequip(slot) { const h = H(); if (!h.gear[slot]) return { ok: false }; if (h.bag.length >= HR.bag) return { ok: false, why: 'bagFull' }; h.bag.push({ slot, tier: h.gear[slot] }); delete h.gear[slot]; rev++; save(); return { ok: true }; },
+      /* puts on the best piece of every slot that lies in the chest */
+      heroBest() {
+        const h = H(); let n = 0;
+        for (const sl of SLOTS) { let best = -1; h.bag.forEach((it, i) => { if (it.slot === sl && it.tier > (h.gear[sl] || 0) && (best < 0 || it.tier > h.bag[best].tier)) best = i; }); if (best >= 0) { const it = h.bag[best], old = h.gear[sl]; h.gear[sl] = it.tier; h.bag.splice(best, 1); if (old) h.bag.push({ slot: sl, tier: old }); n++; } }
+        if (n) { rev++; save(); } return { ok: n > 0, n };
+      },
+      heroSell(i) { const h = H(), it = h.bag[i]; if (!it) return { ok: false }; h.bag.splice(i, 1); const silver = HR.sell[it.tier - 1]; give({ silver }); save(); return { ok: true, silver }; },
+      /* three equal pieces from the chest make one of the next quality */
+      heroMerge(slot, tier) {
+        const h = H(), idx = []; h.bag.forEach((it, i) => { if (it.slot === slot && it.tier === tier && idx.length < HR.merge) idx.push(i); });
+        if (tier >= 3 || idx.length < HR.merge) return { ok: false, why: 'mergeNeed', n: HR.merge };
+        for (const i of idx.reverse()) h.bag.splice(i, 1);
+        h.bag.push({ slot, tier: tier + 1, n: 1 }); stat('merged'); save(); return { ok: true, slot, tier: tier + 1 };
+      },
+      heroSeen() { const h = H(); let any = false; for (const it of h.bag) if (it.n) { delete it.n; any = true; } if (any) save(); },
       heroLead(v) { H().lead = !!v; save(); },
       heroClass(c) { if (D.HEROES.includes(c)) { H().cls = c; save(); } },
+      /* the hero rides to another settlement on his own */
+      heroGoCheck(to) { return shiftCheck(heroAt(), to, {}, true); },
+      heroGo(to) { return api.shift(heroAt(), to, {}, true); },
+      /* ---- missions: the board, what a mission promises, sending ---- */
+      missionInfo() {
+        const h = H(), b = missionBoard();
+        return { until: b.until, price: MI.price, running: h.mission ? Object.assign({}, h.mission) : null, list: b.list.map((it, i) => Object.assign({ i, taken: !!it.taken, rare: !!MI.types[it.type].rare }, missionCheck(i))) };
+      },
+      missionSend(i) {
+        sync();
+        const c = missionCheck(i); if (!c.ok) return c;
+        const h = H(), t = now(), A = armyOf(c.from);
+        for (const u of Object.keys(c.escort)) A[u] -= c.escort[u];
+        h.mission = { type: c.type, diff: c.diff, startAt: t, endAt: t + c.gain.secs * 1000, p: c.odds.p, from: c.from, escort: c.escort, gain: { res: c.gain.res, xp: c.gain.xp, gear: c.gain.gear, duc: c.gain.duc, ducN: c.gain.ducN, pack: c.gain.pack, packSize: c.gain.packSize, rest: c.gain.rest } };
+        h.board.list[i].taken = 1; mark('mission'); stat('missions'); rev++; save();
+        return { ok: true, endAt: h.mission.endAt };
+      },
+      missionRefresh() {
+        sync();
+        const h = H(), r = pay(MI.price, 'board'); if (!r.ok) return r;
+        h.board = { until: now() + MI.refresh * 1000, list: dealMissions() }; save();
+        return { ok: true };
+      },
+      /* ---- the hero event: the table, the milestones, an attempt ---- */
+      eventHero() {
+        const h = H(), t = now(), ev = evAt(t), e = h.ev && h.ev.k === ev.k ? h.ev : null, st = stamina(t), power = heroPower(), base = e ? e.base : power, score = e ? e.score : 0, rows = evRank(ev, t, score), place = rows.findIndex(r => r.me) + 1;
+        return { id: ev.id, k: ev.k, start: ev.start, end: ev.end, skill: EV.skill[ev.id], bonus: evBonus(ev.id), power, per: Math.round(power * (1 + evBonus(ev.id))), roll: EV.roll, secs: EV.secs, xp: Math.round(EV.xp * (1 + MI.xpLv * h.lv) * (1 + gearSum('luck'))),
+          stamina: { n: st.n, max: EV.stamina, nextAt: st.n < EV.stamina ? st.at + EV.regen * 1000 : 0, regen: EV.regen }, score, tries: e ? e.tries : 0, place, of: rows.length, rows,
+          marks: EV.marks.map((m, i) => ({ need: Math.round(m[0] * base / 10) * 10, reward: m[1], got: !!e && e.marks > i })), places: EV.places, next: evOf(ev.k + 1).id, check: evCheck() };
+      },
+      eventTry() {
+        sync();
+        const c = evCheck(); if (!c.ok) return c;
+        const h = H(), t = now(), ev = evAt(t), st = stamina(t), power = heroPower();
+        if (!h.ev || h.ev.k !== ev.k) h.ev = { k: ev.k, score: 0, tries: 0, base: power, marks: 0 };
+        const e = h.ev, pts = Math.max(1, Math.round(power * (1 + evBonus(ev.id)) * (EV.roll[0] + Math.random() * (EV.roll[1] - EV.roll[0])))), won = [];
+        if (st.n >= EV.stamina) st.at = t; st.n--;
+        e.score += pts; e.tries++; h.busyUntil = t + EV.secs * 1000;
+        const xp = heroXp(EV.xp * (1 + MI.xpLv * h.lv), t);
+        while (e.marks < EV.marks.length && e.score >= Math.round(EV.marks[e.marks][0] * e.base / 10) * 10) { won.push(grant(EV.marks[e.marks][1], 'hevent', ev.id, heroAt())); e.marks++; }
+        stat('eventTries'); rev++; save();
+        return { ok: true, pts, xp, won, score: e.score, busyUntil: h.busyUntil };
+      },
       /* ---- badges ---- */
       feats() {
         const p = api.profile(), have = k => k === 'towns' ? p.towns : k === 'forts' ? Math.max(p.forts, state.stats.forts || 0) : k === 'tech' ? p.tech : k === 'hero' ? H().lv : k === 'tribe' ? (state.tribe ? 1 : 0) : (state.stats[k] || 0);
@@ -1568,7 +1832,7 @@
         return { ok: true, up, level: T.level };
       },
       leaveTribe() { state.tribe = null; save(); return { ok: true }; },
-      reset() { state = fresh(now()); link(); rev++; autoRev = -1; flush(); },
+      reset() { state = fresh(now()); heroRef = null; placeDay = -1; link(); rev++; autoRev = -1; flush(); },
       /* ================= the realm: what the screens (and the coming "Panství" screen) work with =================
          place ids: 'home', 'port' / 'mount' / 'delta', or a small village's id.
          focus(place)            make a settlement the one being looked at (state.res / state.army point at it); returns the id

@@ -502,7 +502,7 @@
       st('g_mis', 3, 'did', 'mission', 1, { silver: 1000 }, { duc: 5, go: 'hero' }), st('g_mis2', 4, 'did', 'missionWon', 1, { silver: 3000 }, { duc: 5, item: 'p_all_s', go: 'hero' })
     ] }
   ];
-  const FEATURES = { missions: false };   // parts of the game that later helpers switch on
+  const FEATURES = { missions: true };   // parts of the game that later helpers switch on
   const TASKS = CHAINS.reduce((a, c) => a.concat(c.steps), []);   // every guided step in one list
   /* Things that happen in the village now and then. gain: hours of your own output of that resource, given at once;
      boost: prod = all output x mult, grow = settlers arrive x mult, for `mins`; people: settlers who join if there is room. */
@@ -544,10 +544,82 @@
   const TRIBES = [{ id: 'tr1', name: 'Vlčí smečka', members: ['b1', 'b4', 'b9', 'b15', 'b20', 'b23'] }, { id: 'tr2', name: 'Bratrstvo brodu', members: ['b2', 'b6', 'b12', 'b13', 'b19'] }, { id: 'tr3', name: 'Kupecký spolek', members: ['b3', 'b7', 'b14', 'b16', 'b22'] }];
   /* the player's title by points */
   const TITLES = [[0, 'tl_0'], [300, 'tl_1'], [1500, 'tl_2'], [6000, 'tl_3'], [20000, 'tl_4'], [60000, 'tl_5'], [150000, 'tl_6']];
-  /* The hero: three looks to choose from, three skills, three pieces of gear in three qualities.
-     GEAR values = the bonus of quality 1, 2, 3 (weapon: attack, armour: defence, charm: loot carried home). */
+  /* ====== The hero ======
+     Three looks to choose from. EVERY number of the hero lives in the two tables below (GEAR and HERO).
+     GEAR: eight slots, three qualities each. stat = what the piece changes, v = the bonus of quality 1, 2, 3:
+       att   attack of the party he leads            def   defence of the settlement he stands in
+       save  fewer losses in the party he leads      speed his party (and he alone) travels faster
+       loot  his party carries more home             luck  more experience and better finds
+     Two slots feed attack and two feed defence, so with everything legendary the hero adds at most +24 % from gear. */
   const HEROES = ['knight', 'huntress', 'steward'];
-  const GEAR = { weapon: [.04, .08, .14], armour: [.04, .08, .14], charm: [.1, .2, .35] };
+  const GEAR = {
+    weapon: { stat: 'att', v: [.04, .08, .14] }, banner: { stat: 'att', v: [.03, .06, .1] },
+    armour: { stat: 'def', v: [.04, .08, .14] }, shield: { stat: 'def', v: [.03, .06, .1] },
+    helmet: { stat: 'save', v: [.04, .08, .14] }, horse: { stat: 'speed', v: [.05, .1, .18] },
+    charm: { stat: 'loot', v: [.1, .2, .35] }, ring: { stat: 'luck', v: [.05, .1, .18] }
+  };
+  const H3600 = 3600;
+  const HERO = {
+    max: 100,                                         // the highest level
+    need: { a: 6, pow: 1.9, b: 20 },                  // experience from level n to n+1 = a x n^pow + b x n (rounded to 5): 25 for level 2, about 15 000 in all for level 20, 1.4 million for level 100
+    /* Skills: one point per level. A skill has `skillMax` levels; the first `skillFull` give `per` each, the rest half of it
+       (diminishing returns), so no skill goes above per x 15: war +22 %, guard +30 %, econ +30 %, quarter +45 %, path +15 %,
+       luck +30 %. war = attack of the party he leads, guard = defence of the settlement he stands in, econ = output of that
+       settlement, quarter = what his party carries, path = speed of his party, luck = chance and quality of finds. */
+    skillMax: 20, skillFull: 10,
+    skills: { war: .015, guard: .02, econ: .02, quarter: .03, path: .01, luck: .02 },
+    respec: 20,                                       // dukáty for taking all skill points back
+    /* Experience. A fight: a + b x sqrt(the enemy's strength), so a strong enemy teaches more but never runs away.
+       A finished construction: a + level^b (a quarter more in the settlement he stands in); research: a + b x level. */
+    xp: { win: [4, 1.2], lose: 3, defend: [4, .8], build: [4, 1.5], here: .25, study: [10, 8], ham: 150, conquer: 400, fort: 120 },
+    rest: 3 * H3600,                                  // wounded after a lost raid (seconds)
+    bag: 24, sell: [200, 1500, 8000], merge: 3,       // chest size; silver for a piece by quality; equal pieces that make one of the next quality
+    drop: { raid: .22, fort: .6 },                    // chance of a piece of gear from a won raid he led / a stronghold taken
+    power: { base: 20, level: 10, gear: 6, skill: 2 },   // "strength" of the hero (events and the screen): base + level + gear qualities + skill points spent
+    /* Missions. The board offers `board` missions and deals new ones every `refresh` seconds (at once for `price` dukáty).
+       diff: short / medium / long: secs = how long he is away, base = chance of success before bonuses, xp (x (1 + xpLv x level)),
+       hours = resources worth that many hours of the realm's output, gear / duc / pack = chances of a piece of gear, of dukáty
+       (x ECON.find.mission) and of a package [chance, size], rest = seconds of rest after a failure.
+       The chance shown before sending = base + level x per.level + sum of equipped gear qualities x per.gear + levels of the
+       mission's skill x per.skill, kept between min and max. A failure gives `fail` of the experience and resources, no finds,
+       and the escort loses `failEscort` of its men; the hero is never lost.
+       types: skill = which skill helps, res = how the resources are split, escort = soldiers he takes along (by difficulty),
+       xp / gear / duc / pack / hours = multipliers of the difficulty's values. */
+    mission: {
+      board: 4, refresh: 4 * H3600, price: 3, min: .2, max: .95, fail: .35, failEscort: .2, xpLv: .05,
+      per: { level: .0025, gear: .01, skill: .01 },
+      diff: [
+        { secs: 900, base: .75, xp: 30, hours: .15, gear: .06, duc: .3, pack: [.04, 's'], rest: 600 },
+        { secs: 2 * H3600, base: .6, xp: 150, hours: .8, gear: .2, duc: .6, pack: [.12, 's'], rest: 2400 },
+        { secs: 8 * H3600, base: .45, xp: 450, hours: 2.5, gear: .45, duc: 1, pack: [.3, 'm'], rest: 2 * H3600 }
+      ],
+      dragon: { secs: 12 * H3600, base: .25, xp: 1200, hours: 6, gear: 1, gearMin: 2, duc: 2, ducN: [10, 20], pack: [1, 'l'], rest: 4 * H3600, chance: .1, level: 8 },
+      types: {
+        hunt: { skill: 'path', res: { wood: .6, silver: .4 } },
+        escort: { skill: 'quarter', res: { silver: 1 }, escort: [6, 25, 80], duc: 1.5 },
+        ruins: { skill: 'luck', res: { stone: .7, silver: .3 }, gear: 1.8 },
+        bandits: { skill: 'war', res: { wood: .3, stone: .3, silver: .4 }, escort: [10, 40, 120], pack: 2 },
+        beast: { skill: 'guard', res: { wood: .7, stone: .3 }, xp: 1.4 },
+        tourney: { skill: 'war', res: { silver: 1 }, xp: 1.2, hours: .6, duc: 1.3 },
+        dragon: { skill: 'guard', res: { wood: .34, stone: .33, silver: .33 }, rare: true }
+      }
+    },
+    /* Hero events: one runs at any time, they follow each other in the order of `list`, each `len` seconds long, counted from
+       `epoch` (the same for everybody, so real players can later share it). An attempt costs one stamina (at most `stamina`,
+       one comes back every `regen` seconds) and keeps the hero busy for `secs`; it scores his strength x (1 + the event's
+       skill bonus) x a roll between roll[0] and roll[1]. marks = milestones: points as a multiple of his strength when he
+       first joined, and what each gives; places = rewards by final place [up to place, reward]. gear = quality of a piece.
+       The neighbours' heroes: level = bot.base x lv[0] + bot.rate x lv[1] x sqrt(hours the world is old), they make between
+       tries[0] and tries[1] attempts an hour. */
+    event: {
+      len: 48 * H3600, epoch: Date.UTC(2026, 0, 5), list: ['tourney', 'dragon', 'beast', 'bandits'],
+      skill: { tourney: 'war', dragon: 'guard', beast: 'path', bandits: 'luck' },
+      stamina: 5, regen: 45 * 60, secs: 300, xp: 25, roll: [.8, 1.2],
+      marks: [[3, { duc: 1, silver: 500 }], [8, { item: 'p_all_s' }], [16, { duc: 3, gear: 1 }], [30, { duc: 5, item: 'p_all_m', gear: 2 }]],
+      places: [[1, { duc: 20, item: 'p_all_l', gear: 3 }], [3, { duc: 10, item: 'p_all_m', gear: 2 }], [10, { duc: 4, item: 'p_all_s' }], [99, { duc: 1 }]],
+      bots: { lv: [.5, .55], tries: [.2, .5] }
+    }
+  };
   /* Badges: [id, what is counted, how many, reward] (every badge also pays dukáty: ECON.feat). Counted: lifetime stats, or towns / forts / tech / hero level / tribe. */
   const FEATS = [
     ['f_build1', 'built', 10, { silver: 300 }], ['f_build2', 'built', 60, { silver: 4000 }], ['f_build3', 'built', 200, { item: 'i_builders' }],
@@ -556,7 +628,7 @@
     ['f_loot1', 'loot', 10000, { item: 'i_chest' }], ['f_loot2', 'loot', 250000, { silver: 25000 }],
     ['f_def1', 'defended', 5, { item: 'i_truce' }], ['f_fort1', 'forts', 1, { silver: 2000 }], ['f_fort2', 'forts', 6, { silver: 30000 }],
     ['f_town1', 'towns', 2, { item: 'i_builders' }], ['f_town2', 'towns', 3, { silver: 50000 }], ['f_tech1', 'tech', 10, { item: 'i_harvest' }],
-    ['f_hero1', 'hero', 5, { silver: 3000 }], ['f_hero2', 'hero', 15, { silver: 40000 }], ['f_tribe1', 'tribe', 1, { item: 'i_chest' }]
+    ['f_hero1', 'hero', 5, { silver: 3000 }], ['f_hero2', 'hero', 15, { silver: 40000 }], ['f_hero3', 'hero', 40, { item: 'p_all_l' }], ['f_tribe1', 'tribe', 1, { item: 'i_chest' }]
   ];
   /* share of the storage each day of the daily-reward streak gives (wood and stone; silver gets 70 % of it) */
   const DAILY = [.08, .1, .12, .15, .18, .22, .4];
@@ -1088,9 +1160,78 @@
     tip2: 'The task in the bottom left always suggests the next step. All tasks – the guide, daily and weekly – are under the ☰ mark beside it.',
     tip4: 'Tasks also pay ducats: they buy the Royal Favour, resource packages or finishing a construction at once. Money cannot buy them.'
   });
+  /* ---- the hero: levels, six skills, eight gear slots, missions, events ---- */
+  Object.assign(TEXT.cs, {
+    ptsFree: 'body k rozdání: {n}', heroTabSkills: 'Dovednosti', heroTabGear: 'Výstroj', heroTabMis: 'Mise', heroTabEv: 'Událost', heroPower: 'Síla', heroLook: 'Vzhled',
+    hs_idle: 'Stojí v osadě {b}', hs_idle1: 'Je doma', hs_idleD: 'Brání ji a vede odtud výpravy.', hs_raid: 'Vede výpravu: {b}', hs_mission: 'Na misi: {b}', hs_travel: 'Na cestě do osady {b}', hs_event: 'Na události: {b}', hs_rest: 'Odpočívá',
+    hs_back: 'návrat za', hs_arr: 'dorazí za', hs_fit: 'v pořádku za', hs_awayD: 'Dokud je pryč, osadu nebrání a výpravy nevede.',
+    heroMove: 'Poslat jinam', heroMoveT: 'Kam má hrdina jet?', heroMoveSub: 'Pojede sám. Bránit a vést výpravy bude tam, kam dorazí; výroba se zvedne té osadě, ve které stojí.', heroMoveGo: 'Vyslat', heroMoveSent: 'Hrdina vyrazil, cesta potrvá {t}', heroBusy: 'Hrdina má teď jinou práci.', heroResting: 'Hrdina odpočívá.',
+    sk_war: 'Velitel', skd_war: 'útok výpravy, kterou vede', sk_guard: 'Ochránce', skd_guard: 'obrana osady, ve které stojí', sk_econ: 'Hospodář', skd_econ: 'výroba osady, ve které stojí',
+    sk_quarter: 'Zásobovatel', skd_quarter: 'náklad, který jeho výprava uveze', sk_path: 'Stopař', skd_path: 'rychlost jeho výpravy i cest', sk_luck: 'Štěstěna', skd_luck: 'šance a kvalita nálezů',
+    skNow: 'teď +{a} %', skNext: 'další bod +{b} %', skCap: 'nejvýše +{c} %', skFull: 'naplno', skHalf: 'Prvních {n} bodů dává plný přínos, dalších {m} poloviční. Nad uvedený strop se žádná dovednost nedostane.',
+    respec: 'Rozdat body znovu', respecAsk: 'Vrátit všech {n} bodů k novému rozdání?', respecDone: 'Body jsou zpět k rozdání', heroMovedT: 'Hrdina má nové dovednosti', heroMoved: 'Dovedností je teď šest a každá má svůj strop. Tvoje body jsou zpět – rozdej je znovu.',
+    g_helmet: 'Přilba', g_shield: 'Štít', g_ring: 'Prsten', g_horse: 'Kůň', g_banner: 'Praporec',
+    gd_weapon: 'útok výpravy', gd_banner: 'útok výpravy', gd_armour: 'obrana osady', gd_shield: 'obrana osady', gd_helmet: 'ztráty výpravy', gd_horse: 'rychlost výpravy', gd_charm: 'náklad výpravy', gd_ring: 'zkušenosti a nálezy',
+    gq_1: 'obyčejný kus', gq_2: 'vzácný kus', gq_3: 'legendární kus', gearEmpty: 'prázdné', unequip: 'Sundat', equipBest: 'Nasadit nejlepší', merge: 'Sloučit 3 → 1', mergeAll: 'Sloučit, co jde', mergeDone: 'Sloučeno: {b}', mergeNeed: 'Ke sloučení jsou třeba {n} stejné kusy.', mergeNone: 'Není co sloučit – jsou třeba tři stejné kusy.',
+    bagFull: 'Truhlice je plná.', gearSold: 'truhlice byla plná, prodáno za {n} stříbra', sortQ: 'Podle kvality', sortS: 'Podle druhu', bestDone: 'Nasazeno lepších kusů: {n}', bestNone: 'Nic lepšího v truhlici není.', gearBetter: 'lepší než nasazený', gearSame: 'stejný jako nasazený', gearWorse: 'horší než nasazený', gearOn: 'Nasazeno',
+    bagEmpty: 'Truhlice je prázdná. Výstroj přiveze hrdina z vítězné výpravy, kterou sám vedl, z mise, z události nebo z dobyté tvrze.', gearHow: 'Výpravy pomocníka výstroj nevozí. Tři stejné kusy sloučíš v jeden lepší; co se nehodí, prodáš za stříbro.', sellFor: 'Prodat za {n}',
+    heroAttB: 'Útok výpravy', heroDefB: 'Obrana osady', heroLootB: 'Náklad', heroEconB: 'Výroba osady', heroSaveB: 'Ztráty výpravy', heroSpeedB: 'Rychlost', heroLuckB: 'Nálezy', heroXpB: 'Zkušenosti',
+    heroHow: 'Zkušenosti sbírá hrdina v bojích, za každou dokončenou stavbu a výzkum, na misích a událostech. Každá úroveň dá bod do dovedností. Po prohrané výpravě je tři hodiny zraněn.',
+    heroHow2: 'Hrdina patří k osadě, ve které stojí: brání jen ji, výpravy vede jen z ní a jen jí zvedá výrobu. Jinam ho pošleš tady, nebo s přesunem vojska.',
+    mi_hunt: 'Lov v hlubokém lese', mi_escort: 'Doprovod kupců', mi_ruins: 'Staré ruiny', mi_bandits: 'Lapkové na cestě', mi_beast: 'Šelma v horách', mi_tourney: 'Rytířské klání', mi_dragon: 'Dračí sluj',
+    mid_hunt: 'Zvěřina a kožešiny pro osadu.', mid_escort: 'Kupci dobře zaplatí, když dojedou celí.', mid_ruins: 'V sutinách bývá kámen – a někdy i výstroj.', mid_bandits: 'Vyčistit cestu a pobrat, co lapkové nakradli.', mid_beast: 'Těžký boj, ze kterého se hrdina hodně naučí.', mid_tourney: 'Sláva, stříbro a zkušenosti z kolbiště.', mid_dragon: 'Vzácná a dlouhá výprava. Kdo uspěje, veze poklad.',
+    md_0: 'Krátká', md_1: 'Střední', md_2: 'Dlouhá', md_r: 'Vzácná',
+    misChance: 'Šance na úspěch', misBase: 'základ', misLevel: 'úroveň', misGear: 'výstroj', misCap: 'nejvýše {n} %', misGain: 'Přiveze', misMaybe: 'Možná navíc', misGearP: 'výstroj', misDucP: 'dukáty', misPackP: 'zásilka', misSure: 'jistě',
+    misEscort: 'Doprovod: {n} vojáků z osady {b} (vrátí se s ním)', needEscort: 'Na tuhle misi je třeba doprovod {n} vojáků v osadě, kde hrdina stojí.', misSend: 'Vyslat hrdinu', misTaken: 'Hrdina vyslán', misToDone: 'Suroviny jsou v osadě {b}.', misRunning: 'Hrdina je na misi', misBack: 'Návrat za',
+    misNew: 'Nové mise za', misRefresh: 'Nové mise hned', misBoard: 'Nabídka misí', misTo: 'Suroviny přiveze do osady {b}.', misFailNote: 'Když se mise nezdaří, přiveze hrdina jen třetinu a musí si odpočinout. O hrdinu nikdy nepřijdeš.', misSent: 'Hrdina vyrazil: {b}', misHow: 'Šanci zvedá úroveň hrdiny (+{a} % za úroveň), každá hvězda nasazené výstroje (+{b} %) a dovednost, kterou mise žádá (+{c} % za bod).', misPer: '{s}: +{n} % za každý bod',
+    misWin: 'Mise se zdařila', misLose: 'Mise se nezdařila', misRest: 'Hrdina si musí odpočinout', misLost: 'Z doprovodu padli', misFor: 'za', misRep: 'Mise',
+    dl_board: 'Nové mise na tabuli', dl_respec: 'Body dovedností znovu', dl_hevent: 'Událost hrdinů',
+    xpPlus: '+{n} zkušeností', xpToast: 'Hrdina: +{n} zkušeností · {b}', xw_ham: 'nová vesnice', xw_town: 'nová osada', heroXpL: 'Hrdina',
+    lvUpT: 'Nová úroveň!', lvUpD: 'Hrdina je na úrovni {n}', lvUpPts: 'Body do dovedností', lvUpOdds: 'Šance na misích', lvUpPow: 'Síla', lvUpGo: 'Rozdat body', lvUpDragon: 'Na tabuli misí se teď může objevit drak.', lvUpMax: 'Hrdina dosáhl nejvyšší úrovně.', lvUpXp: 'Odměny misí a událostí rostou s úrovní.',
+    ev_tourney: 'Velký turnaj', ev_dragon: 'Dračí hon', ev_beast: 'Královský lov', ev_bandits: 'Tažení proti lapkům',
+    evd_tourney: 'Hrdinové z celého kraje se sjeli na kolbiště. Kdo nasbírá nejvíc bodů, odveze si cenu.', evd_dragon: 'V horách se usadil drak. Každý výpad proti němu se počítá.', evd_beast: 'Král vypsal odměnu za největší úlovek.', evd_bandits: 'Lapkové se roztáhli po cestách. Kdo jich pochytá nejvíc?',
+    evEnds: 'Končí za', evNext: 'Potom přijde: {b}', evStamina: 'Síly', evStaminaNext: 'další za', evTry: 'Vyrazit', evTrySub: '{t} · asi {n} bodů · +{x} zkušeností', evScore: 'Tvoje body', evPlace: 'Pořadí', evOf: 'z {n}', evPts: '+{n} bodů', evMarks: 'Mety', evMarkAt: '{n} bodů',
+    evPlaces: 'Odměny podle konečného pořadí', evPl1: '1. místo', evPl3: '2.–3. místo', evPl10: '4.–10. místo', evPl99: 'za účast', evRankT: 'Pořadí hrdinů', evYou: 'Ty', evPer: 'Jeden pokus: síla {a}, dovednost {s} +{b} %', noStamina: 'Hrdina nemá síly. Další se vrátí za chvíli.',
+    evOverT: 'Událost skončila', evOverD: '{b}: {n}. místo z {m}, {p} bodů.', evMarkGot: 'Meta splněna', evHow: 'Každý pokus stojí jednu sílu a hrdina je při něm {t} pryč z osady. Body dává jeho síla: úroveň, výstroj a dovednosti. Odměnu na konci dostane každý, kdo se zúčastnil.',
+    evWon: 'Vítězové', evNoScore: 'Ještě jsi nevyrazil.', gearPiece: 'výstroj', ft_hero: 'Hrdina na úrovni {n}', pnHero: 'Hrdina má body k rozdání.', pnHeroIdle: 'Hrdina nemá co dělat.', heroArrived: 'Hrdina dorazil: {b}', heroAway: 'Hrdina je teď pryč', pnHeroIdleB: 'Na tabuli čekají mise.'
+  });
+  Object.assign(TEXT.en, {
+    ptsFree: 'points to spend: {n}', heroTabSkills: 'Skills', heroTabGear: 'Gear', heroTabMis: 'Missions', heroTabEv: 'Event', heroPower: 'Strength', heroLook: 'Look',
+    hs_idle: 'Stands in {b}', hs_idle1: 'At home', hs_idleD: 'Guards it and leads raids from it.', hs_raid: 'Leading a raid: {b}', hs_mission: 'On a mission: {b}', hs_travel: 'On the way to {b}', hs_event: 'At the event: {b}', hs_rest: 'Resting',
+    hs_back: 'back in', hs_arr: 'arrives in', hs_fit: 'fit again in', hs_awayD: 'While away he neither guards the settlement nor leads raids.',
+    heroMove: 'Send elsewhere', heroMoveT: 'Where should the hero ride?', heroMoveSub: 'He rides alone. He will guard and lead raids where he arrives; output rises in the settlement he stands in.', heroMoveGo: 'Send', heroMoveSent: 'The hero set out, the ride takes {t}', heroBusy: 'The hero is busy right now.', heroResting: 'The hero is resting.',
+    sk_war: 'Commander', skd_war: 'attack of the party he leads', sk_guard: 'Guardian', skd_guard: 'defence of the settlement he stands in', sk_econ: 'Steward', skd_econ: 'output of the settlement he stands in',
+    sk_quarter: 'Quartermaster', skd_quarter: 'what his party can carry', sk_path: 'Pathfinder', skd_path: 'speed of his party and rides', sk_luck: 'Fortune', skd_luck: 'chance and quality of finds',
+    skNow: 'now +{a} %', skNext: 'next point +{b} %', skCap: 'at most +{c} %', skFull: 'maxed', skHalf: 'The first {n} points give the full gain, the next {m} half of it. No skill ever goes above its cap.',
+    respec: 'Spend points again', respecAsk: 'Take all {n} points back to spend them again?', respecDone: 'The points are back', heroMovedT: 'The hero has new skills', heroMoved: 'There are six skills now and each has a cap. Your points are back – spend them again.',
+    g_helmet: 'Helmet', g_shield: 'Shield', g_ring: 'Ring', g_horse: 'Horse', g_banner: 'Banner',
+    gd_weapon: 'party attack', gd_banner: 'party attack', gd_armour: 'settlement defence', gd_shield: 'settlement defence', gd_helmet: 'party losses', gd_horse: 'party speed', gd_charm: 'party load', gd_ring: 'experience and finds',
+    gq_1: 'common', gq_2: 'rare', gq_3: 'legendary', gearEmpty: 'empty', unequip: 'Take off', equipBest: 'Equip the best', merge: 'Combine 3 → 1', mergeAll: 'Combine all', mergeDone: 'Combined: {b}', mergeNeed: 'Combining takes {n} equal pieces.', mergeNone: 'Nothing to combine – it takes three equal pieces.',
+    bagFull: 'The chest is full.', gearSold: 'the chest was full, sold for {n} silver', sortQ: 'By quality', sortS: 'By kind', bestDone: 'Better pieces equipped: {n}', bestNone: 'Nothing better in the chest.', gearBetter: 'better than equipped', gearSame: 'same as equipped', gearWorse: 'worse than equipped', gearOn: 'Equipped',
+    bagEmpty: 'The chest is empty. The hero brings gear from a won raid he led himself, from a mission, from an event or from a captured stronghold.', gearHow: 'Helper parties bring no gear. Three equal pieces combine into a better one; sell what you do not need for silver.', sellFor: 'Sell for {n}',
+    heroAttB: 'Party attack', heroDefB: 'Settlement defence', heroLootB: 'Load', heroEconB: 'Settlement output', heroSaveB: 'Party losses', heroSpeedB: 'Speed', heroLuckB: 'Finds', heroXpB: 'Experience',
+    heroHow: 'The hero gains experience in fights, for every finished construction and research, on missions and at events. Each level gives a skill point. After a lost raid he is wounded for three hours.',
+    heroHow2: 'The hero belongs to the settlement he stands in: he guards only that one, leads raids only from it and raises only its output. Send him elsewhere here, or with a troop move.',
+    mi_hunt: 'A hunt in the deep forest', mi_escort: 'Merchant escort', mi_ruins: 'Old ruins', mi_bandits: 'Bandits on the road', mi_beast: 'A beast in the hills', mi_tourney: 'Knights\' joust', mi_dragon: 'The dragon\'s lair',
+    mid_hunt: 'Game and furs for the settlement.', mid_escort: 'The merchants pay well when they arrive whole.', mid_ruins: 'The rubble holds stone – and sometimes gear.', mid_bandits: 'Clear the road and take what the bandits stole.', mid_beast: 'A hard fight that teaches the hero a lot.', mid_tourney: 'Glory, silver and experience from the lists.', mid_dragon: 'A rare and long journey. Whoever succeeds brings a hoard.',
+    md_0: 'Short', md_1: 'Medium', md_2: 'Long', md_r: 'Rare',
+    misChance: 'Chance of success', misBase: 'base', misLevel: 'level', misGear: 'gear', misCap: 'at most {n} %', misGain: 'Brings', misMaybe: 'Maybe also', misGearP: 'gear', misDucP: 'ducats', misPackP: 'package', misSure: 'surely',
+    misEscort: 'Escort: {n} soldiers from {b} (they come back with him)', needEscort: 'This mission needs an escort of {n} soldiers in the settlement where the hero stands.', misSend: 'Send the hero', misTaken: 'Hero sent', misToDone: 'The resources are in {b}.', misRunning: 'The hero is on a mission', misBack: 'Back in',
+    misNew: 'New missions in', misRefresh: 'New missions now', misBoard: 'Missions on offer', misTo: 'Resources go to {b}.', misFailNote: 'If a mission fails the hero brings only a third and has to rest. You never lose the hero.', misSent: 'The hero set out: {b}', misHow: 'The chance rises with the hero\'s level (+{a} % a level), every star of equipped gear (+{b} %) and the skill the mission asks for (+{c} % a point).', misPer: '{s}: +{n} % for every point',
+    misWin: 'The mission succeeded', misLose: 'The mission failed', misRest: 'The hero has to rest', misLost: 'Fallen from the escort', misFor: 'for', misRep: 'Mission',
+    dl_board: 'New missions on the board', dl_respec: 'Skill points spent again', dl_hevent: 'Hero event',
+    xpPlus: '+{n} experience', xpToast: 'Hero: +{n} experience · {b}', xw_ham: 'a new village', xw_town: 'a new settlement', heroXpL: 'Hero',
+    lvUpT: 'A new level!', lvUpD: 'The hero is at level {n}', lvUpPts: 'Skill points', lvUpOdds: 'Mission chance', lvUpPow: 'Strength', lvUpGo: 'Spend points', lvUpDragon: 'A dragon may now turn up on the mission board.', lvUpMax: 'The hero has reached the highest level.', lvUpXp: 'Mission and event rewards grow with the level.',
+    ev_tourney: 'The Great Tournament', ev_dragon: 'The Dragon Hunt', ev_beast: 'The Royal Hunt', ev_bandits: 'The Bandit Campaign',
+    evd_tourney: 'Heroes of the whole land have gathered at the lists. Whoever scores the most takes the prize.', evd_dragon: 'A dragon has settled in the hills. Every strike against it counts.', evd_beast: 'The king has put up a reward for the greatest catch.', evd_bandits: 'Bandits have spread along the roads. Who will catch the most?',
+    evEnds: 'Ends in', evNext: 'Next: {b}', evStamina: 'Stamina', evStaminaNext: 'next in', evTry: 'Set out', evTrySub: '{t} · about {n} points · +{x} experience', evScore: 'Your points', evPlace: 'Place', evOf: 'of {n}', evPts: '+{n} points', evMarks: 'Milestones', evMarkAt: '{n} points',
+    evPlaces: 'Rewards by final place', evPl1: '1st place', evPl3: '2nd–3rd place', evPl10: '4th–10th place', evPl99: 'for taking part', evRankT: 'Ranking of heroes', evYou: 'You', evPer: 'One attempt: strength {a}, skill {s} +{b} %', noStamina: 'The hero is out of stamina. More comes back shortly.',
+    evOverT: 'The event is over', evOverD: '{b}: place {n} of {m}, {p} points.', evMarkGot: 'Milestone reached', evHow: 'Each attempt costs one stamina and takes the hero away from his settlement for {t}. Points come from his strength: level, gear and skills. Everyone who took part gets a reward at the end.',
+    evWon: 'Winners', evNoScore: 'You have not set out yet.', gearPiece: 'gear', pnHero: 'The hero has points to spend.', pnHeroIdle: 'The hero is idle.', heroArrived: 'The hero has arrived: {b}', heroAway: 'The hero is away', pnHeroIdleB: 'Missions are waiting on the board.'
+  });
   /* the twelve packages are named from their size and their content */
   for (const id of Object.keys(ITEMS)) if (ITEMS[id].pack) for (const l of ['cs', 'en']) TEXT[l][id] = TEXT[l]['pz_' + ITEMS[id].pack.size] + ' ' + TEXT[l]['pk_' + ITEMS[id].pack.res];
 
   for (const n of WILD) { TEXT.cs[n.id] = n.name[0]; TEXT.en[n.id] = n.name[1]; }   // the small camps are named like every other place
-  window.VillageData = Object.freeze({ WILD, BUILDINGS, ORDER, RES, TASKS, TEXT, UNITS, SPEED, REGION, HOME, BOTS, MOODS, REGION_SIZE, TOWNS, HAM, WORLD, EVENTS, DAILY, RESEARCH, ITEMS, TOTEMS, TRIBES, TITLES, CATS, HEROES, GEAR, FEATS, ECON, QUESTS, CHAINS, FEATURES });
+  window.VillageData = Object.freeze({ WILD, BUILDINGS, ORDER, RES, TASKS, TEXT, UNITS, SPEED, REGION, HOME, BOTS, MOODS, REGION_SIZE, TOWNS, HAM, WORLD, EVENTS, DAILY, RESEARCH, ITEMS, TOTEMS, TRIBES, TITLES, CATS, HEROES, GEAR, HERO, FEATS, ECON, QUESTS, CHAINS, FEATURES });
 })();
