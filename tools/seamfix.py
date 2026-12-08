@@ -20,7 +20,8 @@ Things that must survive (painted forts, towers, ruins that game places stand on
                           part of the result equals the original) into the squares (JPEG 84). The squares as they were before the
                           first change are kept in art/raw/seam/backup/<region>/
   look ID out.jpg [from len]   before (the picture as cut) beside/above after (the squares now)
-  overviews               rebuild every region's small overview from its squares (a quarter in each direction, JPEG 80)
+  overviews [REGION ...]  rebuild the small overview of every region (or of the named ones) from its squares (a quarter in each
+                          direction, JPEG 80)
   restore                 put all backed-up squares back (to repeat the whole step; results in art/raw/seam/out can be applied again)
 GROUPs, in the order they must be done (each prepared from the squares as the steps before left them, because bands cross at the
 corners): lr (left/right strips), lrfix (their joins and ends), tb (top/bottom strips), tbfix (their joins and ends), spot (SPOTS)."""
@@ -45,17 +46,21 @@ SQ, DEEP, OUT, PIECE, B0, B1, SOFT = 1024, 896, 384, 3072, 30, 610, 24   # squar
 N, FIX, JOIN, END = DEEP + OUT, 1024, 200, 160   # strip depth; length of a join/end picture; half-width repainted at a join / at an end
 # region: (squares folder, columns, rows, overview). Six-column regions are 5760 wide: their last column is 640 px.
 REG = {'rg': ('art/rg', 9, 6, 'art/region-lo.jpg')}
-for n in ('wa', 'e1', 'e2', 'e3'): REG[n] = ('art/%s/t' % n, 6, 6, 'art/%s/lo.jpg' % n)
+for n in ('wa', 'e1', 'e2', 'e3', 'e4'): REG[n] = ('art/%s/t' % n, 6, 6, 'art/%s/lo.jpg' % n)
 for n in ('na', 'sa'): REG[n] = ('art/%s/t' % n, 9, 3, 'art/%s/lo.jpg' % n)
-for n in ('nw', 'sw', 'ne', 'se', 'ne2', 'se2', 'ne3', 'se3'): REG[n] = ('art/%s/t' % n, 6, 3, 'art/%s/lo.jpg' % n)
+for n in ('nw', 'sw', 'ne', 'se', 'ne2', 'se2', 'ne3', 'se3', 'ne4', 'se4'): REG[n] = ('art/%s/t' % n, 6, 3, 'art/%s/lo.jpg' % n)
 # where each region lies in the world, in pixels of the squares (twice the map pixels of data.js WORLD.regions)
 POS = dict(rg=(0, 0), e1=(9216, 0), e2=(14976, 0), e3=(20736, 0), wa=(-5760, 0), na=(0, -3072), sa=(0, 6144), nw=(-5760, -3072),
-           sw=(-5760, 6144), ne=(9216, -3072), se=(9216, 6144), ne2=(14976, -3072), se2=(14976, 6144), ne3=(20736, -3072), se3=(20736, 6144))
+           sw=(-5760, 6144), ne=(9216, -3072), se=(9216, 6144), ne2=(14976, -3072), se2=(14976, 6144), ne3=(20736, -3072), se3=(20736, 6144),
+           e4=(26496, 0), ne4=(26496, -3072), se4=(26496, 6144))
 # The edges that carry a ghost band (always inside the named region). Every cross-faded edge was looked at in full size first. The
 # right edges of e2, sa and se2 and the top and bottom edges of wa, e1, e2 and e3 came out crisp (both renderings agreed there), and
 # a repaint only replaces good painting with invented terrain (a trial run erased a bridge and half a stone circle), so they are
 # left alone; so are the two clean pieces of the home region's bottom edge (SKIP).
-EDGES = {'L': ('rg', 'na'), 'R': ('rg', 'e1', 'na', 'ne', 'ne2', 'se'), 'T': ('rg',), 'B': ('rg',)}
+# The fourth eastern column (e4, ne4, se4) added five more faded edges: the right edges of e3 (ghost rocks in the lake, the surf and
+# the sea) and ne3 (ghost peaks) and the top edge of e4 (washed-out, hazy peaks) are repainted; the right edge of se3 and the bottom
+# edge of e4 are crisp and stay as built.
+EDGES = {'L': ('rg', 'na'), 'R': ('rg', 'e1', 'na', 'ne', 'ne2', 'se', 'e3', 'ne3'), 'T': ('rg', 'e4'), 'B': ('rg',)}
 SKIP = ('rg-B1', 'rg-B2')
 # painted landmarks inside the bands that must stay as they are: (region, x, y, w, h) in that region's pixels
 KEEP = [('rg', 8640, 2790, 390, 330),   # palisade fort (place f5)
@@ -67,7 +72,10 @@ KEEP = [('rg', 8640, 2790, 390, 330),   # palisade fort (place f5)
         ('rg', 630, 0, 570, 165),       # northern ruins on the frozen coast (they run on into the region above)
         ('rg', 630, 300, 520, 230),     # ... and the ruins just south of them
         ('rg', 7500, 0, 440, 620),      # castle on the rock spire (place f12)
-        ('rg', 1170, 6000, 340, 144)]   # ruin on the rocks at the southern edge
+        ('rg', 1170, 6000, 340, 144),   # ruin on the rocks at the southern edge
+        ('e3', 4950, 1850, 250, 370),   # watchtower on the crag near the eastern edge
+        ('ne3', 4950, 1010, 240, 280),  # ruined tower in the snow below the volcano
+        ('e4', 820, 220, 1440, 420)]    # crown of the giant tree
 KEEP = [(POS[r][0] + x, POS[r][1] + y, w, h) for r, x, y, w, h in KEEP]
 # hand-placed repairs done last (group 'spot'): id: (region, picture x, y, w, h, repainted x, y, w, h), all in that region's pixels.
 # KEEP does not apply to them: their boxes are drawn around the landmarks by hand.
@@ -80,7 +88,12 @@ SPOTS = {'s-ruin': ('rg', 400, 0, 1024, 1024, 600, 280, 600, 290),        # the 
          's-corner': ('rg', 8704, 5376, 1024, 1024, 9130, 5720, 300, 510),        # the home region's south-east corner
          's-e1-e2': ('e1', 5120, 3072, 1280, 3072, 5560, 3072, 400, 3072),        # sea between the first and second eastern regions (prepared, NOT yet repainted: a faint tone step remains)
          's-e1-e2-top': ('e1', 5120, -64, 1280, 1024, 5560, -40, 400, 740),
-         's-se-se2': ('se', 5120, 0, 1280, 3072, 5560, 0, 400, 3072)}
+         's-se-se2': ('se', 5120, 0, 1280, 3072, 5560, 0, 400, 3072),
+         # the fourth eastern column. s-e3-ne: where the bands of ne3, e3 and e4 meet (the corner was repainted three times without
+         # any of them seeing the others, and e3's band kept a strip of sky from the old painting); it stands in for e-e4-Ta, which
+         # was never run. Its prompt: PROMPT_FIX plus "part of it wrongly shows sky, clouds and a horizon; the map is seen from above".
+         's-e3-ne': ('e3', 4864, -640, 1280, 1536, 5150, -490, 770, 1130),
+         's-e3-e4-sea': ('e3', 5120, 5248, 1280, 1536, 5690, 5500, 140, 1000)}  # a darker 30 px stripe in the sea along e3's edge
 sips = lambda *a: subprocess.run(['sips'] + [str(x) for x in a], check=True, capture_output=True)
 
 
@@ -291,8 +304,9 @@ def look(i, out, start=0, length=1536):
     imgtool.save(out, ow, len(rows), rows, 88)
 
 
-def overviews():
+def overviews(only=()):
     for reg, (folder, cols, nrows, lo) in REG.items():
+        if only and reg not in only: continue
         W, H = size(reg); rows = []
         for r in range(nrows):   # one row of squares at a time, so no picture gets larger than 9216 x 1024
             tmp, small = tempfile.mktemp(suffix='.jpg'), tempfile.mktemp(suffix='.png')
@@ -325,7 +339,7 @@ if __name__ == '__main__':
         subprocess.run(['curl', '-sfL', args[1], '-o', '%s/out/%s.jpg' % (RAW, args[0])], check=True)
     elif cmd == 'apply': apply(ids_of(args))
     elif cmd == 'look': look(args[0], args[1], *map(int, args[2:4]))
-    elif cmd == 'overviews': overviews()
+    elif cmd == 'overviews': overviews(args)
     elif cmd == 'restore': restore()
     elif cmd == 'list':
         for i, j in ALL.items(): print(i, j[0], *j[1:5], os.path.basename(name(i)))
