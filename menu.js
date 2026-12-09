@@ -137,13 +137,13 @@
     const d = el.dataset;
     if ('menu' in d) { current = null; menu(); return; }
     if (d.go) {
-      if (d.go === 'buildings') { V.drawList(); return; }
+      if (d.go === 'buildings') { V.drawList(true); return; }
       if (d.go === 'realm') { document.getElementById('modal').hidden = true; window.VillagePan.open(); return; }
       if (d.go === 'army') { V.drawArmy(); return; }
       if (d.go === 'farm' || d.go === 'moves') { document.getElementById('modal').hidden = true; if (window.VillageRaids) window.VillageRaids[d.go](); return; }
       if (d.go === 'welcome') { V.welcomeBox(); return; }
       if (d.go === 'tasks') { window.VillageCrown.tasks(); return; }   // these two live in crown.js (they must be asked before the check below, or their tiles do nothing)
-      if (d.go === 'crown') { window.VillageCrown.ducats(); return; }
+      if (d.go === 'crown') { window.VillageCrown.ducats(true); return; }
       if (!screens[d.go]) return;
       current = d.go; screens[d.go](); return;
     }

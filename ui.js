@@ -27,7 +27,7 @@
   const $ = id => document.getElementById(id);
   let lang = G.state.lang || ((navigator.language || 'en').toLowerCase().startsWith('cs') ? 'cs' : 'en');
   let open = null, toastTimer = 0, sig = '', scale = 1, zoom = innerHeight > innerWidth ? 1 : window.TOWN !== 'home' ? 1.15 : 1.5, panX = 0,   /* a phone held upright already sees the map large */ panY = 0, drag = null;
-  const ARTV = '?v=126', touches = new Map();   // ARTV: bump when pictures change so browsers fetch the new ones
+  const ARTV = '?v=127', touches = new Map();   // ARTV: bump when pictures change so browsers fetch the new ones
   let lastBuildings = '';
   let viewed = false;
   const shown = {};   // which picture each plot showed last time, so only a newly finished building fades in
@@ -86,7 +86,7 @@
     else if (go === 'pan') { if (window.VillagePan) window.VillagePan.open(); }
     else if (go === 'vip') { if (C) C.vip(); }
     else if (go === 'hero' || go === 'items') { if (window.VillageMenu) window.VillageMenu.go(go); }
-    else if (go === 'list') drawList();
+    else if (go === 'list') drawList(false);
   }
   /* a step that is not simply "build this": what to do and why, the reward, and a button that leads there */
   function taskCard(s) {
@@ -260,7 +260,7 @@
     $('modal').hidden = false;
   }
   function welcomeBox() {
-    $('sheet').innerHTML = '<img class="banner" src="art/events/e_pilgrims.jpg' + ARTV + '" alt=""><h2>' + t('welcome') + '</h2>' + [1, 2, 3, 4].map(i => '<p class="desc tip"><b>' + i + '</b>' + t('tip' + i) + '</p>').join('') + '<button class="go" data-welcome>' + t('letsGo') + '</button>';
+    $('sheet').innerHTML = '<img class="banner" src="art/events/e_pilgrims.jpg' + ARTV + '" alt=""><h2 class="one">' + t('welcome') + '</h2>' + [1, 2, 3, 4].map(i => '<p class="desc tip"><b>' + i + '</b>' + t('tip' + i) + '</p>').join('') + '<button class="go" data-welcome>' + t('letsGo') + '</button>';
     $('modal').hidden = false;
   }
   function eventBox() {
@@ -390,9 +390,11 @@
     const html = head + does + (does ? '<h3 class="uph"><span>' + t('upSection') + '</span></h3>' : '') + up + queueHtml(town);
     const top = el.scrollTop; el.innerHTML = html; el.hidden = false; el.scrollTop = top;
   }
-  function drawList() {
+  let listBack = false;   // the list was opened from the Menu: it shows the way back there
+  function drawList(back) {
     const s = G.state;
-    $('sheet').innerHTML = '<button class="x" data-shut aria-label="close">✕</button><h2>' + t('buildings') + '</h2>' + MINE.filter(id => G.unlocked(id)).map(id => {
+    if (back !== undefined) listBack = back === true;
+    $('sheet').innerHTML = '<button class="x" data-shut aria-label="close">✕</button>' + (listBack ? '<button class="back" data-menu aria-label="menu">‹ ' + t('menu') + '</button>' : '') + '<h2>' + t('buildings') + '</h2>' + MINE.filter(id => G.unlocked(id)).map(id => {
       const tr = artTier(id, s.lv[id]);
       return '<button class="item" data-open="' + id + '">' + (tr ? '<img src="' + DIR1 + id + '-' + tr + '.jpg' + ARTV + '" alt="">' : ART[id] && ART[id][1] ? '<img class="ghost" src="' + DIR1 + id + '-1.jpg' + ARTV + '" alt="">' : '<div class="plot"></div>') + '<div><b>' + t(id) + '</b><span>' + (s.lv[id] ? t('level') + ' ' + s.lv[id] : t('notBuilt')) + ' · ' + t(D.BUILDINGS[id].cat) + '</span>' + (s.lv[id] ? (r => r ? '<span class="gives">' + icon(r.icon) + t(r.key) + ' ' + (r.plus ? '+' : '') + num(r.value) + (r.unit === 'h' ? ' ' + t('perHour') : r.unit === '%' ? ' %' : '') + '</span>' : '')(G.effects(id, s.lv[id])[0]) : '') + '</div>' + (G.check(id).ok ? '<em>▲</em>' : '') + '</button>';
     }).join('') + '<div class="menu"><button data-army>' + t('army') + '</button></div><div class="menu"><button data-lang>' + t('lang') + '</button><button data-sound>' + t(window.VillageSound && window.VillageSound.on ? 'soundOn' : 'soundOff') + '</button><button data-reset>' + t('reset') + '</button></div>';

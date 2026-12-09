@@ -6,7 +6,8 @@
   const V = window.VillageGame, D = window.VillageData;
   if (!V) return;
   const { G, t, num, icon, toast } = V, $ = id => document.getElementById(id);
-  const head = title => '<button class="x" data-shut aria-label="close">✕</button><h2>' + title + '</h2>';
+  let ducBack = false;   // the dukáty sheet was opened from the Menu: it shows the way back there
+  const head = (title, back) => '<button class="x" data-shut aria-label="close">✕</button>' + (back ? '<button class="back" data-menu aria-label="menu">‹ ' + t('menu') + '</button>' : '') + '<h2>' + title + '</h2>';
   const put = (html, keep) => { const sh = $('sheet'), top = sh.scrollTop; sh.innerHTML = html; $('modal').hidden = false; sh.scrollTop = keep ? top : 0; };
   /* whatever layer is open shows the change at once */
   const all = () => { V.render(); if (window.VillageHam) window.VillageHam.refresh(); if (window.VillagePan && window.VillagePan.isOpen) window.VillagePan.refresh(); };
@@ -21,10 +22,10 @@
       : e.why === 'daily' && x ? t('dayN', { n: x }) : (e.why === 'rename' || e.why === 'look') && x ? V.esc(x) : e.why === 'carts' && x ? V.pname(x) : '';
     return '<div class="lrow"><div><b>' + t('dl_' + e.why) + '</b><span>' + (more ? more + ' · ' : '') + V.ago(e.at) + '</span></div><em class="' + (e.n > 0 ? 'plus' : 'minus') + '">' + (e.n > 0 ? '+' : '−') + num(Math.abs(e.n)) + '</em></div>';
   }
-  function ducats() {
-    cur = 'duc';
+  function ducats(back) {
+    cur = 'duc'; if (back !== undefined) ducBack = back === true;
     const log = G.ducLog(), on = G.vip;
-    put(head(t('duc')) + '<div class="dbal"><img src="art/ui/ducat.webp' + V.ARTV + '" alt=""><b>' + num(G.duc) + '</b></div><p class="desc">' + t('ducSub') + '</p>' +
+    put(head(t('duc'), ducBack) + '<div class="dbal"><img src="art/ui/ducat.webp' + V.ARTV + '" alt=""><b>' + num(G.duc) + '</b></div><p class="desc">' + t('ducSub') + '</p>' +
       '<button class="vcard' + (on ? ' on' : '') + '" data-vip><img src="art/items/vip-card.jpg' + V.ARTV + '" alt=""><div><b>' + t('vip') + '</b><span>' + (on ? t('vipOn') + ' ' + V.left(G.vipUntil - Date.now()) : t('vipOff')) + '</span></div><em>›</em></button>' +
       '<div class="acts2"><button class="mini" data-go="items">' + t('packs') + '</button><button class="mini" data-tasks>' + t('tasksT') + '</button></div>' +
       '<h3><span>' + t('ducHow') + '</span></h3><p class="desc left">' + t('ducHowL') + '</p><h3><span>' + t('ducUse') + '</span></h3><p class="desc left">' + t('ducUseL') + '</p>' +
@@ -96,7 +97,7 @@
     const el = e.target.closest('[data-duc],[data-vip],[data-viptry],[data-vipbuy],[data-ttab],[data-tclaim],[data-tgo],[data-qclaim],[data-fin],[data-qcancel],[data-look],[data-lookpick],[data-chome]');
     if (!el) return;
     const d = el.dataset;
-    if ('duc' in d) { ducats(); return; }
+    if ('duc' in d) { ducats(el.closest('#sheet') ? undefined : false); return; }   // from the bar above: no way back to the Menu; a link inside a sheet keeps what was
     if ('vip' in d) { vip(); return; }
     if ('viptry' in d) { const r = G.tryVip(); if (say(r)) { toast(t('vipTried')); V.snd('done'); } all(); if (window.VillageRaids && window.VillageRaids.open) window.VillageRaids.refresh(); vip(); return; }
     if (d.vipbuy) {   /* a week or a month costs a player's savings: one stray tap must not spend them (a single day goes at once) */

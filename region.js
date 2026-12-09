@@ -43,7 +43,7 @@
   const $ = id => document.getElementById(id);
   const pos = (x, y) => 'left:' + ((x + OX) / WW * 100) + '%;top:' + ((y + OY) / HH * 100) + '%';
   const glyph = { camp: '<path d="M3 20 12 4l9 16zM12 4v16"/>', fort: '<path d="M4 21V9h3V6h3v3h4V6h3v3h3v12zM10 21v-5h4v5"/>', site: '<path d="M6 22V3M6 4h12l-3 4 3 4H6"/>', home: '<path d="M3 12 12 4l9 8M6 10v10h12V10"/>' };
-  const svg = k => '<img class="rico" src="art/ui/m-' + k + '.webp?v=126" alt="">';   // painted map icons (camp, fort, site, bot, home)
+  const svg = k => '<img class="rico" src="art/ui/m-' + k + '.webp?v=127" alt="">';   // painted map icons (camp, fort, site, bot, home)
 
   function fit() {
     const vw = root.clientWidth, vh = root.clientHeight;
@@ -56,6 +56,7 @@
     root.style.setProperty('--hz', Math.round(Math.max(30, Math.min(92, 170 * scale))) + 'px');   // your villages are painted pictures that grow with the zoom: clear to read, never covering the map
     $('rmap').style.width = WW * scale + 'px'; $('rmap').style.height = HH * scale + 'px';
     move(0, 0, true);
+    if (!declT) declT = setTimeout(declutter, 90);   // the zoom changed how much room the names have (at most one pass per 90 ms of pinching)
   }
   function move(dx, dy, centre) {
     const vw = root.clientWidth, vh = root.clientHeight;
@@ -85,7 +86,7 @@
           if (shown.has(key)) continue;
           const tw = Math.min(TILE, R.w - c * TILE), th = Math.min(TILE, R.h - r * TILE), im = new Image(); im.draggable = false; im.alt = ''; im.decoding = 'async';
           im.style.cssText = 'left:' + ((R.x + OX + c * TILE) / WW * 100) + '%;top:' + ((R.y + OY + r * TILE) / HH * 100) + '%;width:' + (tw / WW * 100 + .01) + '%;height:' + (th / HH * 100 + .01) + '%';
-          im.src = R.dir + '/t-' + c + '-' + r + '.jpg?v=126';
+          im.src = R.dir + '/t-' + c + '-' + r + '.jpg?v=127';
           $('rtiles').appendChild(im); shown.set(key, im);
         }
       });
@@ -179,9 +180,40 @@
     for (const n of D.WILD) {
       if (n.x < wildBox[0] || n.x > wildBox[2] || n.y < wildBox[1] || n.y > wildBox[3]) continue;
       const last = (G.state.region.nodes[n.id] || {}).last;
-      html += '<button class="rnode wild' + (node === n.id ? ' on' : '') + (by.has(n.id) ? ' busy' : '') + (last ? (last.win ? ' won' : ' lost') : '') + '" data-rnode="' + n.id + '" style="' + pos(n.x, n.y) + '"><img class="rico" src="art/ui/m-camp.webp?v=126" alt=""><b>' + t(n.id) + '</b></button>';
+      html += '<button class="rnode wild' + (node === n.id ? ' on' : '') + (by.has(n.id) ? ' busy' : '') + (last ? (last.win ? ' won' : ' lost') : '') + '" data-rnode="' + n.id + '" style="' + pos(n.x, n.y) + '"><img class="rico" src="art/ui/m-camp.webp?v=127" alt=""><b>' + t(n.id) + '</b></button>';
     }
     $('rwild').innerHTML = html;
+    declutter();
+  }
+  /* Names must not lie over each other: every marker in (and a little around) the view gets its turn by importance (your own
+     settlements, anything attacked or picked first, then strongholds, town sites, neighbours, named camps, the small camps last)
+     and keeps its name only where no name or marker placed before it stands; the others show just their picture (class `nn`)
+     until the player zooms in. Runs when the markers are rewritten or the zoom changes, never on a plain pan; a name hidden last
+     time waits behind its equals (`hid`), so nothing flickers when the view moves on. One read of the layout per run. */
+  const hid = new Set(); let declT = 0;
+  function declutter() {
+    clearTimeout(declT); declT = 0;
+    if (root.hidden || !wildBox) return;
+    const bx0 = (wildBox[0] + OX) * scale, by0 = (wildBox[1] + OY) * scale, bx1 = (wildBox[2] + OX) * scale, by1 = (wildBox[3] + OY) * scale, list = [];
+    for (const el of root.querySelectorAll('#rnodes>.rnode,#rwild>.rnode')) {
+      const cx = parseFloat(el.style.left) / 100 * WW * scale, cy = parseFloat(el.style.top) / 100 * HH * scale;
+      if (cx < bx0 || cx > bx1 || cy < by0 || cy > by1) continue;
+      const c = el.classList, id = el.dataset.rnode || el.dataset.rham || '';
+      const pri = c.contains('on') || c.contains('hit') || c.contains('mine') || c.contains('home') || c.contains('trip') || c.contains('spot') ? 0 : c.contains('fort') ? 1 : c.contains('site') ? 2 : c.contains('bot') ? 3 : c.contains('wild') ? 5 : 4;
+      if (c.contains('nn')) c.remove('nn');
+      list.push({ el, id, cx, cy, pri, was: hid.has(id) ? 1 : 0 });
+    }
+    for (const o of list) { const b = o.el.querySelector('b'); o.w = o.el.offsetWidth / 2; o.h = o.el.offsetHeight / 2; o.name = !!b && b.offsetWidth > 0; }   // all reads together: one layout
+    list.sort((a, b) => a.pri - b.pri || a.was - b.was);
+    const put = [];
+    for (const o of list) {
+      let x0 = o.cx - o.w, y0 = o.cy - o.h, x1 = o.cx + o.w, y1 = o.cy + o.h;
+      if (o.name && o.pri && put.some(p => x0 < p[2] && x1 > p[0] && y0 < p[3] && y1 > p[1])) {
+        o.el.classList.add('nn'); hid.add(o.id);
+        const r = Math.min(o.h, 15); x0 = o.cx - r; x1 = o.cx + r; y0 = o.cy - r; y1 = o.cy + r;   // what stays is the picture, on the spot itself
+      } else if (o.name) hid.delete(o.id);
+      put.push([x0, y0, x1, y1]);
+    }
   }
   function unitsText(army) { return Object.keys(army).filter(u => army[u] > 0).map(u => army[u] + '× ' + t('u_' + u)).join(', '); }
   const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
@@ -202,7 +234,7 @@
   /* The overview pictures weigh 0.7-2 MB each and there are eighteen of them: a region's picture is asked for only when the
      view comes near it (tiles()) or when the land under a spot has to be read (landData, isWater), never all at once. */
   function picOf(R) { if (!R.img) { const im = new Image(); im.alt = ''; im.draggable = false; im.decoding = 'async'; R.img = im; } return R.img; }
-  function imgOf(R) { const im = picOf(R); if (!R.asked) { R.asked = true; im.src = R.lo + '?v=126'; } return im; }
+  function imgOf(R) { const im = picOf(R); if (!R.asked) { R.asked = true; im.src = R.lo + '?v=127'; } return im; }
   function landData(R) {
     if (R.ld) return R.ld;
     const im = imgOf(R); if (!im.complete || !im.naturalWidth) return null;

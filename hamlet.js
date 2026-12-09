@@ -20,7 +20,11 @@
   const qty = {}, touches = new Map();
   const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
   const snd = n => window.VillageSound && window.VillageSound.play(n);
-  const pic = (b, tier) => 'art/ham/b/' + b + '-' + tier + '.webp' + V.ARTV;
+  /* The sprites stand on a patch of ground: grass for most landscapes, snow and sand for the two where grass looks pasted on
+     (art/ham/b-snow, art/ham/b-sand, same file names). A picture missing there falls back to the grass one (`back`). */
+  const CLIM = { snow: 'b-snow', desert: 'b-sand' };
+  const pic = (b, tier, land) => 'art/ham/' + (CLIM[land] || 'b') + '/' + b + '-' + tier + '.webp' + V.ARTV;
+  const img = (b, tier, land, cls) => '<img' + (cls ? ' class="' + cls + '"' : '') + ' src="' + pic(b, tier, land) + '"' + (CLIM[land] ? ' data-back="' + pic(b, tier) + '"' : '') + ' alt="" draggable="false">';
 
   const root = document.createElement('div');
   root.id = 'ham'; root.hidden = true;
@@ -52,7 +56,7 @@
     v.slots.forEach((x, i) => {
       const p = P[i], job = v.job && v.job.slot === i ? v.job : null, st = 'left:' + (p[0] / W * 100) + '%;top:' + (p[1] / H * 100) + '%;z-index:' + Math.round(p[1]);
       const work = job ? '<span class="hwork">' + icon('hammer') + '<span data-until="' + job.endAt + '">' + clock(job.endAt - now) + '</span></span>' : '';
-      if (x) html += '<button class="hb' + (sel === i ? ' on' : '') + (job ? ' work' : '') + '" data-hslot="' + i + '" style="' + st + '"><img src="' + pic(x.b, x.tier) + '" alt="" draggable="false"><span class="hchip">' + t(x.b) + ' <em>' + x.lv + '</em>' + (x.train.length ? ' <i>⚔ ' + x.train.length + '</i>' : '') + '</span>' + work + '</button>';
+      if (x) html += '<button class="hb' + (sel === i ? ' on' : '') + (job ? ' work' : '') + '" data-hslot="' + i + '" style="' + st + '">' + img(x.b, x.tier, v.h.land) + '<span class="hchip">' + t(x.b) + ' <em>' + x.lv + '</em>' + (x.train.length ? ' <i>⚔ ' + x.train.length + '</i>' : '') + '</span>' + work + '</button>';
       else html += '<button class="hb free' + (sel === i ? ' on' : '') + '" data-hslot="' + i + '" style="' + st + '">' + (job ? '<span class="hchip">' + t(job.b) + '</span>' + work : '<span class="hchip">+ ' + t('hamFree') + '</span>') + '</button>';
     });
     $('hslots').innerHTML = html;
@@ -92,7 +96,7 @@
         if (full) html += '<p class="why">' + t(v.queueMax > 2 ? 'queueFullV' : 'queueFull', { n: v.queueMax, m: G.econ.vipQueue }) + '</p>';
         for (const o of v.options) {
           const ok = !full && Object.keys(o.cost).every(k => v.res[k] >= o.cost[k]);
-          html += '<div class="ucard hopt"><img class="uimg" src="' + pic(o.b, 1) + '" alt=""><div class="uinfo"><b>' + t(o.b) + '</b><span>' + t('hd_' + o.b) + '</span><span>' + Object.keys(o.cost).map(r => '<i class="' + (v.res[r] < o.cost[r] ? 'bad' : '') + '">' + icon(r) + num(o.cost[r]) + '</i>').join(' ') + ' · ◷ ' + dur(o.secs) + '</span></div>' +
+          html += '<div class="ucard hopt">' + img(o.b, 1, v.h.land, 'uimg') + '<div class="uinfo"><b>' + t(o.b) + '</b><span>' + t('hd_' + o.b) + '</span><span>' + Object.keys(o.cost).map(r => '<i class="' + (v.res[r] < o.cost[r] ? 'bad' : '') + '">' + icon(r) + num(o.cost[r]) + '</i>').join(' ') + ' · ◷ ' + dur(o.secs) + '</span></div>' +
             '<button class="mini rec" data-hbuild="' + o.b + '"' + (ok ? '' : ' disabled') + '><b>' + t(job ? 'queueAdd' : 'hamBuildB') + '</b></button>' + (full ? '' : lack(o.cost)) + '</div>';
         }
       }
@@ -171,6 +175,7 @@
     else if ('hrename' in d) { const was = G.hamView(id).h.name; V.ask('', n => { if (n && n.trim() && n.trim() !== was) say(G.hamRename(id, n)); V.render(); refresh(true); }, { title: t('hamRename'), input: was }); return; }
     V.render(); refresh(true);
   });
+  root.addEventListener('error', e => { const el = e.target, alt = el.dataset && el.dataset.back; if (alt) { delete el.dataset.back; el.src = alt; } }, true);   // no snow/sand picture: the grass one
   window.addEventListener('resize', () => { if (!root.hidden) fit(); });
   setInterval(() => { if (!root.hidden && !document.hidden) refresh(); }, 500);
 
