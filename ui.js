@@ -27,7 +27,7 @@
   const $ = id => document.getElementById(id);
   let lang = G.state.lang || ((navigator.language || 'en').toLowerCase().startsWith('cs') ? 'cs' : 'en');
   let open = null, toastTimer = 0, sig = '', scale = 1, zoom = innerHeight > innerWidth ? 1 : window.TOWN !== 'home' ? 1.15 : 1.5, panX = 0,   /* a phone held upright already sees the map large */ panY = 0, drag = null;
-  const ARTV = '?v=118', touches = new Map();   // ARTV: bump when pictures change so browsers fetch the new ones
+  const ARTV = '?v=126', touches = new Map();   // ARTV: bump when pictures change so browsers fetch the new ones
   let lastBuildings = '';
   let viewed = false;
   const shown = {};   // which picture each plot showed last time, so only a newly finished building fades in
@@ -56,7 +56,7 @@
   const agoEl = at => '<span data-ago="' + at + '">' + ago(at) + '</span>';
   function toast(text) {
     const el = $('toast'); el.textContent = text; el.hidden = false;
-    clearTimeout(toastTimer); toastTimer = setTimeout(() => { el.hidden = true; }, 2600);
+    clearTimeout(toastTimer); toastTimer = setTimeout(() => { el.hidden = true; }, Math.min(6000, 2600 + 40 * Math.max(0, String(text).length - 40)));   // a long note stays long enough to be read
   }
   /* dukáty: in words for short notes ("3 dukáty"), with the coin in panels */
   const ducWord = n => num(n) + ' ' + t(n === 1 ? 'duc1' : lang === 'cs' && n >= 2 && n <= 4 ? 'duc2' : lang === 'cs' ? 'duc5' : 'duc2');
@@ -220,6 +220,8 @@
   /* The bars are checked twice a second but written only when their text changed: rewriting a button under a finger
      (between touch down and touch up) swallows the tap. */
   const put = (el, html) => { if (el._html !== html) { el._html = html; el.innerHTML = html; } };
+  /* entered from Panství (the page reloaded into this settlement): a chip leads straight back there */
+  let fromPan = false; try { fromPan = sessionStorage.getItem('lb.fromPan') === '1'; sessionStorage.removeItem('lb.fromPan'); } catch (e) { /* private mode */ }
   function hud() {
     const s = G.state, st = G.status();
     $('vName').textContent = t(TOWN === 'home' ? 'village' : D.TOWNS[TOWN].name); $('vLevel').textContent = t('level') + ' ' + (s.lv[HALL] + (TOWN === 'home' ? 1 : 0));
@@ -229,6 +231,7 @@
       '<span title="' + t('people') + '">' + icon('people') + '<b>' + Math.floor(s.people) + '</b><small>/ ' + st.beds + '</small></span>' +
       '<span class="duc" data-duc title="' + t('duc') + '">' + icon('ducat') + '<b>' + short(G.duc) + '</b></span>' +   // dukáty are the realm's, not this store's
       '<span class="rname">' + (many() ? '<b>' + pname(G.cur) + '</b> · ' : '') + t('storeCap') + ' ' + short(st.cap) + '</span>');   // whose stock this is, and how much it holds
+    const pb = $('panBack'); if (pb && fromPan && pb.hidden) { pb.textContent = '↩ ' + t('panBack'); pb.hidden = false; }
     const vb = $('vipBtn'); vb.hidden = !G.vip; if (G.vip) put(vb, icon('vip') + '<b>' + t('vipShort') + '</b> <span>' + left(G.vipUntil - Date.now()) + '</span>');
     const task = G.taskInfo(), el = $('task'), wait = G.claimable(), more = '<em class="tmore' + (wait ? ' has' : '') + '" data-tasks aria-label="' + t('tasksT') + '">☰' + (wait ? '<i>' + wait + '</i>' : '') + '</em>';
     if (!task) { put(el, icon('crest', 'big') + '<div><small>' + t('task') + '</small><b>' + t('allTasks') + '</b><span>' + t('allTasksSub') + '</span></div>' + more); el.classList.remove('done'); }
@@ -553,7 +556,7 @@
   document.addEventListener('click', e => {
     if (drag && drag.moved > 6) return;
     const el = e.target.closest('[data-open],[data-close],[data-up],[data-shut],[data-lang],[data-reset],[data-rec],[data-region],[data-trade],[data-daily],[data-event],[data-study],[data-sound],[data-qstep],[data-qmax],[data-army],[data-welcome],[data-unit],[data-farm],[data-moves],[data-realm],[data-tasks],[data-test],#task,#townBtn,#eventBtn');
-    if (!el) { if (e.target === $('modal')) $('modal').hidden = true; return; }
+    if (!el) { if (e.target === $('modal') && !$('sheet').querySelector('[data-daily]')) $('modal').hidden = true; return; }   // a stray tap beside the daily reward must not throw the gift away (it would not be offered again until the next visit)
     if (open && ['region', 'farm', 'moves', 'realm'].some(k => k in el.dataset)) { open = null; render(); }   // a building's panel left open must not stay on top of the map or the lists
     if ('test' in el.dataset) { drawTest(); return; }
     if (el.id === 'eventBtn') { eventBox(); return; }

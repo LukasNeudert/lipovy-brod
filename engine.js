@@ -1508,7 +1508,15 @@
         const on = vip(), rr = realmRate(), prod = {}, P = E.vipProd; let carts = 0;
         for (const k of D.RES) prod[k] = Math.round(on ? rr[k] * P / (1 + P) : rr[k] * P);
         for (const p of placesOf()) carts += cartsOf(p);
-        return { on, until: state.vipUntil || 0, prices: E.vip, pct: Math.round(P * 100), prod, cart: { now: RULE.cart, vip: Math.round(RULE.cart * (1 + E.vipCart)), all: carts * Math.round(RULE.cart * (1 + E.vipCart)) }, queue: { a: E.vipQueue, b: E.queue }, auto: autoInfo() };
+        return { on, until: state.vipUntil || 0, prices: E.vip, pct: Math.round(P * 100), prod, cart: { now: RULE.cart, vip: Math.round(RULE.cart * (1 + E.vipCart)), all: carts * Math.round(RULE.cart * (1 + E.vipCart)) }, queue: { a: E.vipQueue, b: E.queue }, auto: autoInfo(), trial: !state.vipTried && !on ? E.vipTrial || 0 : 0 };
+      },
+      /* the first taste is on the king: once per game, `ECON.vipTrial` hours for nothing */
+      tryVip() {
+        sync();
+        if (state.vipTried || vip() || !E.vipTrial) return { ok: false, why: 'pickSome' };
+        state.vipTried = 1; state.vipUntil = now() + E.vipTrial * 3600000;
+        mark('vip'); rev++; save();
+        return { ok: true, until: state.vipUntil };
       },
       buyVip(days) {
         sync();
@@ -1568,13 +1576,13 @@
       /* settlers set out for a free spot (x, y in map pixels; the screen has checked it is dry land) */
       /* settlers leave from the nearest settlement that has a nobleman to lead them (it also pays for the journey) */
       foundFrom: (x, y) => foundFrom(x, y),
-      foundSecs: (x, y) => Math.max(300, Math.round(Math.hypot(x - posOf(foundFrom(x, y)).x, y - posOf(foundFrom(x, y)).y) * 5 / (1 + .03 * state.lv.dferry) / tech('r_boots'))),
+      foundSecs: (x, y) => Math.max(300, Math.round(Math.hypot(x - posOf(foundFrom(x, y)).x, y - posOf(foundFrom(x, y)).y) * 3.5 / (1 + .03 * state.lv.dferry) / tech('r_boots'))),
       canFoundHam(x, y) {
         if (hamCount() >= hamMax()) return { ok: false, why: 'hamLimit' };
         const from = foundFrom(x, y), R = storeOf(from);
         if (armyOf(from).noble < 1) return { ok: false, why: 'hamNeedNoble' };
-        const near = (ax, ay) => Math.hypot(ax - x, ay - y) < 90;
-        if (near(D.HOME.x, D.HOME.y) || D.REGION.some(n => near(n.x, n.y)) || (D.WILD || []).some(n => near(n.x, n.y)) || D.BOTS.some(b => near(b.x, b.y)) || hamList().some(h => near(h.x, h.y)) || trips().some(tr => near(tr.x, tr.y))) return { ok: false, why: 'tooClose' };
+        const near = (ax, ay, r = 90) => Math.hypot(ax - x, ay - y) < r;   // the hundreds of small camps keep a smaller clearing (55) than named places, or half the map would be "too close"
+        if (near(D.HOME.x, D.HOME.y) || D.REGION.some(n => near(n.x, n.y)) || (D.WILD || []).some(n => near(n.x, n.y, 55)) || D.BOTS.some(b => near(b.x, b.y)) || hamList().some(h => near(h.x, h.y)) || trips().some(tr => near(tr.x, tr.y))) return { ok: false, why: 'tooClose' };
         const c = hamFoundCost(); if (Object.keys(c).some(k => R[k] < c[k])) return { ok: false, why: 'lacking', at: from, need: lackOf(R, c) };
         return { ok: true, from };
       },

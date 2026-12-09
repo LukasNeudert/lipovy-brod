@@ -62,7 +62,7 @@
   function enter(id) {
     const p = byId.get(id); if (!p) return;
     if (p.kind === 'ham') { root.hidden = true; window.VillageHam.open(id, true); return; }
-    close(); if (id !== V.TOWN) V.goTown(id);
+    close(); if (id !== V.TOWN) { try { sessionStorage.setItem('lb.fromPan', '1'); } catch (e) { /* private mode */ } V.goTown(id); }   // the page reloads into that settlement: it will offer one tap back here
   }
   function act(kind, id) {
     const p = byId.get(id), R = window.VillageRealm; if (!p) return;
@@ -153,7 +153,7 @@
     html += '<p class="pdl">' + jobCell(p) + ' ' + recCell(p) + '</p>' + V.queueHtml(p.id);
     const ev = events().filter(e => e.places.includes(p.id)).slice(0, 6);
     if (ev.length) html += '<h3><span>' + t('pUnder') + '</span></h3>' + ev.map(evRow).join('');
-    html += '<div class="pdacts"><button class="mini go2" data-pact="enter:' + p.id + '">' + t('pEnter') + '</button>' + (st.act !== 'enter' ? '<button class="mini" data-pact="' + st.act + ':' + p.id + '">' + st.label + '</button>' : '') +
+    html += '<div class="pdacts"><button class="mini can" data-pact="enter:' + p.id + '">' + t('pEnter') + '</button>' + (st.act !== 'enter' ? '<button class="mini" data-pact="' + st.act + ':' + p.id + '">' + st.label + '</button>' : '') +
       (m ? '<button class="mini" data-rsend="' + p.id + '">' + t('pSend') + '</button><button class="mini" data-rsend data-rto="' + p.id + '">' + t('pFetch') + '</button><button class="mini" data-rmove="' + p.id + '">' + t('pMove') + '</button><button class="mini" data-rmove data-rto="' + p.id + '">' + t('pMoveIn') + '</button>' : '') +
       (p.men ? '<button class="mini" data-pact="farm:' + p.id + '">' + t('pFarm') + '</button>' : '') + '</div>';
     return html;

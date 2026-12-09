@@ -58,7 +58,7 @@
   function cards() {
     if (!G.has(fFrom)) fFrom = 'home';
     const fi = G.farmInfo(fFrom), s = G.farmSummary();
-    TPL = fi.slots; $('fcards').classList.toggle('three', TPL.length > 2); autoCard();
+    TPL = fi.slots; $('fcards').classList.toggle('three', TPL.length > 2); farm.classList.toggle('editing', !!editing); autoCard();
     $('ftitle').textContent = t('farmH');
     $('ffrom').hidden = !V.many();   // with one village there is nothing to choose
     if (V.many()) $('ffrom').innerHTML = '<label>' + t('fromL') + ' <select class="fsel" data-ffrom>' + G.settlements().map(p => '<option value="' + p.id + '"' + (p.id === fFrom ? ' selected' : '') + '>' + V.pname(p.id) + ' · ' + num(p.men) + ' ⚔</option>').join('') + '</select></label><span>' + t('farmFromHint') + '</span>';
@@ -73,16 +73,16 @@
     $('fbar').innerHTML = '<div class="fline">' + TPL.map(k => '<button class="mini go2" data-fall="' + k + '">' + t(TPL.length > 2 ? 'sendAllS' : 'sendAll', { k }) + '</button>').join('') + '<em class="fcount">' + t('fShown', { n: rows.length }) + '</em></div><div class="fline scroll">' +
       '<select class="fsel" data-fdist aria-label="' + t('fDist') + '">' + [0, 500, 1000, 2000, 4000, 8000].map(d => '<option value="' + d + '"' + (filt.dist === d ? ' selected' : '') + '>' + (d ? t('fDistTo', { n: num(d) }) : t('fDistAll')) + '</option>').join('') + '</select>' +
       '<button class="chipb' + on('free') + '" data-ffilt="free">' + t('fFree') + '</button><button class="chipb' + on('full') + '" data-ffilt="full">' + t('fFull') + '</button><button class="chipb' + on('fresh') + '" data-ffilt="fresh">' + t('fFresh') + '</button>' +
-      (s.rep ? '<button class="chipb stop" data-fstop>' + t('repStopAll') + '</button>' : '') + '<button class="chipb" data-moves>' + t('moves') + '</button></div><p class="flegend"><i class="fg"></i>' + t('fl_g') + ' <i class="fy"></i>' + t('fl_y') + ' <i class="fr"></i>' + t('fl_r') + ' <i></i>' + t('fl_n') + '</p>';
+      (s.rep ? '<button class="chipb stop" data-fstop>' + t('repStopAll') + '</button>' : '') + '<button class="chipb" data-moves>' + t('moves') + '</button></div><p class="flegend">' + [['fg', 'fl_g'], ['fy', 'fl_y'], ['fr', 'fl_r'], ['', 'fl_n']].map(x => '<span><i class="' + x[0] + '"></i>' + t(x[1]) + '</span>').join('') + '</p>';
   }
   /* automatic raiding (Královská přízeň): the master switch, which party rides, how far, how many stay at home here.
      Redrawn only when something on it changed, so a number being typed is never taken from under the finger. */
   function autoCard() {
-    const a = G.autoInfo(), keep = a.keepOf(fFrom), sig = [V.lang, a.on, a.vip, a.tpl, a.range, keep, fFrom, a.n, TPL.length].join('|');
+    const a = G.autoInfo(), keep = a.keepOf(fFrom), sig = [V.lang, a.on, a.vip, a.tpl, a.range, keep, fFrom, a.n, a.reach, TPL.length].join('|');
     if (sig === autoSig) return; autoSig = sig;
     const sel = (attr, list, cur, label) => '<select class="fsel" ' + attr + '>' + list.map(x => '<option value="' + x + '"' + (x === cur ? ' selected' : '') + '>' + label(x) + '</option>').join('') + '</select>';
     $('fauto').className = a.on ? 'on' : '';
-    $('fauto').innerHTML = '<div class="fahead">' + icon('vip') + '<div><b>' + t('autoT') + '</b><span>' + (a.vip ? t('autoSub', { k: a.tpl, n: a.range }) + (a.on ? ' ' + t('autoCount', { n: a.n }) : '') : t('autoNeed')) + '</span></div>' +
+    $('fauto').innerHTML = '<div class="fahead">' + icon('vip') + '<div><b>' + t('autoT') + '</b><span>' + (a.vip ? t('autoSub', { k: a.tpl, n: a.range }) + (a.on ? ' ' + (a.n || a.reach ? t(a.n === 1 ? 'autoCount1' : a.n >= 2 && a.n <= 4 ? 'autoCount2' : 'autoCount', { n: a.n }) : '<u>' + t('autoNone') + '</u>') : '') : t('autoNeed')) + '</span></div>' +
       (a.vip ? '<button class="mini' + (a.on ? ' on' : '') + '" data-fauto="' + (a.on ? 0 : 1) + '">' + t(a.on ? 'autoOn' : 'autoOff') + '</button>' : '<button class="mini vipb" data-vip>' + t('vip') + '</button>') + '</div>' +
       (a.vip ? '<div class="fline scroll"><label>' + t('autoTplL') + ' ' + sel('data-fatpl', TPL, a.tpl, x => x) + '</label><label>' + t('autoRange') + ' ' + sel('data-farange', a.ranges, a.range, x => t('autoMin', { n: x })) + '</label>' +
         '<label>' + t('autoKeep') + ' <input class="cnt" type="number" inputmode="numeric" min="0" max="99999" value="' + keep + '" data-fakeep> <small>' + t('autoKeepOf', { b: V.pname(fFrom) }) + '</small></label></div><p class="desc farules">' + t('autoRules') + '</p>' : '');

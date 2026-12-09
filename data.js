@@ -450,7 +450,7 @@
     feat: [2, 4, 8],                                // badges: the first, second and third badge of one kind
     migrate: 60,                                    // the most an older save gets at once for guided tasks it had already done
     /* ---- prices ---- */
-    vip: { 1: 30, 7: 180, 30: 600 },                // Královská přízeň: days -> dukáty (a week = what an active player earns in 4-5 days)
+    vip: { 1: 30, 7: 180, 30: 600 }, vipTrial: 24,  // Královská přízeň: days -> dukáty (a week = what an active player earns in 4-5 days); once per game the first `vipTrial` hours are free (a taste before saving up)
     finish: { per: 600, min: 1, cap: 30, free: 300 },   // "finish now": 1 dukát per started `per` seconds, at least `min`, at most `cap`; the last `free` seconds of a construction are free for everyone
     pack: { s: { hours: 1, price: 3 }, m: { hours: 4, price: 10 }, l: { hours: 12, price: 25 }, all: .6, allPrice: 1.6, floor: 400 },   // packages: hours of the realm's own hourly output of that resource (never counted below `floor` an hour); the mixed one gives `all` x the hours of each resource for `allPrice` x the price
     rename: 5, look: 10, carts: 2, streak: 5, streakDays: 3,   // rename a village (the first time is free), change its look, call empty carts home, keep the daily streak after up to `streakDays` missed days
@@ -814,7 +814,7 @@
       onRaid: 'Vojsko je na výpravě', noFood: 'Osada víc krků neuživí – rozšiř statek nebo rybárnu', noPeople: 'Osada potřebuje aspoň 5 obyvatel', weak: 'Slabé vojsko', needPower: 'potřeba síla {n}',
       raidBack: 'Vojsko se vrátilo: {t}', lost: 'padlo {n}', noLoss: 'beze ztrát',
       /* raiding: hidden stock, the helper, the movement overview */
-      agoT: 'před {t}', speedPer: '{t} na 1000 honů', dist: '{n} honů', parties: 'Výpravy {n} / {m}', moves: 'Přehled pohybů', farmH: 'Pomocník rabování', farmShort: 'Rabování',
+      agoT: 'před {t}', speedPer: '{t} na 1000 honů', dist: '{n} honů', parties: 'Výpravy {n} / {m}', moves: 'Přehled pohybů', farmH: 'Nájezdy – pomocník rabování', farmShort: 'Nájezdy',
       mvOut: 'na cestě tam', mvBack: 'vrací se', mvHome: 'kořist na cestě domů', andMore: 'Další cíle: {n} – všechny najdeš v přehledu pohybů',
       scoutStock: 'Co tam leží', scoutRate: 'Přirůstá za hodinu', haul_all: 'Odnesli jste všechno.', haul_some: 'Něco tam zbylo – vojáci se vrátili plní. Příště pošli víc.', haul_none: 'Tábor byl prázdný – nebylo co brát.',
       haulS_all: 'vše odneseno', haulS_some: 'vrátili se plní, něco zbylo', haulS_none: 'bylo prázdno',
@@ -828,8 +828,8 @@
       farmHour: 'Za poslední hodinu výprav: {n}', tplTimes: 'doma na {n}×', tplHint: 'Nastav, kdo v oddílu pojede', tplDone: 'Hotovo', tplEdit: 'Upravit', tplTitle: 'Oddíl {k}', tplHome: 'doma {n}',
       tplNote: 'Přes moře si oddíl vezme lodě sám. Hrdina a válečný roh s oddíly pomocníka nejezdí. „Poslat všem“ posílá jen tam, kde oddíl vyhraje beze ztrát.',
       sendAll: 'Poslat {k} všem', fDist: 'Vzdálenost', fDistTo: 'do {n} honů', fDistAll: 'všechny vzdálenosti', fFree: 'Jen bez výpravy', fFull: 'Poslední výprava plná', fFresh: 'Nevypleněné', fShown: 'táborů: {n}',
-      farmSent: 'Vysláno {n}× oddíl {k}', farmStrong: 'moc silných táborů: {n}', farmStrongAll: 'Na oddíl {k} jsou všechny volné tábory moc silné – rozbij je nejdřív větším vojskem', farmNone: 'Není kam poslat – všude už výprava je',
-      tplEmpty: 'Oddíl {k} je prázdný – nastav ho v pomocníku rabování', tplLack: 'Na oddíl {k} teď nemáš doma dost vojáků',
+      farmSent: 'Vysláno {n}× oddíl {k}', farmStrong: 'vynecháno táborů: {n} – tam by oddíl měl ztráty (pošli ho tlačítkem u tábora, nebo ho posil)', farmStrongAll: 'Oddíl {k} by měl všude ztráty. „Všude“ jezdí jen tam, kde nikdo nepadne – pošli ho tlačítkem u tábora, nebo ho posil.', farmNone: 'Není kam poslat – všude už výprava je',
+      tplEmpty: 'Oddíl {k} je prázdný – nastav ho v pomocníkovi rabování', tplLack: 'Na oddíl {k} teď nemáš doma dost vojáků',
       incSiege: 'obléhání pevnosti', incRevenge: 'odvetný nájezd', incRaid: 'nájezd', incTarget: 'cíl:', incNone: 'Nikdo se neblíží.',
       incHow: 'Sousedův nájezd je vidět pár minut předem. Stihneš naverbovat obránce, utratit suroviny nebo vyhlásit příměří.',
       mv_out: 'Odchozí', mv_back: 'Návraty', mv_inc: 'Příchozí', mvExpand: 'rozbalit', mvFirstBack: 'první se vrátí', mvFirstHit: 'první dopad', mvNextHit: 'nejbližší dopad', mvNextBack: 'nejbližší návrat',
@@ -972,7 +972,7 @@
       onRaid: 'The army is away on a raid', noFood: 'The village cannot feed more mouths – enlarge the farm or fishery', noPeople: 'The village needs at least 5 villagers', weak: 'Army too weak', needPower: 'needs power {n}',
       raidBack: 'The army is back: {t}', lost: '{n} fell', noLoss: 'no losses',
       /* raiding: hidden stock, the helper, the movement overview */
-      agoT: '{t} ago', speedPer: '{t} per 1000 furlongs', dist: '{n} furlongs', parties: 'Parties {n} / {m}', moves: 'Movements', farmH: 'Raid helper', farmShort: 'Raiding',
+      agoT: '{t} ago', speedPer: '{t} per 1000 furlongs', dist: '{n} furlongs', parties: 'Parties {n} / {m}', moves: 'Movements', farmH: 'Raids – the raid helper', farmShort: 'Raids',
       mvOut: 'on the way out', mvBack: 'returning', mvHome: 'loot on the way home', andMore: 'More targets: {n} – all of them are in the movement overview',
       scoutStock: 'What lies there', scoutRate: 'Grows per hour', haul_all: 'You carried off everything.', haul_some: 'Something was left – the men came back full. Send more next time.', haul_none: 'The camp was empty – nothing to take.',
       haulS_all: 'took it all', haulS_some: 'came back full, some left', haulS_none: 'was empty',
@@ -986,7 +986,7 @@
       farmHour: 'Raids in the last hour: {n}', tplTimes: 'enough at home for {n}×', tplHint: 'Choose who rides in this party', tplDone: 'Done', tplEdit: 'Edit', tplTitle: 'Party {k}', tplHome: '{n} at home',
       tplNote: 'Across the sea the party takes the ships it needs. The hero and the war horn do not ride with helper parties. “Send to all” only goes where the party wins without a loss.',
       sendAll: 'Send {k} to all', fDist: 'Distance', fDistTo: 'within {n} furlongs', fDistAll: 'any distance', fFree: 'No party on the way', fFull: 'Last raid came back full', fFresh: 'Not raided yet', fShown: 'camps: {n}',
-      farmSent: 'Party {k} sent {n}×', farmStrong: 'camps too strong for it: {n}', farmStrongAll: 'Every free camp is too strong for party {k} – break them with a bigger force first', farmNone: 'Nowhere to send – a party is already on its way everywhere',
+      farmSent: 'Party {k} sent {n}×', farmStrong: 'camps skipped: {n} – the party would take losses there (send it with the button next to the camp, or make it stronger)', farmStrongAll: 'Party {k} would take losses everywhere. “Everywhere” rides only where nobody falls – send it with the button next to a camp, or make it stronger.', farmNone: 'Nowhere to send – a party is already on its way everywhere',
       tplEmpty: 'Party {k} is empty – set it up in the raid helper', tplLack: 'Not enough soldiers at home for party {k}',
       incSiege: 'siege of a stronghold', incRevenge: 'revenge raid', incRaid: 'raid', incTarget: 'target:', incNone: 'Nobody is coming.',
       incHow: 'A neighbour’s raid is seen a few minutes ahead: time to recruit defenders, spend your stock or call a truce.',
@@ -1014,7 +1014,7 @@
     f30: 'Ledové pleso', f31: 'Majákový průsmyk', c110: 'Kruh ledových kamenů', c111: 'Trpasličí vrata', c112: 'Visuté údolí', c113: 'Lavinové pole', c114: 'Modrý ledopád',
     f32: 'Kamenná modla', c115: 'Ostrov v džungli', c116: 'Podkovový atol', c117: 'Ostrov černého písku', c118: 'Zřícený maják', c119: 'Vrak galeony',
     land_desert: 'Pouštní oáza', land_snow: 'Zasněžená tundra', land_tropic: 'Tropický ostrov', land_river: 'Říční louka',
-    pan: 'Panství', backPan: '‹ Panství', pSum: 'Osad: {n}', pNeed: 'Vyžaduje pozornost', pNeedOf: '{n} z {m}', pCalm: 'Nic nehoří. Nikdo neútočí, sklady mají místo, všude se staví a verbuje.', pAlarm: 'Útoky na cestě: {n}', pShow: 'Ukázat',
+    pan: 'Panství', panBack: 'Zpět do Panství', backPan: '‹ Panství', pSum: 'Osad: {n}', pNeed: 'Vyžaduje pozornost', pNeedOf: '{n} z {m}', pCalm: 'Nic nehoří. Nikdo neútočí, sklady mají místo, všude se staví a verbuje.', pAlarm: 'Útoky na cestě: {n}', pShow: 'Ukázat',
     pv_over: 'Přehled', pv_stock: 'Zásoby', pv_army: 'Vojsko', pv_time: 'Pohyby',
     pfHit: 'Pod útokem', pfFull: 'Sklad ≥ 90 %', pfRec: 'Volný nábor', pfFav: 'Oblíbené', pFav: 'Oblíbená osada', pSearch: 'Hledat osadu…', pSort: 'Řadit', ps_urg: 'naléhavost', ps_name: 'název', ps_fill: 'zaplnění skladu', ps_dist: 'vzdálenost od vybrané', pCount: 'Zobrazeno {n} z {m}', pEnter: 'Vstoupit', pNone: 'Tomuhle výběru neodpovídá žádná osada.',
     pHome: 'hlavní ves', pHomeHint: 'střed panství', pTown: 'město', pHam: 'vesnice', dir0: 'Z', dir1: 'SZ', dir2: 'S', dir3: 'SV', dir4: 'V', dir5: 'JV', dir6: 'J', dir7: 'JZ',
@@ -1041,7 +1041,7 @@
     f30: 'Ice tarn keep', f31: 'Beacon pass', c110: 'Circle of ice stones', c111: 'Dwarven gate', c112: 'Hanging valley', c113: 'Avalanche fan', c114: 'Blue icefall',
     f32: 'Stone idol', c115: 'Jungle island', c116: 'Horseshoe atoll', c117: 'Black-sand island', c118: 'Ruined lighthouse', c119: 'Galleon wreck',
     land_desert: 'Desert oasis', land_snow: 'Snowy tundra', land_tropic: 'Tropical island', land_river: 'River meadow',
-    pan: 'Estate', backPan: '‹ Estate', pSum: 'Settlements: {n}', pNeed: 'Needs your attention', pNeedOf: '{n} of {m}', pCalm: 'Nothing is burning. Nobody attacks, the stores have room, everyone is building and recruiting.', pAlarm: 'Attacks on the way: {n}', pShow: 'Show',
+    pan: 'Estate', panBack: 'Back to the Estate', backPan: '‹ Estate', pSum: 'Settlements: {n}', pNeed: 'Needs your attention', pNeedOf: '{n} of {m}', pCalm: 'Nothing is burning. Nobody attacks, the stores have room, everyone is building and recruiting.', pAlarm: 'Attacks on the way: {n}', pShow: 'Show',
     pv_over: 'Overview', pv_stock: 'Stock', pv_army: 'Army', pv_time: 'Movements',
     pfHit: 'Under attack', pfFull: 'Storage ≥ 90 %', pfRec: 'Free recruiting', pfFav: 'Favourites', pFav: 'Favourite settlement', pSearch: 'Find a settlement…', pSort: 'Sort', ps_urg: 'urgency', ps_name: 'name', ps_fill: 'storage fill', ps_dist: 'distance from the selected', pCount: 'Showing {n} of {m}', pEnter: 'Enter', pNone: 'No settlement matches this selection.',
     pHome: 'home village', pHomeHint: 'heart of the estate', pTown: 'town', pHam: 'village', dir0: 'W', dir1: 'NW', dir2: 'N', dir3: 'NE', dir4: 'E', dir5: 'SE', dir6: 'S', dir7: 'SW',
@@ -1077,7 +1077,7 @@
     dl_region: 'Nový kraj', dl_defence: 'Ubráněný nájezd', dl_siege: 'Ubráněná tvrz', dl_raid: 'Nález z výpravy', dl_mission: 'Nález z mise hrdiny', dl_old: 'Dříve splněné úkoly', dl_vip: 'Královská přízeň', dl_finish: 'Dokončeno ihned', dl_buy: 'Koupená zásilka',
     dl_rename: 'Přejmenování vesnice', dl_look: 'Nový vzhled vesnice', dl_carts: 'Povozy přivolány domů', dl_streak: 'Zachovaná série dní', dl_gift: 'Dar',
     vip: 'Královská přízeň', vipShort: 'Přízeň', vipOn: 'Přízeň platí ještě', vipOff: 'Královskou přízeň teď nemáš', vipSub: 'Král drží nad tvým panstvím ochrannou ruku. Přízeň se získává za dukáty z hraní – nikdy za peníze. Čas se sčítá.',
-    vipD1: '1 den', vipD7: '7 dní', vipD30: '30 dní', vipGet: 'Získat', vipMore: 'Prodloužit', vipBought: 'Královská přízeň: +{n}', vipAsk: 'Koupit Královskou přízeň na {n} za {p}?', vipPerks: 'Co přízeň dává', vipNow: 'platí', vipWould: 'dala by ti',
+    vipD1: '1 den', vipD7: '7 dní', vipD30: '30 dní', vipGet: 'Získat', vipMore: 'Prodloužit', vipBought: 'Královská přízeň: +{n}', vipTry: 'Vyzkoušet den zdarma', vipTrySub: 'Poprvé je přízeň darem od krále: 24 hodin se vším všudy.', vipTried: 'Královská přízeň na 24 hodin – dar od krále', vipAsk: 'Koupit Královskou přízeň na {n} za {p}?', vipPerks: 'Co přízeň dává', vipNow: 'platí', vipWould: 'dala by ti',
     vp_prod: 'Výroba +{p} % ve všech osadách', vp_prodN: '+{w} dřeva, +{s} kamene a +{g} stříbra za hodinu',
     vp_auto: 'Automatické nájezdy', vp_autoN: 'Vybraný oddíl jezdí sám z každé osady na poražené tábory v dosahu – i když je hra zavřená. Teď v dosahu: {n} táborů.', vp_autoOn: 'zapnuto, jezdí na {n} táborů', vp_autoOff: 'vypnuto – zapneš je v pomocníkovi rabování',
     vp_queue: 'Delší stavební fronta', vp_queueN: '{a} staveb za sebou v každé osadě místo {b}', vp_cart: 'Povozy uvezou o polovinu víc', vp_cartN: '{a} místo {b} na vůz · všechny povozy panství dohromady {n}',
@@ -1132,7 +1132,7 @@
     d_pyard: 'Staví lodě, které vozí vojsko přes moře. Vyšší úroveň odemyká větší lodě a zrychluje stavbu i plavbu. Malé lodě postaví i přístaviště ve vesnici u moře; válečné galéry jen tady.',
     ud_barge: 'Malá loď s plachtou a vesly. Převeze 25 vojáků přes moře a odveze trochu kořisti. Staví ji loděnice i vesnické přístaviště.',
     autoT: 'Automatické nájezdy', autoSub: 'Oddíl {k} jezdí sám z každé osady na poražené tábory do {n} min pochodu, kdykoli je vojsko doma.', autoOn: 'Zapnuto', autoOff: 'Vypnuto', autoKeep: 'Doma nechat', autoKeepOf: 'vojáků v osadě {b}',
-    autoRange: 'Dosah', autoMin: '{n} min', autoRules: 'Nejede tam, kde poslední výprava prohrála. Po ztrátách cíl opustí. Nikdy nevezme vojáky pod domácí zálohu.', autoCount: 'Teď jezdí na {n} táborů.', autoStarted: 'Automatické nájezdy zapnuty', autoStopped: 'Automatické nájezdy vypnuty',
+    autoRange: 'Dosah', autoMin: '{n} min', autoRules: 'Nejede tam, kde poslední výprava prohrála. Po ztrátách cíl opustí. Nikdy nevezme vojáky pod domácí zálohu.', autoCount: 'Teď jezdí na {n} táborů.', autoCount1: 'Teď jezdí na 1 tábor.', autoCount2: 'Teď jezdí na {n} tábory.', autoNone: 'V dosahu zatím není žádný tábor poražený beze ztrát – pošli tam nejdřív oddíl sám (tlačítka A, B), pak už bude jezdit automat.', autoStarted: 'Automatické nájezdy zapnuty', autoStopped: 'Automatické nájezdy vypnuty',
     autoNeed: 'Automatické nájezdy patří ke Královské přízni.', sendAllC: 'Poslat C všude',
     firstT: 'Poprvé', gotDuc: '+{n}', regionNew: 'Nový kraj: {b}', t_units: 'Měj jednotku: {b}', taskTap: 'Klepni a vyzvedni odměnu',
     rg0: 'Lipový kraj', rg1: 'Kraj Osamělé hory', rg2: 'Podzimní hvozdy', rg3: 'Zasněžené hory', rg4: 'Mokřady pod sopkou', rg5: 'Jižní nížina', rg6: 'Západní ostrovy', rg7: 'Ledové ostrovy', rg8: 'Korálové ostrovy', rg9: 'Rudá poušť',
@@ -1153,7 +1153,7 @@
     dl_region: 'New region', dl_defence: 'Raid held off', dl_siege: 'Stronghold held', dl_raid: 'Found on a raid', dl_mission: 'Found on a hero mission', dl_old: 'Tasks done earlier', dl_vip: 'Royal Favour', dl_finish: 'Finished at once', dl_buy: 'Package bought',
     dl_rename: 'Village renamed', dl_look: 'New village look', dl_carts: 'Carts called home', dl_streak: 'Streak kept', dl_gift: 'Gift',
     vip: 'Royal Favour', vipShort: 'Favour', vipOn: 'Favour lasts another', vipOff: 'You do not have the Royal Favour now', vipSub: 'The king holds his hand over your realm. The Favour is paid in ducats earned by playing – never with money. Time adds up.',
-    vipD1: '1 day', vipD7: '7 days', vipD30: '30 days', vipGet: 'Get', vipMore: 'Extend', vipBought: 'Royal Favour: +{n}', vipAsk: 'Buy Royal Favour for {n} for {p}?', vipPerks: 'What the Favour gives', vipNow: 'active', vipWould: 'it would give you',
+    vipD1: '1 day', vipD7: '7 days', vipD30: '30 days', vipGet: 'Get', vipMore: 'Extend', vipBought: 'Royal Favour: +{n}', vipTry: 'Try a day for free', vipTrySub: 'The first time the favour is a gift from the king: 24 hours with everything.', vipTried: 'Royal Favour for 24 hours – a gift from the king', vipAsk: 'Buy Royal Favour for {n} for {p}?', vipPerks: 'What the Favour gives', vipNow: 'active', vipWould: 'it would give you',
     vp_prod: 'Output +{p} % in every settlement', vp_prodN: '+{w} wood, +{s} stone and +{g} silver an hour',
     vp_auto: 'Automatic raiding', vp_autoN: 'The chosen party rides by itself from every settlement to the beaten camps in reach – even while the game is closed. In reach now: {n} camps.', vp_autoOn: 'on, riding to {n} camps', vp_autoOff: 'off – switch it on in the raid helper',
     vp_queue: 'A longer building queue', vp_queueN: '{a} constructions in a row in every settlement instead of {b}', vp_cart: 'Carts carry half as much again', vp_cartN: '{a} instead of {b} a cart · all the carts of the realm together {n}',
@@ -1208,7 +1208,7 @@
     d_pyard: 'Builds the ships that carry your army across the sea. Higher levels unlock bigger ships and speed up building and sailing. Small ships are also built by a landing in a village by the sea; war galleys only here.',
     ud_barge: 'A small boat with a sail and oars. Takes 25 soldiers across the sea and brings back a little loot. Built by the shipyard and by a village landing.',
     autoT: 'Automatic raiding', autoSub: 'Party {k} rides by itself from every settlement to the beaten camps within {n} min of marching, whenever the troops are home.', autoOn: 'On', autoOff: 'Off', autoKeep: 'Keep at home', autoKeepOf: 'soldiers in {b}',
-    autoRange: 'Reach', autoMin: '{n} min', autoRules: 'It never rides where the last raid was lost. After losses it drops the target. It never takes soldiers below the home reserve.', autoCount: 'Riding to {n} camps now.', autoStarted: 'Automatic raiding is on', autoStopped: 'Automatic raiding is off',
+    autoRange: 'Reach', autoMin: '{n} min', autoRules: 'It never rides where the last raid was lost. After losses it drops the target. It never takes soldiers below the home reserve.', autoCount: 'Riding to {n} camps now.', autoCount1: 'Riding to 1 camp now.', autoCount2: 'Riding to {n} camps now.', autoNone: 'No camp in reach has been beaten without losses yet – send a party there yourself first (buttons A, B); the automat takes over from then on.', autoStarted: 'Automatic raiding is on', autoStopped: 'Automatic raiding is off',
     autoNeed: 'Automatic raiding belongs to the Royal Favour.', sendAllC: 'Send C everywhere',
     firstT: 'A first', gotDuc: '+{n}', regionNew: 'New region: {b}', t_units: 'Have the unit: {b}', taskTap: 'Tap to collect the reward',
     rg0: 'Linden country', rg1: 'Lone Mountain country', rg2: 'Autumn woods', rg3: 'Snowy mountains', rg4: 'Marshes under the volcano', rg5: 'Southern lowland', rg6: 'Western isles', rg7: 'Ice isles', rg8: 'Coral isles', rg9: 'Red desert',
@@ -1239,7 +1239,7 @@
     mid_hunt: 'Zvěřina a kožešiny pro osadu.', mid_escort: 'Kupci dobře zaplatí, když dojedou celí.', mid_ruins: 'V sutinách bývá kámen – a někdy i výstroj.', mid_bandits: 'Vyčistit cestu a pobrat, co lapkové nakradli.', mid_beast: 'Těžký boj, ze kterého se hrdina hodně naučí.', mid_tourney: 'Sláva, stříbro a zkušenosti z kolbiště.', mid_dragon: 'Vzácná a dlouhá výprava. Kdo uspěje, veze poklad.',
     md_0: 'Krátká', md_1: 'Střední', md_2: 'Dlouhá', md_r: 'Vzácná',
     misChance: 'Šance na úspěch', misBase: 'základ', misLevel: 'úroveň', misGear: 'výstroj', misCap: 'nejvýše {n} %', misGain: 'Přiveze', misMaybe: 'Možná navíc', misGearP: 'výstroj', misDucP: 'dukáty', misPackP: 'zásilka', misSure: 'jistě',
-    misEscort: 'Doprovod: {n} vojáků z osady {b} (vrátí se s ním)', needEscort: 'Na tuhle misi je třeba doprovod {n} vojáků v osadě, kde hrdina stojí.', misSend: 'Vyslat hrdinu', misTaken: 'Hrdina vyslán', misToDone: 'Suroviny jsou v osadě {b}.', misRunning: 'Hrdina je na misi', misBack: 'Návrat za',
+    misEscort: 'Doprovod: {n} vojáků z osady {b} (vrátí se s ním)', needEscort: 'Na tuhle misi je třeba doprovod {n} vojáků v osadě, kde hrdina stojí.', misSend: 'Vyslat hrdinu', misTaken: 'Na tuhle misi už hrdina vyjel', misToDone: 'Suroviny jsou v osadě {b}.', misRunning: 'Hrdina je na misi', misBack: 'Návrat za',
     misNew: 'Nové mise za', misRefresh: 'Nové mise hned', misBoard: 'Nabídka misí', misTo: 'Suroviny přiveze do osady {b}.', misFailNote: 'Když se mise nezdaří, přiveze hrdina jen třetinu a musí si odpočinout. O hrdinu nikdy nepřijdeš.', misSent: 'Hrdina vyrazil: {b}', misHow: 'Šanci zvedá úroveň hrdiny (+{a} % za úroveň), každá hvězda nasazené výstroje (+{b} %) a dovednost, kterou mise žádá (+{c} % za bod).', misPer: '{s}: +{n} % za každý bod',
     misWin: 'Mise se zdařila', misLose: 'Mise se nezdařila', misRest: 'Hrdina si musí odpočinout', misLost: 'Z doprovodu padli', misFor: 'za', misRep: 'Mise',
     dl_board: 'Nové mise na tabuli', dl_respec: 'Body dovedností znovu', dl_hevent: 'Událost hrdinů',
@@ -1273,7 +1273,7 @@
     mid_hunt: 'Game and furs for the settlement.', mid_escort: 'The merchants pay well when they arrive whole.', mid_ruins: 'The rubble holds stone – and sometimes gear.', mid_bandits: 'Clear the road and take what the bandits stole.', mid_beast: 'A hard fight that teaches the hero a lot.', mid_tourney: 'Glory, silver and experience from the lists.', mid_dragon: 'A rare and long journey. Whoever succeeds brings a hoard.',
     md_0: 'Short', md_1: 'Medium', md_2: 'Long', md_r: 'Rare',
     misChance: 'Chance of success', misBase: 'base', misLevel: 'level', misGear: 'gear', misCap: 'at most {n} %', misGain: 'Brings', misMaybe: 'Maybe also', misGearP: 'gear', misDucP: 'ducats', misPackP: 'package', misSure: 'surely',
-    misEscort: 'Escort: {n} soldiers from {b} (they come back with him)', needEscort: 'This mission needs an escort of {n} soldiers in the settlement where the hero stands.', misSend: 'Send the hero', misTaken: 'Hero sent', misToDone: 'The resources are in {b}.', misRunning: 'The hero is on a mission', misBack: 'Back in',
+    misEscort: 'Escort: {n} soldiers from {b} (they come back with him)', needEscort: 'This mission needs an escort of {n} soldiers in the settlement where the hero stands.', misSend: 'Send the hero', misTaken: 'The hero has already ridden this one', misToDone: 'The resources are in {b}.', misRunning: 'The hero is on a mission', misBack: 'Back in',
     misNew: 'New missions in', misRefresh: 'New missions now', misBoard: 'Missions on offer', misTo: 'Resources go to {b}.', misFailNote: 'If a mission fails the hero brings only a third and has to rest. You never lose the hero.', misSent: 'The hero set out: {b}', misHow: 'The chance rises with the hero\'s level (+{a} % a level), every star of equipped gear (+{b} %) and the skill the mission asks for (+{c} % a point).', misPer: '{s}: +{n} % for every point',
     misWin: 'The mission succeeded', misLose: 'The mission failed', misRest: 'The hero has to rest', misLost: 'Fallen from the escort', misFor: 'for', misRep: 'Mission',
     dl_board: 'New missions on the board', dl_respec: 'Skill points spent again', dl_hevent: 'Hero event',

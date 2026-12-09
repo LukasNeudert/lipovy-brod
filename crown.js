@@ -38,6 +38,7 @@
     const how = i.on ? t('vipNow') : t('vipWould');
     put(head(t('vip')) + '<img class="vipcard" src="art/items/vip-card.jpg' + V.ARTV + '" alt="">' +
       (i.on ? '<p class="verdict win sm">' + icon('vip') + ' ' + t('vipOn') + ' <b>' + V.left(i.until - Date.now()) + '</b></p>' : '<p class="desc"><b>' + t('vipOff') + '</b></p>') + '<p class="desc">' + t('vipSub') + '</p>' +
+      (i.trial ? '<button class="go two" data-viptry>' + t('vipTry') + '</button><p class="desc">' + t('vipTrySub') + '</p>' : '') +
       '<div class="vbuy">' + Object.keys(i.prices).map(d => '<button class="mini' + (G.duc >= i.prices[d] ? '' : ' off') + '" data-vipbuy="' + d + '"><b>' + t('vipD' + d) + '</b><span>' + V.coin(i.prices[d]) + '</span></button>').join('') + '</div>' +
       '<p class="desc">' + t('ducBal') + ' ' + V.coin(G.duc) + ' · <a data-duc>' + t('ducLog') + '</a></p>' +
       '<h3><span>' + t('vipPerks') + '</span></h3>' +
@@ -60,14 +61,14 @@
         (!c.open ? '<p class="desc left">' + t('chLocked', { b: t('village') + ' · ' + t('level').toLowerCase() + ' ' + (c.need.hall + 1) }) + '</p>'
           : !s ? '<p class="desc left ok">✓ ' + t('chDone') + '</p>'
           : '<div class="trow"><div><b>' + V.stepLabel(s) + '</b>' + (hint ? '<span>' + hint + '</span>' : '') + (s.n > 1 ? '<span class="tp">' + num(Math.min(s.have, s.n)) + ' / ' + num(s.n) + '</span>' : '') + '<span class="rew">' + V.rewardHtml(s.reward, s.duc, [s.item]) + '</span></div>' +
-            (s.done ? '<button class="mini go2" data-tclaim="' + c.id + '">' + t('dailyTake') + '</button>' : '<button class="mini" data-tgo="' + c.id + '">' + t('show') + '</button>') + '</div>') + '</div>';
+            (s.done ? '<button class="mini can" data-tclaim="' + c.id + '">' + t('dailyTake') + '</button>' : '<button class="mini" data-tgo="' + c.id + '">' + t('show') + '</button>') + '</div>') + '</div>';
     }
     return html;
   }
   function questRows(kind, q) {
     const rew = kind === 'day' ? V.rewardHtml(q.reward, q.reward.duc) : V.rewardHtml({}, q.reward.duc, [q.reward.item]);
     return q.list.map((x, i) => '<div class="trow' + (x.got ? ' got' : x.done ? ' ready' : '') + '"><div><b>' + t(x.id, { n: num(x.n) }) + '</b><span class="tp">' + num(x.have) + ' / ' + num(x.n) + '</span>' + bar(x.have, x.n) + '<span class="rew">' + rew + '</span></div>' +
-      (x.got ? '<small>✓</small>' : '<button class="mini' + (x.done ? ' go2' : '') + '" data-qclaim="' + kind + ':' + i + '"' + (x.done ? '' : ' disabled') + '>' + t('dailyTake') + '</button>') + '</div>').join('');
+      (x.got ? '<small>✓</small>' : '<button class="mini' + (x.done ? ' can' : '') + '" data-qclaim="' + kind + ':' + i + '"' + (x.done ? '' : ' disabled') + '>' + t('dailyTake') + '</button>') + '</div>').join('');
   }
   function tasks(which, keep) {
     cur = 'tasks'; if (which) tab = which;
@@ -78,7 +79,7 @@
     else if (tab === 'day') {
       const a = q.day.all;
       html += '<p class="desc">' + t('questSub') + '</p>' + questRows('day', q.day) +
-        '<div class="trow bonus' + (a.got ? ' got' : a.done ? ' ready' : '') + '"><div><b>' + t('questAll') + '</b><span class="rew">' + V.rewardHtml({}, a.reward.duc, [a.reward.item]) + '</span></div>' + (a.got ? '<small>✓</small>' : '<button class="mini' + (a.done ? ' go2' : '') + '" data-qclaim="all"' + (a.done ? '' : ' disabled') + '>' + t('dailyTake') + '</button>') + '</div>' +
+        '<div class="trow bonus' + (a.got ? ' got' : a.done ? ' ready' : '') + '"><div><b>' + t('questAll') + '</b><span class="rew">' + V.rewardHtml({}, a.reward.duc, [a.reward.item]) + '</span></div>' + (a.got ? '<small>✓</small>' : '<button class="mini' + (a.done ? ' can' : '') + '" data-qclaim="all"' + (a.done ? '' : ' disabled') + '>' + t('dailyTake') + '</button>') + '</div>' +
         '<p class="time">' + t('dayLeft') + ' <b data-until="' + q.day.until + '">' + V.clock(q.day.until - Date.now()) + '</b></p>';
     } else html += '<p class="desc">' + t('weekSub') + '</p>' + questRows('week', q.week) + '<p class="time">' + t('weekLeft') + ' <b>' + V.left(q.week.until - Date.now()) + '</b></p>';
     put(html, keep);
@@ -92,11 +93,12 @@
   }
 
   document.addEventListener('click', e => {
-    const el = e.target.closest('[data-duc],[data-vip],[data-vipbuy],[data-ttab],[data-tclaim],[data-tgo],[data-qclaim],[data-fin],[data-qcancel],[data-look],[data-lookpick],[data-chome]');
+    const el = e.target.closest('[data-duc],[data-vip],[data-viptry],[data-vipbuy],[data-ttab],[data-tclaim],[data-tgo],[data-qclaim],[data-fin],[data-qcancel],[data-look],[data-lookpick],[data-chome]');
     if (!el) return;
     const d = el.dataset;
     if ('duc' in d) { ducats(); return; }
     if ('vip' in d) { vip(); return; }
+    if ('viptry' in d) { const r = G.tryVip(); if (say(r)) { toast(t('vipTried')); V.snd('done'); } all(); if (window.VillageRaids && window.VillageRaids.open) window.VillageRaids.refresh(); vip(); return; }
     if (d.vipbuy) {   /* a week or a month costs a player's savings: one stray tap must not spend them (a single day goes at once) */
       const days = Number(d.vipbuy), price = G.vipInfo().prices[days], buy = () => { const r = G.buyVip(days); if (say(r)) { toast(t('vipBought', { n: t('vipD' + d.vipbuy) })); V.snd('done'); } all(); if (window.VillageRaids && window.VillageRaids.open) window.VillageRaids.refresh(); vip(); };
       if (days > 1 && G.duc >= price) V.ask(t('vipAsk', { n: t('vipD' + d.vipbuy), p: V.ducWord(price) }), buy, { title: t('vip') }); else buy();
@@ -119,7 +121,7 @@
     }
     if (d.look) { look(d.look); return; }
     if (d.lookpick) { const r = G.hamLook(lookId, d.lookpick); if (say(r)) { toast(t('hamLookDone')); V.snd('build'); $('modal').hidden = true; if (window.VillageHam) window.VillageHam.reload(); } all(); return; }
-    if (d.chome !== undefined) { const r = G.cartsHome(d.chome || G.cur); if (say(r)) { toast(t('cartsBack')); V.snd('coin'); } all(); if (window.VillageRaids && window.VillageRaids.open) window.VillageRaids.refresh(); return; }
+    if (d.chome !== undefined) { const r = G.cartsHome(d.chome || G.cur); if (say(r)) { toast(t('cartsBack')); V.snd('coin'); } all(); if (window.VillageRaids && window.VillageRaids.open) window.VillageRaids.refresh(); if (window.VillageRealm && window.VillageRealm.refresh) window.VillageRealm.refresh(); return; }
   });
   window.VillageCrown = { ducats, vip, tasks, look };
 })();

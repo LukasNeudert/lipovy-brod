@@ -44,7 +44,7 @@
       '<div class="stats">' + row(t('pointsL'), num(p.points)) + row(t('rankIn'), p.rank + '. ' + t('ofN', { n: p.of })) + row(t('daysPlayed'), p.days) + row(t('settlements'), p.towns) + row(t('fortsHeld'), p.forts + ' / ' + D.REGION.filter(n => n.kind === 'fort').length) + row(t('research'), p.tech + ' / 60') + '</div>' +
       '<h3><span>' + t('army') + '</span></h3><div class="stats">' + row(t('soldiers'), num(p.army)) + row(t('armyAtt'), num(p.attack)) + row(t('armyDef'), num(p.defence)) + row(t('trainedAll'), num(st.trained || 0)) + '</div>' +
       '<h3><span>' + t('deeds') + '</span></h3><div class="stats">' + row(t('raidsMade'), num(st.raids || 0)) + row(t('raidsWon'), num(st.wins || 0)) + row(t('lootAll'), num(st.loot || 0)) + row(t('defendedAll'), num(st.defended || 0)) + row(t('plunderedAll'), num(st.plundered || 0)) + row(t('builtAll'), num(st.built || 0)) + '</div>' +
-      '<h3><span>' + t('badges') + '</span></h3><div class="feats">' + G.feats().sort((a, b) => (a.claimed - b.claimed) || ((b.done && !b.claimed) - (a.done && !a.claimed))).map(f => '<div class="feat' + (f.claimed ? ' got' : f.done ? ' ready' : '') + '"><img src="art/items/medal.jpg' + V.ARTV + '" alt=""><div><b>' + V.featName(f) + '</b><span>' + num(Math.min(f.have, f.n)) + ' / ' + num(f.n) + ' · ' + (f.reward.item ? t(f.reward.item) : gains(f.reward)) + ' ' + V.coin(f.duc, '+') + '</span></div>' + (f.claimed ? '<small>✓</small>' : '<button class="mini" data-feat="' + f.id + '"' + (f.done ? '' : ' disabled') + '>' + t('dailyTake') + '</button>') + '</div>').join('') + '</div>' +
+      '<h3><span>' + t('badges') + '</span></h3><div class="feats">' + G.feats().sort((a, b) => (a.claimed - b.claimed) || ((b.done && !b.claimed) - (a.done && !a.claimed))).map(f => '<div class="feat' + (f.claimed ? ' got' : f.done ? ' ready' : '') + '"><img src="art/items/medal.jpg' + V.ARTV + '" alt=""><div><b>' + V.featName(f) + '</b><span>' + num(Math.min(f.have, f.n)) + ' / ' + num(f.n) + ' · ' + (f.reward.item ? t(f.reward.item) : gains(f.reward)) + ' ' + V.coin(f.duc, '+') + '</span></div>' + (f.claimed ? '<small>✓</small>' : '<button class="mini' + (f.done ? ' can' : '') + '" data-feat="' + f.id + '"' + (f.done ? '' : ' disabled') + '>' + t('dailyTake') + '</button>') + '</div>').join('') + '</div>' +
       '<h3><span>' + t('titles') + '</span></h3><p class="desc">' + D.TITLES.map(x => '<span class="' + (p.points >= x[0] ? 'got' : 'not') + '">' + t(x[1]) + ' (' + num(x[0]) + ')</span>').join(' · ') + '</p>');
   }
 
@@ -142,9 +142,9 @@
       if (d.go === 'army') { V.drawArmy(); return; }
       if (d.go === 'farm' || d.go === 'moves') { document.getElementById('modal').hidden = true; if (window.VillageRaids) window.VillageRaids[d.go](); return; }
       if (d.go === 'welcome') { V.welcomeBox(); return; }
-      if (!screens[d.go]) return;
-      if (d.go === 'tasks') { window.VillageCrown.tasks(); return; }
+      if (d.go === 'tasks') { window.VillageCrown.tasks(); return; }   // these two live in crown.js (they must be asked before the check below, or their tiles do nothing)
       if (d.go === 'crown') { window.VillageCrown.ducats(); return; }
+      if (!screens[d.go]) return;
       current = d.go; screens[d.go](); return;
     }
     if (d.feat) { const r = G.claimFeat(d.feat); if (r.ok) { toast(t('claimed') + (r.duc ? ' · +' + V.ducWord(r.duc) : '')); snd('coin'); } V.render(); profile(); return; }

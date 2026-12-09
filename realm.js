@@ -135,6 +135,7 @@
 
   const api = window.VillageRealm = {
     get many() { return G.places().length > 1; },
+    refresh() { if (mode && !$('modal').hidden && $('sheet').querySelector('[data-rl]')) draw(); },   // something changed under an open sheet (carts called home)
     /* send goods: from / to may be left out (from = the settlement being looked at, to = the nearest other one) */
     send(from, to, res) { if (!api.many) return; from = from || (to ? nearest(to) : G.cur); to = to || nearest(from); mode = 'send'; st = { from, to, res: Object.assign({}, res || {}) }; $('sheet').scrollTop = 0; draw(); },
     move(from, to) { if (!api.many) return; const menOf = q => (G.settlements().find(p => p.id === q) || {}).men || 0; if (from && !to && !menOf(from) && G.places().some(q => q !== from && menOf(q) > 0)) { to = from; from = null; }   /* asked from a settlement with no soldiers: what is meant is bringing some there */ from = from || (to ? nearest(to, q => G.settlements().find(p => p.id === q).men > 0) || nearest(to) : G.cur); to = to || nearest(from); mode = 'move'; st = { from, to, units: {}, hero: false }; $('sheet').scrollTop = 0; draw(); },
