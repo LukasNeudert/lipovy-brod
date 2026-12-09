@@ -7,14 +7,14 @@
 <meta name="description" content="Build a medieval village in a river valley: sawmill, quarry, farm, market and chapel. It keeps working while you are away.">
 <title>Lipový Brod</title>
 <link rel="icon" href="art/ui/crest.png">
-<link rel="stylesheet" href="styles.css?v=134">
+<link rel="stylesheet" href="styles.css?v=135">
 </head>
 <body>
 <script>window.TOWN = ({ port: 'port', mount: 'mount', delta: 'delta' })[new URLSearchParams(location.search).get('town')] || 'home';</script>
 <div id="stage">
   <div id="map"><img id="ground" alt="" draggable="false"><div id="gtiles"></div><div id="folk"></div><div id="layer"></div><div id="night"></div><canvas id="fx"></canvas><div id="spots"></div></div>
 </div>
-<script>document.getElementById('ground').src = (window.TOWN === 'home' ? 'art/base-lo.webp' : 'art/' + window.TOWN + '/base-lo.jpg') + '?v=134';</script>
+<script>document.getElementById('ground').src = (window.TOWN === 'home' ? 'art/base-lo.webp' : 'art/' + window.TOWN + '/base-lo.jpg') + '?v=135';</script>
 <header id="crest"><img src="art/ui/crest.webp" alt=""><div><b id="vName"></b><span id="vLevel"></span></div></header>
 <div id="res"></div>
 <div id="pills"><button id="panBack" data-realm hidden></button><button id="alarmBtn" data-moves="inc" hidden></button><button id="vipBtn" data-vip hidden></button><button id="eventBtn" hidden></button><span id="boost" hidden></span><button id="warn" hidden></button></div>
@@ -25,32 +25,32 @@
 <div id="modal" hidden><div id="sheet"></div></div>
 <div id="toast" hidden></div>
 <noscript>Enable JavaScript to play.</noscript>
-<script src="art/boxes.js?v=134"></script>
-<script src="art/anchors.js?v=134"></script>
-<script src="art/paths.js?v=134"></script>
-<script src="art/people.js?v=134"></script>
-<script src="art/port/boxes.js?v=134"></script>
-<script src="art/port/extras.js?v=134"></script>
-<script src="art/mount/boxes.js?v=134"></script>
-<script src="art/mount/extras.js?v=134"></script>
-<script src="art/delta/boxes.js?v=134"></script>
-<script src="art/delta/extras.js?v=134"></script>
+<script src="art/boxes.js?v=135"></script>
+<script src="art/anchors.js?v=135"></script>
+<script src="art/paths.js?v=135"></script>
+<script src="art/people.js?v=135"></script>
+<script src="art/port/boxes.js?v=135"></script>
+<script src="art/port/extras.js?v=135"></script>
+<script src="art/mount/boxes.js?v=135"></script>
+<script src="art/mount/extras.js?v=135"></script>
+<script src="art/delta/boxes.js?v=135"></script>
+<script src="art/delta/extras.js?v=135"></script>
 <script>/* the harbour page uses the harbour's pictures, routes and figures */
 if (window.TOWN !== 'home') { const k = { port: 'Port', mount: 'Mount', delta: 'Delta' }[window.TOWN]; window.VillageArt = window[k + 'Art'] || { size: [1536, 1024] }; window.VillageAnchors = window[k + 'Anchors'] || { smoke: {}, fire: {} }; window.VillagePaths = window[k + 'Paths'] || {}; window.VillagePeople = window[k + 'People'] || []; }</script>
-<script src="perf.js?v=134"></script>
-<script src="data.js?v=134"></script>
-<script src="engine.js?v=134"></script>
-<script src="fx.js?v=134"></script>
-<script src="sound.js?v=134"></script>
-<script src="ui.js?v=134"></script>
-<script src="region.js?v=134"></script>
-<script src="raids.js?v=134"></script>
-<script src="hamlet.js?v=134"></script>
-<script src="realm.js?v=134"></script>
-<script src="panstvi.js?v=134"></script>
-<script src="crown.js?v=134"></script>
-<script src="menu.js?v=134"></script>
-<script src="hero.js?v=134"></script>
+<script src="perf.js?v=135"></script>
+<script src="data.js?v=135"></script>
+<script src="engine.js?v=135"></script>
+<script src="fx.js?v=135"></script>
+<script src="sound.js?v=135"></script>
+<script src="ui.js?v=135"></script>
+<script src="region.js?v=135"></script>
+<script src="raids.js?v=135"></script>
+<script src="hamlet.js?v=135"></script>
+<script src="realm.js?v=135"></script>
+<script src="panstvi.js?v=135"></script>
+<script src="crown.js?v=135"></script>
+<script src="menu.js?v=135"></script>
+<script src="hero.js?v=135"></script>
 <script>/* a browser inside an app (Messenger, Facebook) may keep an old copy of this page: ask the server for the current one and, if it is newer, open it under a new address the old copy cannot answer */
 (function () { if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) return; const mine = +((document.querySelector('link[href*="styles.css?v="]') || {}).href || '').split('v=')[1] || 0;
   fetch(location.pathname + '?fresh=' + Date.now(), { cache: 'no-store' }).then(r => r.text()).then(h => { const m = h.match(/styles\.css\?v=(\d+)/), v = m ? +m[1] : 0;

@@ -43,7 +43,7 @@
   const $ = id => document.getElementById(id);
   const pos = (x, y) => 'left:' + ((x + OX) / WW * 100) + '%;top:' + ((y + OY) / HH * 100) + '%';
   const glyph = { camp: '<path d="M3 20 12 4l9 16zM12 4v16"/>', fort: '<path d="M4 21V9h3V6h3v3h4V6h3v3h3v12zM10 21v-5h4v5"/>', site: '<path d="M6 22V3M6 4h12l-3 4 3 4H6"/>', home: '<path d="M3 12 12 4l9 8M6 10v10h12V10"/>' };
-  const svg = k => '<img class="rico" src="art/ui/m-' + k + '.webp?v=134" alt="">';   // painted map icons (camp, fort, site, bot, home)
+  const svg = k => '<img class="rico" src="art/ui/m-' + k + '.webp?v=135" alt="">';   // painted map icons (camp, fort, site, bot, home)
 
   function fit() {
     const vw = root.clientWidth, vh = root.clientHeight;
@@ -88,7 +88,7 @@
           if (shown.has(key)) continue;
           const tw = Math.min(TILE, R.w - c * TILE), th = Math.min(TILE, R.h - r * TILE), im = new Image(); im.draggable = false; im.alt = ''; im.decoding = 'async';
           im.style.cssText = 'left:' + ((R.x + OX + c * TILE) / WW * 100) + '%;top:' + ((R.y + OY + r * TILE) / HH * 100) + '%;width:' + (tw / WW * 100 + .01) + '%;height:' + (th / HH * 100 + .01) + '%';
-          im.src = R.dir + (half ? '1' : '') + '/t-' + c + '-' + r + '.jpg?v=134';
+          im.src = R.dir + (half ? '1' : '') + '/t-' + c + '-' + r + '.jpg?v=135';
           $('rtiles').appendChild(im); shown.set(key, im);
         }
       });
@@ -194,7 +194,7 @@
     for (const n of D.WILD) {
       if (n.x < wildBox[0] || n.x > wildBox[2] || n.y < wildBox[1] || n.y > wildBox[3]) continue;
       const last = (G.state.region.nodes[n.id] || {}).last;
-      html += '<button class="rnode wild' + (node === n.id ? ' on' : '') + (by.has(n.id) ? ' busy' : '') + (last ? (last.win ? ' won' : ' lost') : '') + '" data-rnode="' + n.id + '" style="' + pos(n.x, n.y) + '"><img class="rico" src="art/ui/m-camp.webp?v=134" alt=""><b>' + t(n.id) + '</b></button>';
+      html += '<button class="rnode wild' + (node === n.id ? ' on' : '') + (by.has(n.id) ? ' busy' : '') + (last ? (last.win ? ' won' : ' lost') : '') + '" data-rnode="' + n.id + '" style="' + pos(n.x, n.y) + '"><img class="rico" src="art/ui/m-camp.webp?v=135" alt=""><b>' + t(n.id) + '</b></button>';
     }
     $('rwild').innerHTML = html;
     declutter();
@@ -248,7 +248,7 @@
   /* The overview pictures weigh 0.7-2 MB each and there are eighteen of them: a region's picture is asked for only when the
      view comes near it (tiles()) or when the land under a spot has to be read (landData, isWater), never all at once. */
   function picOf(R) { if (!R.img) { const im = new Image(); im.alt = ''; im.draggable = false; im.decoding = 'async'; R.img = im; } return R.img; }
-  function imgOf(R) { const im = picOf(R); if (!R.asked) { R.asked = true; im.src = R.lo + '?v=134'; } return im; }
+  function imgOf(R) { const im = picOf(R); if (!R.asked) { R.asked = true; im.src = R.lo + '?v=135'; } return im; }
   function landData(R) {
     if (R.ld) return R.ld;
     const im = imgOf(R); if (!im.complete || !im.naturalWidth) return null;
@@ -412,10 +412,13 @@
   }
   let incShown = -1;
 
+  let downOn = '';
   const spread = () => { const [a, b] = [...touches.values()]; return { d: Math.hypot(a.x - b.x, a.y - b.y), x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }; };
   root.addEventListener('pointerdown', e => {
+    downOn = '';
     if (e.target.closest('#rpanel')) return;
     touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    const hit = e.target.closest('[data-rnode],[data-rham]'); downOn = hit ? (hit.dataset.rnode ? '[data-rnode="' + hit.dataset.rnode + '"]' : '[data-rham="' + hit.dataset.rham + '"]') : '';   // the markers are redrawn often (every raid that lands): a tap must still reach the marker the finger came down on
     if (touches.size === 2) { pinch = spread().d; if (drag) drag.moved = 99; } else drag = { x: e.clientX, y: e.clientY, moved: 0 };
   });
   window.addEventListener('pointermove', e => {
@@ -433,7 +436,7 @@
   root.addEventListener('change', e => { if (e.target.dataset.rcnt) drawPanel(); else if ('rfrom' in e.target.dataset) { from = e.target.value; pick = {}; fitHold(); refresh(true); } });
   root.addEventListener('click', e => {
     if (drag && drag.moved > 6) return;
-    const el = e.target.closest('[data-rnode],[data-rtsel],[data-rtfound],[data-rclose],[data-rshut],[data-rstep],[data-rscout],[data-rattack],[data-rrank],[data-rfound],[data-rtown],[data-rall],[data-rhero],[data-rham],[data-rlook],[data-rsettle],[data-rtpl],[data-rrep],[data-farm],[data-moves],[data-rsend],[data-rmove],[data-rfrom]');
+    const el = e.target.closest('[data-rnode],[data-rtsel],[data-rtfound],[data-rclose],[data-rshut],[data-rstep],[data-rscout],[data-rattack],[data-rrank],[data-rfound],[data-rtown],[data-rall],[data-rhero],[data-rham],[data-rlook],[data-rsettle],[data-rtpl],[data-rrep],[data-farm],[data-moves],[data-rsend],[data-rmove],[data-rfrom]') || (e.target.closest('#rpanel') ? null : downOn && root.querySelector(downOn));   // the marker the finger came down on, if a redraw took it away meanwhile
     if (el && ('farm' in el.dataset || 'moves' in el.dataset || 'rsend' in el.dataset || 'rmove' in el.dataset || 'rfrom' in el.dataset)) return;   // the helper and the movement overview open themselves (ui.js)
     if (el && el.dataset.rtpl) { const r = G.farmSend(node, el.dataset.rtpl, from); if (r.ok) V.snd('drum'); else toast(t(r.why, r)); refresh(true); return; }
     if (el && 'rrep' in el.dataset) { const on = G.placeInfo(node).rep, r = G.farmRepeat(node, on ? null : 'A', from); if (!r.ok) toast(t(r.why, r)); else if (!on) toast(t('repStarted', { k: 'A' })); refresh(true); return; }
