@@ -27,7 +27,7 @@
   const $ = id => document.getElementById(id);
   let lang = G.state.lang || ((navigator.language || 'en').toLowerCase().startsWith('cs') ? 'cs' : 'en');
   let open = null, toastTimer = 0, sig = '', scale = 1, zoom = innerHeight > innerWidth ? 1 : window.TOWN !== 'home' ? 1.15 : 1.5, panX = 0,   /* a phone held upright already sees the map large */ panY = 0, drag = null;
-  const ARTV = '?v=117', touches = new Map();   // ARTV: bump when pictures change so browsers fetch the new ones
+  const ARTV = '?v=118', touches = new Map();   // ARTV: bump when pictures change so browsers fetch the new ones
   let lastBuildings = '';
   let viewed = false;
   const shown = {};   // which picture each plot showed last time, so only a newly finished building fades in
@@ -605,6 +605,7 @@
      behind it). Dukáty, finished marches of carts and the like are not repeated: they are in the numbers. */
   const a = G.away;
   if (a) { const list = G.news(); for (let i = 0; i < 12; i++) { a.finished.push(...G.sync()); const more = G.news(); if (!more.length) break; list.push(...more); }   // neighbours' raids that fell due meanwhile are played one round a pass: play them all before telling
-    const show = () => { for (const n of list) if ((n.kind === 'heroUp' || n.kind === 'mission' || n.kind === 'heroEvent') && window.VillageHero) window.VillageHero.news(n); awayBox(a, list); }; if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', show); else show(); }
+    const worth = a.gap >= 10 * 60000 || list.length || a.finished.length;   // a minute away with nothing to tell is not news
+    const show = () => { for (const n of list) if ((n.kind === 'heroUp' || n.kind === 'mission' || n.kind === 'heroEvent') && window.VillageHero) window.VillageHero.news(n); if (worth) awayBox(a, list); }; if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', show); else show(); }
   setInterval(tick, 500);
 })();

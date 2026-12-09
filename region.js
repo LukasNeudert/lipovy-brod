@@ -43,7 +43,7 @@
   const $ = id => document.getElementById(id);
   const pos = (x, y) => 'left:' + ((x + OX) / WW * 100) + '%;top:' + ((y + OY) / HH * 100) + '%';
   const glyph = { camp: '<path d="M3 20 12 4l9 16zM12 4v16"/>', fort: '<path d="M4 21V9h3V6h3v3h4V6h3v3h3v12zM10 21v-5h4v5"/>', site: '<path d="M6 22V3M6 4h12l-3 4 3 4H6"/>', home: '<path d="M3 12 12 4l9 8M6 10v10h12V10"/>' };
-  const svg = k => '<img class="rico" src="art/ui/m-' + k + '.webp?v=117" alt="">';   // painted map icons (camp, fort, site, bot, home)
+  const svg = k => '<img class="rico" src="art/ui/m-' + k + '.webp?v=118" alt="">';   // painted map icons (camp, fort, site, bot, home)
 
   function fit() {
     const vw = root.clientWidth, vh = root.clientHeight;
@@ -85,7 +85,7 @@
           if (shown.has(key)) continue;
           const tw = Math.min(TILE, R.w - c * TILE), th = Math.min(TILE, R.h - r * TILE), im = new Image(); im.draggable = false; im.alt = ''; im.decoding = 'async';
           im.style.cssText = 'left:' + ((R.x + OX + c * TILE) / WW * 100) + '%;top:' + ((R.y + OY + r * TILE) / HH * 100) + '%;width:' + (tw / WW * 100 + .01) + '%;height:' + (th / HH * 100 + .01) + '%';
-          im.src = R.dir + '/t-' + c + '-' + r + '.jpg?v=117';
+          im.src = R.dir + '/t-' + c + '-' + r + '.jpg?v=118';
           $('rtiles').appendChild(im); shown.set(key, im);
         }
       });
@@ -179,7 +179,7 @@
     for (const n of D.WILD) {
       if (n.x < wildBox[0] || n.x > wildBox[2] || n.y < wildBox[1] || n.y > wildBox[3]) continue;
       const last = (G.state.region.nodes[n.id] || {}).last;
-      html += '<button class="rnode wild' + (node === n.id ? ' on' : '') + (by.has(n.id) ? ' busy' : '') + (last ? (last.win ? ' won' : ' lost') : '') + '" data-rnode="' + n.id + '" style="' + pos(n.x, n.y) + '"><img class="rico" src="art/ui/m-camp.webp?v=117" alt=""><b>' + t(n.id) + '</b></button>';
+      html += '<button class="rnode wild' + (node === n.id ? ' on' : '') + (by.has(n.id) ? ' busy' : '') + (last ? (last.win ? ' won' : ' lost') : '') + '" data-rnode="' + n.id + '" style="' + pos(n.x, n.y) + '"><img class="rico" src="art/ui/m-camp.webp?v=118" alt=""><b>' + t(n.id) + '</b></button>';
     }
     $('rwild').innerHTML = html;
   }
@@ -202,7 +202,7 @@
   /* The overview pictures weigh 0.7-2 MB each and there are eighteen of them: a region's picture is asked for only when the
      view comes near it (tiles()) or when the land under a spot has to be read (landData, isWater), never all at once. */
   function picOf(R) { if (!R.img) { const im = new Image(); im.alt = ''; im.draggable = false; im.decoding = 'async'; R.img = im; } return R.img; }
-  function imgOf(R) { const im = picOf(R); if (!R.asked) { R.asked = true; im.src = R.lo + '?v=117'; } return im; }
+  function imgOf(R) { const im = picOf(R); if (!R.asked) { R.asked = true; im.src = R.lo + '?v=118'; } return im; }
   function landData(R) {
     if (R.ld) return R.ld;
     const im = imgOf(R); if (!im.complete || !im.naturalWidth) return null;
