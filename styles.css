@@ -714,7 +714,7 @@ h3.uph{margin-top:20px}
 @media (max-width:519px){#farm.editing #fauto{display:none}}   /* while a party is being edited on a phone the automat's card steps aside: the unit list needs the room */
 @media (max-width:519px){#fcards.three .fu{white-space:normal}#fcards.three .ftpl{align-items:start}}
 /* the close button of a sheet or panel stays in its corner while the content scrolls (it used to scroll away with a long list) */
-#sheet>.x:first-child,#panel>.x:first-child,#rpanel>.x:first-child,#hpanel>.x:first-child{position:-webkit-sticky;position:sticky;display:block;right:auto;top:-6px;margin:-6px 0 -30px calc(100% - 30px);z-index:3;box-shadow:0 0 0 3px #10221acc}
+#sheet>.x:first-child,#panel>.x:first-child,#rpanel>.x:first-child,#hpanel>.x:first-child{position:-webkit-sticky;position:sticky;display:block;right:auto;top:-6px;margin:-6px 0 -30px calc(100% - 36px);z-index:3;box-shadow:0 0 0 3px #10221acc}
 /* a name that would lie over another on the map steps aside: the marker keeps its picture, the name returns closer up (region.js declutter) */
 #region .rnode.nn>b{display:none!important}.rnode.nn{padding:5px 6px;gap:3px}.rnode.nn .rico,#region.far .rnode.nn .rico{margin:-12px -9px}.rnode.wild.nn .rico,#region.far .rnode.wild.nn .rico{margin:0}
 #sheet h2.one{margin:0 0 4px;white-space:nowrap;font-size:clamp(19px,6.4vw,30px)}   /* the welcome: one line on a phone too */
@@ -755,3 +755,30 @@ body.covered #stage{visibility:hidden}
 .perfset>b{font:700 15px Georgia,serif}.perfset>span{font-size:13px;color:var(--dim);line-height:1.35}
 .perfset .seg{display:flex;gap:6px}.perfset .seg button{flex:1;min-height:40px;padding:6px 4px;font-size:14px}
 .perfset .seg button.on{background:linear-gradient(#f2cf73,#c99a35);color:#1b1304;border-color:#fff3c4}
+/* ---------- phone, v133: one slim bar at the top, a slim task card, sheets that never slide sideways ---------- */
+#res .rlv,#res .rtown{display:none}
+#sheet,#panel,#rpanel,#hpanel{overflow-x:hidden;overscroll-behavior:contain;touch-action:pan-y}   /* the close button reached 6 px past the edge, so every sheet could be dragged sideways on a phone */
+html,body{overflow:hidden;overscroll-behavior:none}
+@media (max-width:859px){
+  #crest,#townBtn{display:none!important}   /* the name is on every screen anyway; the level and the next town move into the bar */
+  #res,body.over #res{top:calc(6px + env(safe-area-inset-top));padding:4px 0 3px}
+  #res .rlv{display:inline;font-style:normal}
+  #res .rtown{display:inline-block;margin:-3px -4px -3px 8px;padding:2px 8px;border:1px solid var(--line2);border-radius:7px;background:#f2cf7314;font:700 11.5px Georgia,serif;color:var(--gold);white-space:nowrap}
+  #res>span.rname{display:flex;align-items:center;justify-content:center;font-size:11px;padding-top:3px;margin-top:3px}
+  #pills{top:calc(70px + env(safe-area-inset-top))}#warn{top:calc(106px + env(safe-area-inset-top))}
+  #task{padding:6px 68px 6px 8px;gap:8px;min-height:0;border-radius:11px}
+  #task .ic.big{width:30px;height:30px}
+  #task small{display:none}#task.done small{display:block;font-size:9.5px;letter-spacing:1px}
+  #task b{font-size:15px;line-height:1.15;margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  #task>div{min-width:0}
+  #task .rew{flex-wrap:nowrap;white-space:nowrap;overflow:hidden;font-size:12px}#task .rew .ic{width:15px;height:15px}
+  #task .tmore{top:50%;right:6px;transform:translateY(-50%);min-width:36px;height:36px;font-size:17px;padding:0 7px}
+}
+#res .rnm{font-style:normal}
+@media (max-width:859px){
+  body:not(.over) #res .rnm{display:none}   /* in the settlement itself its name is not needed; over a small village it says whose stock it is */
+  #task b{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+}
+@media (max-width:859px){
+  .fline.scroll{flex-wrap:wrap;overflow:visible}.fline.scroll>*{flex:1 1 auto;min-width:0;max-width:100%;text-overflow:ellipsis}   /* the raid filters wrap instead of sliding sideways */
+}

@@ -273,7 +273,7 @@
        home village (ships go to the harbour, where they are built), other settlements start with a starter stock */
     function link() {
       const old = !state.stores || !state.armies;
-      for (const k of Object.keys(state.towns || {})) { const T = state.towns[k]; if (!D.TOWNS[k] || !T) continue; if (!Number.isFinite(T.x)) { T.x = D.TOWNS[k].was.x; T.y = D.TOWNS[k].was.y; } }   // towns from before 9 Dec 2026 stood on fixed sites: they keep that place
+      for (const k of Object.keys(state.towns || {})) { let T = state.towns[k]; if (!D.TOWNS[k] || !T) continue; if (typeof T !== 'object') T = state.towns[k] = { at: typeof T === 'number' ? T : 0 }; if (!Number.isFinite(T.x)) { T.x = D.TOWNS[k].was.x; T.y = D.TOWNS[k].was.y; } }   // towns from before 9 Dec 2026 stood on fixed sites: they keep that place (the oldest saves held just `true`)
       if (!state.stores) state.stores = { home: state.res };
       if (!state.armies) state.armies = { home: state.army };
       if (!state.stores.home) state.stores.home = { wood: 0, stone: 0, silver: 0 };

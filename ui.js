@@ -29,8 +29,8 @@
   const lackText = c => c.why === 'lacking' && c.need ? t('lackOf') + ' ' + Object.keys(c.need).map(k => icon(k) + num(c.need[k])).join(' ') : t(c.why, c);   // which resource is short, and by how much
   const $ = id => document.getElementById(id);
   let lang = G.state.lang || ((navigator.language || 'en').toLowerCase().startsWith('cs') ? 'cs' : 'en');
-  let open = null, toastTimer = 0, sig = '', scale = 1, zoom = innerHeight > innerWidth ? 1 : window.TOWN !== 'home' ? 1.15 : 1.5, panX = 0,   /* a phone held upright already sees the map large */ panY = 0, drag = null;
-  const ARTV = '?v=132', touches = new Map();   // ARTV: bump when pictures change so browsers fetch the new ones
+  let open = null, toastTimer = 0, sig = '', scale = 1, zoom = innerHeight > innerWidth ? 0 : window.TOWN !== 'home' ? 1.15 : 1.5, panX = 0,   /* a phone held upright already sees the map large */ panY = 0, drag = null;
+  const ARTV = '?v=133', touches = new Map();   // ARTV: bump when pictures change so browsers fetch the new ones
   let lastBuildings = '';
   let viewed = false;
   const shown = {};   // which picture each plot showed last time, so only a newly finished building fades in
@@ -129,8 +129,20 @@
   const box = b => 'left:' + pct(b.x, W) + ';top:' + pct(b.y, H) + ';width:' + pct(b.w, W) + ';height:' + pct(b.h, H);
 
   /* ---------- map ---------- */
+  /* On a phone the bars cover the top and bottom of the valley, so it may be zoomed out until all of it fits between them
+     (the strips under the bars stay dark). On a wide screen the width already decides and nothing changes. */
+  function bars() {
+    const vh = $('stage').clientHeight, r = $('res'), n = $('nav');
+    if ($('stage').clientWidth >= 860 || !r || !n) return { top: 0, bot: 0 };
+    return { top: Math.max(0, r.getBoundingClientRect().bottom + 4), bot: Math.max(0, vh - n.getBoundingClientRect().top) };
+  }
+  function minZoom() {
+    const vw = $('stage').clientWidth, vh = $('stage').clientHeight, b = bars(), base = Math.max(vw / W, vh / H);
+    return Math.min(1, Math.max(.6, Math.max(vw / W, (vh - b.top - b.bot) / H) / base));
+  }
   function fit() {
     const vw = $('stage').clientWidth, vh = $('stage').clientHeight;
+    zoom = zoom ? Math.max(minZoom(), zoom) : minZoom();   // 0 = a phone held upright opens zoomed out as far as it may
     scale = Math.max(vw / W, vh / H) * zoom;
     const map = $('map');
     map.classList.toggle('far', scale < .42);   // zoomed far out: chips shrink to their level number
@@ -147,8 +159,9 @@
     const vw = $('stage').clientWidth, vh = $('stage').clientHeight;
     // With the building panel open the map may slide further, so the chosen building is not hidden behind it.
     const side = open && vw >= 860 ? 400 : 0, low = open && vw < 860 ? vh * .58 : 0;
-    const loose = Math.min(1, (zoom - 1) * 3);   // zoomed in: room to pull the map edge out from under the bars; fully zoomed out: none
-    const top = Math.min(90, vh * .12) * loose, bottom = Math.min(110, vh * .14) * loose;
+    const loose = Math.min(1, (zoom - 1) * 3);   // zoomed in: room to pull the map edge out from under the bars; at zoom 1: none
+    let top = Math.min(90, vh * .12) * loose, bottom = Math.min(110, vh * .14) * loose;
+    if (zoom < 1) { const b = bars(), u = Math.min(1, (1 - zoom) / Math.max(.01, 1 - minZoom())); top = b.top * u; bottom = b.bot * u; }   // zoomed out below 1: the valley may sit between the bars
     panX = Math.min(0, Math.max(vw - W * scale - side, panX + dx)); panY = Math.min(top, Math.max(vh - H * scale - Math.max(low, bottom), panY + dy));
     // While fingers pinch, the map is only scaled (one layer, no new layout); the real layout follows once they rest.
     $('map').style.transform = 'translate(' + panX + 'px,' + panY + 'px)' + (laid && laid !== scale ? ' scale(' + scale / laid + ')' : '');
@@ -195,7 +208,7 @@
   }
   /* Zoom in or out around a point on the screen (mouse wheel, pinch, double tap). 1 = whole height of the valley visible. */
   function zoomAt(factor, cx, cy) {
-    const next = Math.min(MAXZOOM, Math.max(1, zoom * factor));
+    const next = Math.min(MAXZOOM, Math.max(minZoom(), zoom * factor));
     if (next === zoom) return;
     const k = next / zoom, mx = (cx - panX), my = (cy - panY);
     zoom = next; panX = cx - mx * k; panY = cy - my * k;
@@ -237,7 +250,8 @@
       '<span class="' + (st.mouths >= st.food ? 'full' : '') + '" title="' + t('food') + '">' + icon('food') + '<b>' + st.mouths + '</b><small>/ ' + st.food + '</small></span>' +
       '<span title="' + t('people') + '">' + icon('people') + '<b>' + Math.floor(s.people) + '</b><small>/ ' + st.beds + '</small></span>' +
       '<span class="duc" data-duc title="' + t('duc') + '">' + icon('ducat') + '<b>' + short(G.duc) + '</b></span>' +   // dukáty are the realm's, not this store's
-      '<span class="rname">' + (many() ? '<b>' + pname(G.cur) + '</b> · ' : '') + t('storeCap') + ' ' + short(st.cap) + '</span>');   // whose stock this is, and how much it holds
+      '<span class="rname">' + (many() ? '<i class="rnm"><b>' + pname(G.cur) + '</b> · </i>' : '') + '<em class="rlv">' + $('vLevel').textContent + ' · </em>' + t('storeCap') + ' ' + short(st.cap) +
+      (nx === TOWN ? '' : '<button class="rtown" data-town>' + tb.textContent + '</button>') + '</span>');   // whose stock this is, and how much it holds; on a phone also the level and the next town (the crest and the town button are hidden there)
     const pb = $('panBack'); if (pb && fromPan && pb.hidden) { pb.textContent = '↩ ' + t('panBack'); pb.hidden = false; }
     const vb = $('vipBtn'); vb.hidden = !G.vip; if (G.vip) put(vb, icon('vip') + '<b>' + t('vipShort') + '</b> <span>' + left(G.vipUntil - Date.now()) + '</span>');
     const task = G.taskInfo(), el = $('task'), wait = G.claimable(), more = '<em class="tmore' + (wait ? ' has' : '') + '" data-tasks aria-label="' + t('tasksT') + '">☰' + (wait ? '<i>' + wait + '</i>' : '') + '</em>';
@@ -565,7 +579,7 @@
   stage.addEventListener('dblclick', e => zoomAt(zoom > 1.6 ? 1 / zoom : 1.8, e.clientX, e.clientY));
   document.addEventListener('click', e => {
     if (drag && drag.moved > 6) return;
-    const el = e.target.closest('[data-open],[data-close],[data-up],[data-shut],[data-lang],[data-reset],[data-rec],[data-region],[data-trade],[data-daily],[data-event],[data-study],[data-sound],[data-qstep],[data-qmax],[data-army],[data-welcome],[data-unit],[data-farm],[data-moves],[data-realm],[data-tasks],[data-test],#task,#townBtn,#eventBtn');
+    const el = e.target.closest('[data-open],[data-close],[data-up],[data-shut],[data-lang],[data-reset],[data-rec],[data-region],[data-trade],[data-daily],[data-event],[data-study],[data-sound],[data-qstep],[data-qmax],[data-army],[data-welcome],[data-unit],[data-farm],[data-moves],[data-realm],[data-tasks],[data-test],[data-town],#task,#townBtn,#eventBtn');
     if (!el) { if (e.target === $('modal') && !$('sheet').querySelector('[data-daily]')) $('modal').hidden = true; return; }   // a stray tap beside the daily reward must not throw the gift away (it would not be offered again until the next visit)
     if (open && ['region', 'farm', 'moves', 'realm'].some(k => k in el.dataset)) { open = null; render(); }   // a building's panel left open must not stay on top of the map or the lists
     if ('test' in el.dataset) { drawTest(); return; }
@@ -576,7 +590,7 @@
     if ('daily' in el.dataset) { const r = G.claimDaily(el.dataset.daily === 'keep'); if (!r.ok && r.why) { toast(t(r.why, r)); return; } $('modal').hidden = true; if (r.ok) { toast(t('claimed') + (r.duc ? ' · +' + ducWord(r.duc) : '')); snd('coin'); } render(); return; }
     if ('tasks' in el.dataset) { if (window.VillageCrown) window.VillageCrown.tasks(); return; }
     if ('event' in el.dataset) { const r = G.takeEvent(); if (!r.ok && r.why) { toast(t(r.why)); return; } $('modal').hidden = true; if (r.ok) { toast(t(r.event.id) + (r.event.item ? ' · ' + t('found') + ': ' + t(r.event.item) : '')); snd('coin'); } render(); return; }
-    if (el.id === 'townBtn') { goTown(nextTown()); return; }
+    if (el.id === 'townBtn' || 'town' in el.dataset) { goTown(nextTown()); return; }
     if (el.dataset.rec) { const u = el.dataset.rec, r = G.recruit(u, qty[u] || 1); if (!r.ok) toast(t(r.why, r)); else { snd('drum'); toast(r.n + '× ' + t('u_' + u) + ' – ' + t('training').toLowerCase()); qty[u] = 1; } render(); return; }
     if (el.dataset.qstep) { const [u, d] = el.dataset.qstep.split(':'); qty[u] = Math.max(1, Math.min(Math.max(1, G.maxRecruit(u)), (qty[u] || 1) + Number(d))); drawPanel(); return; }
     if (el.dataset.qmax) { qty[el.dataset.qmax] = Math.max(1, G.maxRecruit(el.dataset.qmax)); drawPanel(); return; }
@@ -619,7 +633,7 @@
   /* switch to another settlement: the same page with its pictures (the game itself is saved, so nothing is lost) */
   function goTown(town) { G.save(); const q = new URLSearchParams(location.search); if (town === 'home') q.delete('town'); else q.set('town', town); q.delete('view'); location.href = location.pathname + (q.toString() ? '?' + q : ''); }
   window.VillageGame = { G, t, num, icon, clock, dur, toast, render, goTown, costRow, TOWN, uimg, unitChips, ARTV, drawList, drawArmy, welcomeBox, reportBox, hamLimit, ago, agoEl, unitStats, short, snd, pname, esc, many, bringBtn, lackText, tbHtml, ducWord, coin, ducWhy, rewardHtml, stepLabel, stepGo, goStep, finBtn, queueHtml, left, ask, taskCard, ptsWord, featName, get lang() { return lang; } };   // shared with region.js
-  fit(); render();
+  hud(); nav(); fit(); render();   // the bars first: on a phone their height decides how far the valley may zoom out
   /* Coming back: what happened meanwhile is told on one sheet. The news of the catching-up are taken at once (so the loop
      below does not open a report sheet for each), the sheet itself waits until every script is in (the hero's sheets queue
      behind it). Dukáty, finished marches of carts and the like are not repeated: they are in the numbers. */
