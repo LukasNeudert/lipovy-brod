@@ -16,7 +16,7 @@ img{display:block}
 #map{position:absolute;left:0;top:0;transform-origin:0 0;will-change:transform}
 #ground{width:100%;height:100%;user-select:none;pointer-events:none}
 #layer,#spots{position:absolute;top:0;right:0;bottom:0;left:0}
-#fx{position:absolute;top:0;right:0;bottom:0;left:0;width:100%;height:100%;pointer-events:none}
+#fx{position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none}
 .bld{position:absolute;background-size:100% 100%;pointer-events:none;-webkit-mask-size:100% 100%;mask-size:100% 100%;-webkit-mask-repeat:no-repeat;mask-repeat:no-repeat}
 .bld.fresh{animation:rise .9s ease-out}
 @keyframes rise{from{opacity:0;filter:brightness(1.8)}}
@@ -147,7 +147,7 @@ h3::before,h3::after{content:"";flex:1;height:1px;background:var(--line2)}
 #night{position:absolute;top:0;right:0;bottom:0;left:0;pointer-events:none;opacity:0;background:linear-gradient(#0a1440,#101c4a);mix-blend-mode:multiply;transition:opacity 1s linear}
 
 #folk{position:absolute;top:0;right:0;bottom:0;left:0;pointer-events:none}
-#folk img{position:absolute;height:auto;filter:drop-shadow(0 1px 1px #0006)}
+#folk img{position:absolute;left:0;top:0;height:auto;filter:drop-shadow(0 1px 1px #0006)}
 
 /* test panel */
 #testBtn{position:fixed;right:calc(10px + env(safe-area-inset-right));bottom:calc(72px + env(safe-area-inset-bottom));padding:8px 14px;border-radius:10px;font:700 14px Georgia,serif;z-index:3;background:linear-gradient(#3a2f17,#241c0c);border:1px solid var(--line);box-shadow:0 0 0 2px var(--ink),0 6px 18px #000b;color:var(--gold)}
@@ -432,7 +432,7 @@ em.alarm,#regionBtn em{font-style:normal;font:800 12px system-ui,sans-serif;colo
 .bringb{margin-top:8px;border-color:#e0c070;background:linear-gradient(#6f5a1f,#463812);white-space:normal}.bringb .ic{width:16px;height:16px;vertical-align:-3px}.bringb .rc{margin:0 3px}
 .ucard .bringb,.ucard>.why{grid-column:1/-1}
 #rmovers{position:absolute;top:0;right:0;bottom:0;left:0;pointer-events:none}
-.rmov{position:absolute;width:34px;height:34px;margin:-17px 0 0 -17px;object-fit:contain;filter:drop-shadow(0 2px 3px #000b);transition:left .5s linear,top .5s linear}.rmov.back{opacity:.6}
+.rmov{position:absolute;left:0;top:0;width:34px;height:34px;margin:-17px 0 0 -17px;object-fit:contain;filter:drop-shadow(0 2px 3px #000b);transition:transform .5s linear}.rmov.back{opacity:.6}
 #region.far .rmov{width:24px;height:24px;margin:-12px 0 0 -12px}
 #rlines line.cart{stroke:#8fd0ff;stroke-dasharray:4 9}#rlines line.troop{stroke:#ff9d8a;stroke-dasharray:14 8}
 .rnode.hit{box-shadow:0 0 0 3px #c24a33,0 0 14px #c24a33}
@@ -738,3 +738,20 @@ h3.uph{margin-top:20px}
 #hhead .hwallb.on{box-shadow:0 0 0 2px var(--gold),0 3px 8px #000a}
 #hhead .hwallb .hwork{margin:0;opacity:1;font-size:12px;padding:2px 7px}#hhead .hwallb .hwork span{opacity:1;font-size:12px}
 @media (max-width:859px){#hhead .hwallb{align-self:center;margin-top:3px;min-height:36px}#hhead .hwallb>img{width:30px;height:30px}}
+/* ---------- Výkon ----------
+   Under an opaque full-screen layer (world map, small village) the settlement is not painted at all. */
+body.covered #stage{visibility:hidden}
+/* Plynulost (.lite): no soft shadows on the many small pictures and markers, glowing pulses become a plain fade (an animated
+   filter is repainted every frame; opacity is not), new buildings fade in without the bright flash. What tells the player
+   something (selected, won, lost, attacked, the task's goal) keeps its glow. */
+.lite #folk img,.lite .ic,.lite .rico,.lite .rmov,.lite .pico,.lite #rlines line,.lite .hb:not(.on) img,.lite #hhead .hwallb>img{filter:none}
+.lite .rnode:not(.wild){box-shadow:0 0 0 2px var(--ink)}
+.lite .chip:not(.goal){box-shadow:0 0 0 2px var(--ink)}
+@keyframes pulseL{50%{opacity:.7}}
+@keyframes riseL{from{opacity:0}}
+.lite .chip.can em,.lite .chip.new.can,.lite .chip.goal,.lite #task.done,.lite .rnode.busy::after,.lite #eventBtn,.lite em.alarm,.lite #regionBtn em,.lite .rnode.ham.hit .rico,.lite #alarmBtn{animation-name:pulseL}
+.lite .bld.fresh{animation-name:riseL}
+.perfset{display:flex;flex-direction:column;gap:7px;padding:10px 12px;border:1px solid var(--line2);border-radius:12px;background:#0f201899}
+.perfset>b{font:700 15px Georgia,serif}.perfset>span{font-size:13px;color:var(--dim);line-height:1.35}
+.perfset .seg{display:flex;gap:6px}.perfset .seg button{flex:1;min-height:40px;padding:6px 4px;font-size:14px}
+.perfset .seg button.on{background:linear-gradient(#f2cf73,#c99a35);color:#1b1304;border-color:#fff3c4}

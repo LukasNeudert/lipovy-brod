@@ -8,7 +8,8 @@
   const TOWN = D.TOWNS[window.TOWN] && G.state.towns[window.TOWN] ? window.TOWN : 'home', ADIR = TOWN === 'home' ? 'art/' : 'art/' + TOWN + '/', DIR = ADIR + 'b/', DIR1 = ADIR + 'b1/';
   /* Building pictures exist twice: normal (b1/) and double resolution (b/). The sharp ones are four times heavier, so they
      are fetched only when the screen can show the difference (a retina screen, or zooming in). Outlines (-m.png) are shared. */
-  let sharp = false;
+  let sharp = false, laid = 0, zoomT = 0, swapT = 0;   // laid: the scale the map was last laid out at (a pinch scales it meanwhile)
+  const PERF = window.VillagePerf; window.VillageView = { x: 0, y: 0, s: 0, ls: 0, vw: 0, vh: 0 };
   const sharpOnes = new Set(), fetching = new Set();   // building pictures already swapped to the sharp version / on their way
   if (window.TOWN !== 'home' && TOWN === 'home') { const q = new URLSearchParams(location.search); q.delete('town'); location.replace(location.pathname + (q.toString() ? '?' + q : '')); }
   const MINE = D.ORDER.filter(id => G.townOf(id) === TOWN), HALL = TOWN === 'home' ? 'hall' : D.TOWNS[TOWN].hall, MAXZOOM = TOWN === 'home' ? 3 : 2.2;
@@ -29,7 +30,7 @@
   const $ = id => document.getElementById(id);
   let lang = G.state.lang || ((navigator.language || 'en').toLowerCase().startsWith('cs') ? 'cs' : 'en');
   let open = null, toastTimer = 0, sig = '', scale = 1, zoom = innerHeight > innerWidth ? 1 : window.TOWN !== 'home' ? 1.15 : 1.5, panX = 0,   /* a phone held upright already sees the map large */ panY = 0, drag = null;
-  const ARTV = '?v=131', touches = new Map();   // ARTV: bump when pictures change so browsers fetch the new ones
+  const ARTV = '?v=132', touches = new Map();   // ARTV: bump when pictures change so browsers fetch the new ones
   let lastBuildings = '';
   let viewed = false;
   const shown = {};   // which picture each plot showed last time, so only a newly finished building fades in
@@ -133,10 +134,10 @@
     scale = Math.max(vw / W, vh / H) * zoom;
     const map = $('map');
     map.classList.toggle('far', scale < .42);   // zoomed far out: chips shrink to their level number
-    map.style.width = W * scale + 'px'; map.style.height = H * scale + 'px';
+    map.style.width = W * scale + 'px'; map.style.height = H * scale + 'px'; laid = scale; clearTimeout(zoomT); zoomT = 0;
     if (panX === 0 && panY === 0) {
       const v = (new URLSearchParams(location.search).get('view') || '').split(',').map(Number);   // ?view=x,y,zoom opens the map at a given spot
-      if (v.length === 3 && v.every(Number.isFinite) && !viewed) { viewed = true; zoom = Math.min(MAXZOOM, Math.max(1, v[2])); scale = Math.max(vw / W, vh / H) * zoom; map.style.width = W * scale + 'px'; map.style.height = H * scale + 'px'; panX = vw / 2 - v[0] * scale; panY = vh / 2 - v[1] * scale; }
+      if (v.length === 3 && v.every(Number.isFinite) && !viewed) { viewed = true; zoom = Math.min(MAXZOOM, Math.max(1, v[2])); scale = Math.max(vw / W, vh / H) * zoom; map.style.width = W * scale + 'px'; map.style.height = H * scale + 'px'; laid = scale; panX = vw / 2 - v[0] * scale; panY = vh / 2 - v[1] * scale; }
       else if (TOWN !== 'home') { panX = vw / 2 - W / 2 * scale; panY = vh / 2 - H * .45 * scale; }
       else { panX = vw / 2 - 760 * scale; panY = vh / 2 - 1000 * scale; }   // start over the old village by the river
     }
@@ -149,9 +150,11 @@
     const loose = Math.min(1, (zoom - 1) * 3);   // zoomed in: room to pull the map edge out from under the bars; fully zoomed out: none
     const top = Math.min(90, vh * .12) * loose, bottom = Math.min(110, vh * .14) * loose;
     panX = Math.min(0, Math.max(vw - W * scale - side, panX + dx)); panY = Math.min(top, Math.max(vh - H * scale - Math.max(low, bottom), panY + dy));
-    $('map').style.transform = 'translate(' + panX + 'px,' + panY + 'px)';
+    // While fingers pinch, the map is only scaled (one layer, no new layout); the real layout follows once they rest.
+    $('map').style.transform = 'translate(' + panX + 'px,' + panY + 'px)' + (laid && laid !== scale ? ' scale(' + scale / laid + ')' : '');
+    const V = window.VillageView; V.x = panX; V.y = panY; V.s = scale; V.ls = laid || scale; V.vw = vw; V.vh = vh;   // for the effects layer: where the view is
     if (!tilesDue) { tilesDue = true; requestAnimationFrame(groundTiles); }
-    if (!sharp && scale * (window.devicePixelRatio || 1) > 1.15) sharpen();
+    if (!sharp && scale * Math.min(window.devicePixelRatio || 1, PERF && PERF.lite ? 1.5 : 9) > 1.15) sharpen();   // Plynulost: a phone keeps the lighter pictures until zoomed in
   }
   /* From here on the screen can show double resolution: sharp landscape squares, and sharp pictures for the buildings in view. */
   function sharpen() { sharp = true; if (!tilesDue) { tilesDue = true; requestAnimationFrame(groundTiles); } }
@@ -180,8 +183,8 @@
       if (!a || sharpOnes.has(key) || fetching.has(key)) continue;
       if ((a.x + a.w) * scale + panX < -200 || a.x * scale + panX > vw + 200 || (a.y + a.h) * scale + panY < -200 || a.y * scale + panY > vh + 200) continue;
       fetching.add(key);
-      const im = new Image(); im.onload = () => { sharpOnes.add(key); fetching.delete(key); lastBuildings = ''; drawMap(); }; im.onerror = () => fetching.delete(key);
-      im.src = DIR + key + '.jpg' + ARTV;
+      const im = new Image(); im.src = DIR + key + '.jpg' + ARTV;
+      im.decode().then(() => { sharpOnes.add(key); fetching.delete(key); if (!swapT) swapT = setTimeout(() => { swapT = 0; lastBuildings = ''; drawMap(); }, 150); }, () => fetching.delete(key));   // decoded off the main thread first; several arrivals make one redraw
     }
     if (tiles.size > 14) for (const [key, im] of tiles) if (!keep.has(key)) { im.remove(); tiles.delete(key); }   // let go of squares far out of view
   }
@@ -196,7 +199,8 @@
     if (next === zoom) return;
     const k = next / zoom, mx = (cx - panX), my = (cy - panY);
     zoom = next; panX = cx - mx * k; panY = cy - my * k;
-    fit();
+    scale = Math.max($('stage').clientWidth / W, $('stage').clientHeight / H) * zoom; move(0, 0);   // at once: the scaled layer
+    clearTimeout(zoomT); zoomT = setTimeout(fit, 160);   // then the sharp layout, when the zoom has rested
   }
   function drawMap() {
     const s = G.state, job_ = townJob(), task_ = G.taskInfo(), goalId = task_ && !task_.done ? stepBld(task_) : null;
@@ -600,6 +604,13 @@
   });
   document.addEventListener('change', e => { const u = e.target.dataset && e.target.dataset.qin; if (!u) return; qty[u] = Math.max(1, Math.min(Math.max(1, G.maxRecruit(u)), Math.floor(Number(e.target.value) || 1))); drawPanel(); });
   window.addEventListener('resize', fit);
+  /* A full-screen layer over the settlement: under the world map or a small village (opaque) the settlement is not painted
+     at all ('covered'); under Panství and the lists (dark glass) it stays as a still picture ('dimmed'). The effects layer
+     pauses under both. Watched on every show/hide, so the village is back in the same frame the layer closes. */
+  const layers = () => { const on = id => { const el = document.getElementById(id); return !!el && !el.hidden; }, cl = document.body.classList;
+    const cov = on('region') || on('ham'), dim = !cov && (on('pan') || [...document.querySelectorAll('body>.over')].some(e => !e.hidden));
+    if (cl.contains('covered') !== cov) cl.toggle('covered', cov); if (cl.contains('dimmed') !== dim) cl.toggle('dimmed', dim); };
+  new MutationObserver(layers).observe(document.body, { subtree: true, attributes: true, attributeFilter: ['hidden'] });
   document.addEventListener('visibilitychange', () => { if (document.hidden) G.save(); else { G.sync(); render(); } });
   window.addEventListener('pagehide', () => G.save());
 

@@ -32,7 +32,7 @@
       const want = pick[u] === undefined ? (u === 'scout' || u === 'noble' ? 0 : army[u]) : pick[u]; pick[u] = Math.min(want, room); room -= pick[u];
     }
   }
-  let node = null, pick = {}, scale = 1, zoom = 0, maxZoom = 4, panX = 0, panY = 0, drag = null, sig = '';
+  let node = null, pick = {}, scale = 1, zoom = 0, maxZoom = 4, panX = 0, panY = 0, drag = null, sig = '', laid = 0, zoomT = 0;   // laid: the scale the map was last laid out at (a pinch scales it meanwhile)
   const touches = new Map(); let pinch = 0;
 
   const root = document.createElement('div');
@@ -43,7 +43,7 @@
   const $ = id => document.getElementById(id);
   const pos = (x, y) => 'left:' + ((x + OX) / WW * 100) + '%;top:' + ((y + OY) / HH * 100) + '%';
   const glyph = { camp: '<path d="M3 20 12 4l9 16zM12 4v16"/>', fort: '<path d="M4 21V9h3V6h3v3h4V6h3v3h3v12zM10 21v-5h4v5"/>', site: '<path d="M6 22V3M6 4h12l-3 4 3 4H6"/>', home: '<path d="M3 12 12 4l9 8M6 10v10h12V10"/>' };
-  const svg = k => '<img class="rico" src="art/ui/m-' + k + '.webp?v=131" alt="">';   // painted map icons (camp, fort, site, bot, home)
+  const svg = k => '<img class="rico" src="art/ui/m-' + k + '.webp?v=132" alt="">';   // painted map icons (camp, fort, site, bot, home)
 
   function fit() {
     const vw = root.clientWidth, vh = root.clientHeight;
@@ -55,15 +55,15 @@
     root.classList.toggle('far', scale < .4);   // zoomed out: neighbours show only their badge
     root.classList.toggle('near', scale >= .7);   // zoomed in: the small camps show their names
     root.style.setProperty('--hz', Math.round(Math.max(30, Math.min(92, 170 * scale))) + 'px');   // your villages are painted pictures that grow with the zoom: clear to read, never covering the map
-    $('rmap').style.width = WW * scale + 'px'; $('rmap').style.height = HH * scale + 'px';
-    move(0, 0, true);
+    $('rmap').style.width = WW * scale + 'px'; $('rmap').style.height = HH * scale + 'px'; laid = scale; clearTimeout(zoomT); zoomT = 0;
+    move(0, 0, true); placeMovers(true);
     if (!declT) declT = setTimeout(declutter, 90);   // the zoom changed how much room the names have (at most one pass per 90 ms of pinching)
   }
   function move(dx, dy, centre) {
     const vw = root.clientWidth, vh = root.clientHeight;
     if (centre && panX === 0 && panY === 0) { const o = G.posOf(G.cur); panX = vw / 2 - (o.x + OX) * scale; panY = vh / 2 - (o.y + OY) * scale; }   // the map opens over the settlement you came from
     panX = Math.min(0, Math.max(vw - WW * scale, panX + dx)); panY = Math.min(0, Math.max(vh - HH * scale, panY + dy));
-    $('rmap').style.transform = 'translate(' + panX + 'px,' + panY + 'px)';
+    $('rmap').style.transform = 'translate(' + panX + 'px,' + panY + 'px)' + (laid && laid !== scale ? ' scale(' + scale / laid + ')' : '');   // while pinching: only scaled, laid out anew when the zoom rests
     if (!tilesDue) { tilesDue = true; requestAnimationFrame(tiles); }
   }
   /* The sharp map is cut into squares (art/rg/t-<col>-<row>.jpg, 512 map units each); only the ones in view are loaded,
@@ -73,7 +73,8 @@
   function tiles() {
     tilesDue = false;
     if (root.hidden) return;
-    const vw = root.clientWidth, vh = root.clientHeight, sharp = scale * (window.devicePixelRatio || 1) > .55, keep = new Set();
+    const dev = scale * (window.devicePixelRatio || 1), vw = root.clientWidth, vh = root.clientHeight, sharp = dev > .55, keep = new Set();
+    const half = dev <= 1;   // the screen shows at most one pixel per map unit: the half-size squares (t1/) look the same, at a quarter of the memory and decoding
     { const mx = vw / scale * .3, my = vh / scale * .3, x0 = -panX / scale - OX - mx, x1 = (vw - panX) / scale - OX + mx, y0 = -panY / scale - OY - my, y1 = (vh - panY) / scale - OY + my;   // overview pictures of the regions in and a little around the view
       for (const R of REGS) if (!R.asked && x1 >= R.x && x0 <= R.x + R.w && y1 >= R.y && y0 <= R.y + R.h) imgOf(R); }
     if (sharp) {
@@ -83,16 +84,16 @@
         const c0 = Math.max(0, Math.floor((x0 - R.x) / TILE)), c1 = Math.min(Math.ceil(R.w / TILE) - 1, Math.floor((x1 - R.x) / TILE));
         const r0 = Math.max(0, Math.floor((y0 - R.y) / TILE)), r1 = Math.min(Math.ceil(R.h / TILE) - 1, Math.floor((y1 - R.y) / TILE));
         for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) {
-          const key = ri + ':' + c + '-' + r; keep.add(key);
+          const key = ri + ':' + c + '-' + r + (half ? 'h' : ''); keep.add(key);
           if (shown.has(key)) continue;
           const tw = Math.min(TILE, R.w - c * TILE), th = Math.min(TILE, R.h - r * TILE), im = new Image(); im.draggable = false; im.alt = ''; im.decoding = 'async';
           im.style.cssText = 'left:' + ((R.x + OX + c * TILE) / WW * 100) + '%;top:' + ((R.y + OY + r * TILE) / HH * 100) + '%;width:' + (tw / WW * 100 + .01) + '%;height:' + (th / HH * 100 + .01) + '%';
-          im.src = R.dir + '/t-' + c + '-' + r + '.jpg?v=131';
+          im.src = R.dir + (half ? '1' : '') + '/t-' + c + '-' + r + '.jpg?v=132';
           $('rtiles').appendChild(im); shown.set(key, im);
         }
       });
     }
-    if (shown.size > 40) for (const [key, im] of shown) if (!keep.has(key)) { im.remove(); shown.delete(key); }   // do not hoard far-away squares
+    if (shown.size > 24) for (const [key, im] of shown) if (!keep.has(key)) { im.remove(); shown.delete(key); }   // do not hoard far-away squares
     drawWild();
   }
 
@@ -100,7 +101,9 @@
     const next = Math.min(maxZoom, Math.max(1, zoom * factor));
     if (next === zoom) return;
     const k = next / zoom, mx = cx - panX, my = cy - panY;
-    zoom = next; panX = cx - mx * k; panY = cy - my * k; fit();
+    zoom = next; panX = cx - mx * k; panY = cy - my * k;
+    scale = Math.max(root.clientWidth / WW, root.clientHeight / HH) * zoom; move(0, 0);
+    clearTimeout(zoomT); zoomT = setTimeout(fit, 160);
   }
   /* The named places, the neighbours and your villages: redrawn only when something about them changed (a party left or
      came home, a place was picked, a minute passed), not twice a second. */
@@ -166,7 +169,16 @@
       const back = !!m.left, a = back ? m.arriveAt : m.startAt, b = back ? m.backAt : m.arriveAt, k = Math.min(1, Math.max(0, (now - a) / (b - a))), f = back ? 1 - k : k;
       dotEls[i].setAttribute('cx', Math.round(o.x + (n.x - o.x) * f)); dotEls[i].setAttribute('cy', Math.round(o.y + (n.y - o.y) * f));
     });
-    movers.forEach((v, i) => { const k = Math.min(1, Math.max(0, (now - v.t0) / (v.t1 - v.t0))), el = moverEls[i]; if (el) { el.style.left = ((v.p.x + (v.q.x - v.p.x) * k + OX) / WW * 100) + '%'; el.style.top = ((v.p.y + (v.q.y - v.p.y) * k + OY) / HH * 100) + '%'; } });
+    placeMovers(false);
+  }
+  /* Carts and soldiers ride by transform (the compositor slides them; a left/top transition re-laid the whole map every frame).
+     After a new zoom they jump to their new spots instead of sliding there. */
+  function placeMovers(jump) {
+    const now = Date.now(), L = laid || scale;
+    movers.forEach((v, i) => { const k = Math.min(1, Math.max(0, (now - v.t0) / (v.t1 - v.t0))), el = moverEls[i]; if (!el) return;
+      if (jump) el.style.transition = 'none';
+      el.style.transform = 'translate(' + ((v.p.x + (v.q.x - v.p.x) * k + OX) * L).toFixed(1) + 'px,' + ((v.p.y + (v.q.y - v.p.y) * k + OY) * L).toFixed(1) + 'px)';
+      if (jump) requestAnimationFrame(() => requestAnimationFrame(() => { el.style.transition = ''; })); });
   }
   let lineSig = -1, drawn = [], dotEls = [], movers = [], moverEls = [];
   /* The small camps: hundreds on the map, so only those in (and a little around) the view are in the page, as light markers.
@@ -182,7 +194,7 @@
     for (const n of D.WILD) {
       if (n.x < wildBox[0] || n.x > wildBox[2] || n.y < wildBox[1] || n.y > wildBox[3]) continue;
       const last = (G.state.region.nodes[n.id] || {}).last;
-      html += '<button class="rnode wild' + (node === n.id ? ' on' : '') + (by.has(n.id) ? ' busy' : '') + (last ? (last.win ? ' won' : ' lost') : '') + '" data-rnode="' + n.id + '" style="' + pos(n.x, n.y) + '"><img class="rico" src="art/ui/m-camp.webp?v=131" alt=""><b>' + t(n.id) + '</b></button>';
+      html += '<button class="rnode wild' + (node === n.id ? ' on' : '') + (by.has(n.id) ? ' busy' : '') + (last ? (last.win ? ' won' : ' lost') : '') + '" data-rnode="' + n.id + '" style="' + pos(n.x, n.y) + '"><img class="rico" src="art/ui/m-camp.webp?v=132" alt=""><b>' + t(n.id) + '</b></button>';
     }
     $('rwild').innerHTML = html;
     declutter();
@@ -236,7 +248,7 @@
   /* The overview pictures weigh 0.7-2 MB each and there are eighteen of them: a region's picture is asked for only when the
      view comes near it (tiles()) or when the land under a spot has to be read (landData, isWater), never all at once. */
   function picOf(R) { if (!R.img) { const im = new Image(); im.alt = ''; im.draggable = false; im.decoding = 'async'; R.img = im; } return R.img; }
-  function imgOf(R) { const im = picOf(R); if (!R.asked) { R.asked = true; im.src = R.lo + '?v=131'; } return im; }
+  function imgOf(R) { const im = picOf(R); if (!R.asked) { R.asked = true; im.src = R.lo + '?v=132'; } return im; }
   function landData(R) {
     if (R.ld) return R.ld;
     const im = imgOf(R); if (!im.complete || !im.naturalWidth) return null;
@@ -465,7 +477,7 @@
     if (y > h * .34 || y < 110 || x < 40 || x > root.clientWidth - 40) { panX = root.clientWidth / 2 - (n.x + OX) * scale; panY = h * .22 - (n.y + OY) * scale; move(0, 0); refresh(true); }
   }
   window.VillageRegion = {
-    open() { root.hidden = false; if (!$('rlos').firstChild) for (const R of REGS) { const im = picOf(R); im.style.cssText = 'left:' + ((R.x + OX) / WW * 100) + '%;top:' + ((R.y + OY) / HH * 100) + '%;width:' + (R.w / WW * 100 + .01) + '%;height:' + (R.h / HH * 100 + .01) + '%'; $('rlos').appendChild(im); }
+    open() { root.hidden = false; if (window.VillagePerf) window.VillagePerf.map(); if (!$('rlos').firstChild) for (const R of REGS) { const im = picOf(R); im.style.cssText = 'left:' + ((R.x + OX) / WW * 100) + '%;top:' + ((R.y + OY) / HH * 100) + '%;width:' + (R.w / WW * 100 + .01) + '%;height:' + (R.h / HH * 100 + .01) + '%'; $('rlos').appendChild(im); }
       $('rback').textContent = t('backHome'); $('rrank').textContent = t('rank'); $('rfarm').textContent = t('farmShort'); incShown = -1; nodesSig = ''; lineSig = -1; panX = panY = 0; fit(); refresh(true); },
     /* open the map on a place and pick it (from the helper and the movement overview) */
     show(id, origin) { const n = G.place(id); if (!n) return; this.open(); node = id; spot = null; pick = {}; pickFrom(); if (origin && G.has(origin)) from = origin; fitHold(); panX = root.clientWidth / 2 - (n.x + OX) * scale; panY = root.clientHeight * (root.clientWidth < 860 ? .22 : .5) - (n.y + OY) * scale; move(0, 0); refresh(true); },

@@ -119,7 +119,13 @@
     put(head(t('rank')) + rows.map((r, i) => '<div class="unit' + (r.me ? ' me' : '') + '"><div><b>' + (i + 1) + '. ' + (r.me ? (G.state.name ? esc(G.state.name) : t('you')) : r.who) + '</b><span>' + (r.me ? t('village') : r.town) + (!r.me && G.state.tribe && G.state.tribe.members.includes(r.id) ? ' · ' + t('ally') : '') + '</span></div><b>' + num(r.points) + '</b></div>').join(''));
   }
   function settings() {
-    put(head(t('settings')) + '<div class="menu col"><button data-lang>' + t('lang') + '</button><button data-sound>' + t(window.VillageSound && window.VillageSound.on ? 'soundOn' : 'soundOff') + '</button><button data-go="how">' + t('howTo') + '</button><button data-test>' + t('testBtn') + '</button><button class="danger" data-reset>' + t('reset') + '</button></div><p class="desc more">' + t('saveNote') + '</p>');
+    put(head(t('settings')) + '<div class="menu col"><button data-lang>' + t('lang') + '</button><button data-sound>' + t(window.VillageSound && window.VillageSound.on ? 'soundOn' : 'soundOff') + '</button><button data-go="how">' + t('howTo') + '</button>' + perfRow() + '<button data-test>' + t('testBtn') + '</button><button class="danger" data-reset>' + t('reset') + '</button></div><p class="desc more">' + t('saveNote') + '</p>');
+  }
+  /* Výkon: Automaticky / Plynulost / Krása, and under it what the choice does (and, on Automaticky, what was found here) */
+  function perfRow() {
+    const P = window.VillagePerf; if (!P) return '';
+    const c = P.choice, note = c === 'auto' ? t(P.found === 'smooth' ? 'perfAutoSmooth' : P.found === 'beauty' ? 'perfAutoBeauty' : 'perfAutoWait') : t(c === 'smooth' ? 'perfSmoothSub' : 'perfBeautySub');
+    return '<div class="perfset"><b>' + t('perf') + '</b><div class="seg">' + ['auto', 'smooth', 'beauty'].map(k => '<button class="' + (c === k ? 'on' : '') + '" data-perf="' + k + '">' + t('perf_' + k) + '</button>').join('') + '</div><span>' + note + '</span></div>';
   }
   /* how the game is played, in seven short steps, each with a button that leads to the place it talks about */
   function how() {
@@ -167,6 +173,7 @@
     if (d.donate) { const r = G.donate(d.donate); if (r.ok) { snd('coin'); if (r.up) toast(t('tribeUp', { n: r.level })); } else toast(t(r.why)); V.render(); tribe(); return; }
     if ('leaveTribe' in d) { V.ask(t('leaveAsk'), () => { G.leaveTribe(); V.render(); tribe(); }, { title: t('leaveTribe'), yes: t('leaveTribe'), danger: true }); return; }
   });
+  document.addEventListener('click', e => { const b = e.target.closest('[data-perf]'); if (!b || !window.VillagePerf) return; window.VillagePerf.set(b.dataset.perf); settings(); });
   /* language or sound changed from the settings screen: stay there */
   document.addEventListener('click', e => { if (current === 'settings' && e.target.closest('[data-lang],[data-sound]')) setTimeout(settings, 0); });
 
