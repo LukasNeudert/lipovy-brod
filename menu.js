@@ -9,6 +9,7 @@
   const snd = n => { if (window.VillageSound) window.VillageSound.play(n); };
   const head = (title, back = true) => '<button class="x" data-shut aria-label="close">✕</button>' + (back ? '<button class="back" data-menu aria-label="menu">‹ ' + t('menu') + '</button>' : '') + '<h2>' + title + '</h2>';
   const put = (html, keep) => { const top = $('sheet').scrollTop; $('sheet').innerHTML = html; $('modal').hidden = false; $('sheet').scrollTop = keep ? top : 0; };
+  const memWord = n => n + ' ' + t(n === 1 ? 'members1' : n >= 2 && n <= 4 ? 'members2' : 'membersN');   // 1 člen, 4 členové, 5 členů
   const botName = id => { const b = D.BOTS.find(x => x.id === id); return b ? b.who + ' (' + b.town + ')' : '?'; };
   const ago = at => { const m = Math.max(0, Math.round((Date.now() - at) / 60000)); return m < 1 ? t('justNow') : m < 60 ? m + ' min' : m < 1440 ? Math.floor(m / 60) + ' h' : Math.floor(m / 1440) + ' d'; };
   const gains = g => Object.keys(g || {}).filter(k => g[k] > 0).map(k => '<span>' + icon(k) + num(g[k]) + '</span>').join(' ');
@@ -19,7 +20,7 @@
     const tile = (go, pic, title, sub, badge) => '<button class="mtile" data-go="' + go + '"><img src="' + pic + V.ARTV + '" alt=""><b>' + title + '</b><span>' + sub + '</span>' + (badge ? '<em>' + badge + '</em>' : '') + '</button>';
     const p = G.profile();
     put(head(t('menu'), false) + '<div class="mgrid">' +
-      tile('profile', 'art/ui/m-home.png', t('profile'), t(p.title) + ' · ' + V.ptsWord(p.points), G.feats().filter(f => f.done && !f.claimed).length || '') +
+      tile('profile', 'art/ui/m-home.webp', t('profile'), t(p.title) + ' · ' + V.ptsWord(p.points), G.feats().filter(f => f.done && !f.claimed).length || '') +
       tile('hero', 'art/hero/' + G.heroInfo().cls + '.jpg', t('hero'), t('level') + ' ' + G.heroInfo().lv + (G.heroInfo().pts ? ' · ' + t('ptsFree', { n: G.heroInfo().pts }) : ''), heroBadge() || '') +
       tile('buildings', 'art/tech/r_masonry.jpg', t('buildings'), t('mBuildSub')) +
       tile('army', 'art/units/sword.jpg', t('army'), num(p.army) + ' · ' + t('armyAtt').toLowerCase() + ' ' + num(p.attack)) +
@@ -31,7 +32,7 @@
       tile('log', 'art/units/scout.jpg', t('messages'), t('mLogSub'), unread || '') +
       tile('items', 'art/events/daily.jpg', t('inventory'), items ? t('mItemsN', { n: items }) : t('mItemsSub')) +
       tile('tribe', 'art/units/hcav.jpg', t('tribe'), T ? esc(T.name) + ' · ' + t('level') + ' ' + T.level : t('mTribeSub')) +
-      tile('rank', 'art/ui/m-fort.png', t('rank'), p.rank + '. ' + t('ofN', { n: p.of })) +
+      tile('rank', 'art/ui/m-fort.webp', t('rank'), p.rank + '. ' + t('ofN', { n: p.of })) +
       tile('how', 'art/events/e_pilgrims.jpg', t('howTo'), t('mHowSub')) +
       tile('settings', 'art/tech/r_tools.jpg', t('settings'), t('mSetSub')) + '</div>');
   }
@@ -39,7 +40,7 @@
   /* ---------- profile ---------- */
   function profile() {
     const p = G.profile(), st = p.stats, row = (label, value) => '<div class="stat"><span>' + label + '</span><b>' + value + '</b></div>';
-    put(head(t('profile')) + '<div class="phead"><img src="art/ui/crest.png" alt=""><div><b>' + (p.name ? esc(p.name) : t('noName')) + '</b><span>' + t(p.title) + '</span>' + (G.vip ? '<span class="vbadge" data-vip>' + icon('vip') + t('vip') + ' · ' + V.left(G.vipUntil - Date.now()) + '</span>' : '') + '</div><button class="mini" data-rename>' + t('rename') + '</button></div>' +
+    put(head(t('profile')) + '<div class="phead"><img src="art/ui/crest.webp" alt=""><div><b>' + (p.name ? esc(p.name) : t('noName')) + '</b><span>' + t(p.title) + '</span>' + (G.vip ? '<span class="vbadge" data-vip>' + icon('vip') + t('vip') + ' · ' + V.left(G.vipUntil - Date.now()) + '</span>' : '') + '</div><button class="mini" data-rename>' + t('rename') + '</button></div>' +
       '<div class="stats">' + row(t('pointsL'), num(p.points)) + row(t('rankIn'), p.rank + '. ' + t('ofN', { n: p.of })) + row(t('daysPlayed'), p.days) + row(t('settlements'), p.towns) + row(t('fortsHeld'), p.forts + ' / ' + D.REGION.filter(n => n.kind === 'fort').length) + row(t('research'), p.tech + ' / 60') + '</div>' +
       '<h3><span>' + t('army') + '</span></h3><div class="stats">' + row(t('soldiers'), num(p.army)) + row(t('armyAtt'), num(p.attack)) + row(t('armyDef'), num(p.defence)) + row(t('trainedAll'), num(st.trained || 0)) + '</div>' +
       '<h3><span>' + t('deeds') + '</span></h3><div class="stats">' + row(t('raidsMade'), num(st.raids || 0)) + row(t('raidsWon'), num(st.wins || 0)) + row(t('lootAll'), num(st.loot || 0)) + row(t('defendedAll'), num(st.defended || 0)) + row(t('plunderedAll'), num(st.plundered || 0)) + row(t('builtAll'), num(st.built || 0)) + '</div>' +
@@ -58,7 +59,7 @@
     if (n.kind === 'heroEvent') return [t('ev_' + n.ev), t('evOverD', { b: t('evOverT'), n: n.place, m: n.of, p: num(n.score) }), 'win', 'art/hero/mi-' + n.ev + '.jpg'];
     if (n.kind === 'taken') return [t('takenT'), t('takenD', { who: botName(n.bot), b: esc(n.name) }), 'lose', 'art/units/noble.jpg'];
     if (n.kind === 'ham') return [t('hams'), t('hamFounded', { b: n.name }), 'win', 'art/units/noble.jpg'];
-    if (n.kind === 'siege') return [t('siegeT'), t(n.node) + ' · ' + t(n.win ? 'siegeHeld' : 'siegeLost'), n.win ? 'win' : 'lose', 'art/ui/m-fort.png'];
+    if (n.kind === 'siege') return [t('siegeT'), t(n.node) + ' · ' + t(n.win ? 'siegeHeld' : 'siegeLost'), n.win ? 'win' : 'lose', 'art/ui/m-fort.webp'];
     if (n.kind === 'tribe') return [t('tribe'), n.what === 'gift' ? t('tGift', { who: botName(n.who[0]), n: num(n.n), r: t(n.res).toLowerCase() }) : n.what === 'joined' ? t('tJoined', { who: botName(n.who[0]) }) : t('tFounded', { who: n.who.map(botName).join(', ') }), 'win', 'art/units/hcav.jpg'];
     if (n.scout) return [t('report'), t(n.node) + ' · ' + t('scouted'), 'win', 'art/units/scout.jpg'];
     const bot = D.BOTS.find(b => b.id === n.node);
@@ -75,7 +76,7 @@
     const s = G.state, info = G.tribeInfo(), ids = Object.keys(D.ITEMS), tools = ids.filter(id => !D.ITEMS[id].pack), packs = ids.filter(id => D.ITEMS[id].pack).sort((a, b) => (s.items[b] > 0) - (s.items[a] > 0));   // the packages in hand first
     const pack = id => {   // what it holds right now (it grows with the realm's output), whether it fits here, and its price
       const p = G.packInfo(id), n = p.n;
-      return '<div class="unit irow prow' + (n ? ' have' : '') + '"><img class="uimg sm" src="' + D.ITEMS[id].pic + V.ARTV + '" alt=""><div><b>' + t(id) + ' <em>×' + n + '</em></b><span>' + Object.keys(p.gain).map(k => icon(k) + num(p.gain[k])).join(' ') + ' · ' + t('packHours', { h: Math.round(p.hours * 10) / 10 }) + (p.lost && n ? ' · <i class="bad">' + t('packLost', { n: num(p.lost) }) + '</i>' : '') + '</span></div>' +
+      return '<div class="unit irow prow' + (n ? ' have' : '') + '"><img class="uimg sm" src="' + D.ITEMS[id].pic + V.ARTV + '" alt=""><div><b>' + t(id) + ' <em>×' + n + '</em></b><span>' + Object.keys(p.gain).map(k => icon(k) + num(p.gain[k])).join(' ') + ' · ' + t('packHours', { h: (Math.round(p.hours * 10) / 10).toLocaleString(V.lang === 'cs' ? 'cs-CZ' : 'en-GB') }) + (p.lost && n ? ' · <i class="bad">' + t('packLost', { n: num(p.lost) }) + '</i>' : '') + '</span></div>' +
         '<button class="mini" data-use="' + id + '"' + (n ? '' : ' disabled') + '>' + t('packOpen') + '</button><button class="mini buy' + (G.duc >= p.price ? '' : ' off') + '" data-buy="' + id + '" aria-label="' + t('packBuy') + '">' + V.coin(p.price) + '</button></div>';
     };
     put(head(t('inventory')) + '<p class="desc">' + t('itemsSub') + '</p>' +
@@ -98,7 +99,7 @@
         '<button class="go" data-found-tribe' + (ok ? '' : ' disabled') + '>' + t('foundTribe') + '</button>' + (s.lv.hall < info.needHall ? '<p class="why">' + t('tribeNeed') + '</p>' : '');
     } else {
       const lot = G.tradeLot();
-      html += '<div class="phead"><img src="art/ui/crest.png" alt=""><div><b>' + esc(T.name) + '</b><span>' + t('level') + ' ' + T.level + ' · ' + (T.members.length + 1) + ' ' + t('membersN') + '</span></div></div>' +
+      html += '<div class="phead"><img src="art/ui/crest.webp" alt=""><div><b>' + esc(T.name) + '</b><span>' + t('level') + ' ' + T.level + ' · ' + memWord(T.members.length + 1) + '</span></div></div>' +
         '<div class="stats"><div class="stat"><span>' + t('totem') + '</span><b>' + t('to_' + T.totem) + '</b></div><div class="stat"><span>' + t('tribeBonus') + '</span><b>+' + info.bonus + ' % ' + t('tod_' + T.totem) + '</b></div></div>' +
         (T.level < 10 ? '<h3><span>' + t('treasury') + '</span></h3><div class="prog still"><i style="width:' + Math.min(100, T.xp / info.next * 100) + '%"></i><b>' + num(T.xp) + ' / ' + num(info.next) + '</b></div><p class="desc">' + t('donateSub') + '</p><div class="acts3">' +
           D.RES.map(k => '<button class="mini" data-donate="' + k + '"' + (s.res[k] >= lot ? '' : ' disabled') + '>' + icon(k) + num(lot) + '</button>').join('') + '</div>' : '<p class="verdict win">' + t('tribeMax') + '</p>') +
@@ -106,7 +107,7 @@
         T.members.map(id => { const b = D.BOTS.find(x => x.id === id), bn = G.botNow(id); return '<div class="unit"><div><b>' + b.who + '</b><span>' + b.town + ' · ' + t('hallLv') + ' ' + bn.level + '</span></div><b>' + num(bn.points) + '</b></div>'; }).join('') +
         '<p class="desc more">' + t('tribePerks') + '</p><h3><span>' + t('changeTotem') + '</span></h3>' + totemRow(T.totem, 'data-set-totem') + '<p class="desc">' + t('changeTotemCost') + '</p>';
     }
-    html += '<h3><span>' + t('tribeRank') + '</span></h3>' + info.rank.map((r, i) => '<div class="unit' + (r.me ? ' me' : '') + '"><div><b>' + (i + 1) + '. ' + esc(r.name) + '</b><span>' + r.members + ' ' + t('membersN') + '</span></div><b>' + num(r.points) + '</b></div>').join('');
+    html += '<h3><span>' + t('tribeRank') + '</span></h3>' + info.rank.map((r, i) => '<div class="unit' + (r.me ? ' me' : '') + '"><div><b>' + (i + 1) + '. ' + esc(r.name) + '</b><span>' + memWord(r.members) + '</span></div><b>' + num(r.points) + '</b></div>').join('');
     if (T) html += '<div class="menu"><button class="danger" data-leave-tribe>' + t('leaveTribe') + '</button></div>';
     put(html);
   }

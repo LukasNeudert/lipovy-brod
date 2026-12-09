@@ -2,8 +2,8 @@
 """Double-resolution region map, cut into squares.
 The 4608x3072 map (art/raw/region-huge.jpg) was sharpened in 25 overlapping 1536x1024 windows (x 0..3072 step 768,
 y 0..2048 step 512), each upscaled to 3072x2048:
-  - the 16 windows touching the sea in the west / the mountains in the north: art/raw/up/rg2/r-<x>-<y>.jpg (source art/src/rg2)
-  - the 9 windows of the older, smaller map: art/raw/up/rg/r-<x-1536>-<y-1024>.jpg (source art/src/rg)
+  - the 16 windows touching the sea in the west / the mountains in the north: art/raw/up/rg2/r-<x>-<y>.jpg (source art/raw/src/rg2)
+  - the 9 windows of the older, smaller map: art/raw/up/rg/r-<x-1536>-<y-1024>.jpg (source art/raw/src/rg)
 Each window is colour-matched to its source, the windows are joined along narrow strips, and the result is written as
 1024x1024 squares art/rg/t-<col>-<row>.jpg (the game loads only the ones in view) plus a soft overview art/region-lo.jpg."""
 import os, subprocess, sys
@@ -19,9 +19,9 @@ def piece(x, y):
     fix = 'art/raw/up/rgfix/n-%d-%d.jpg' % (x, y)   # windows repainted later (the horizon band in the north-west) win over the first set
     if os.path.exists(ROOT + '/' + fix):
         w, h, rows = imgtool.load(ROOT + '/' + fix); assert (w, h) == (TW, TH), (x, y, w, h)
-        return match(rows, imgtool.load('%s/art/src/rg2/n-%d-%d.jpg' % (ROOT, x, y))[2])
-    if x >= 1536 and y >= 1024: up, src = 'art/raw/up/rg/r-%d-%d.jpg' % (x - 1536, y - 1024), 'art/src/rg/r-%d-%d.jpg' % (x - 1536, y - 1024)
-    else: up, src = 'art/raw/up/rg2/r-%d-%d.jpg' % (x, y), 'art/src/rg2/r-%d-%d.jpg' % (x, y)
+        return match(rows, imgtool.load('%s/art/raw/src/rg2/n-%d-%d.jpg' % (ROOT, x, y))[2])
+    if x >= 1536 and y >= 1024: up, src = 'art/raw/up/rg/r-%d-%d.jpg' % (x - 1536, y - 1024), 'art/raw/src/rg/r-%d-%d.jpg' % (x - 1536, y - 1024)
+    else: up, src = 'art/raw/up/rg2/r-%d-%d.jpg' % (x, y), 'art/raw/src/rg2/r-%d-%d.jpg' % (x, y)
     w, h, rows = imgtool.load(ROOT + '/' + up)
     assert (w, h) == (TW, TH), (x, y, w, h)
     return match(rows, imgtool.load(ROOT + '/' + src)[2])

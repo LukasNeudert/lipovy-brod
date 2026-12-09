@@ -28,6 +28,7 @@
       w: { wood: { forest: 1.1, field: .1 }, stone: { rock: .6, sand: .15 }, silver: { snow: .9, rock: .15 }, food: { field: .4, water: .7 }, cart: { water: .7, sand: .3, field: .1 }, build: { field: .4, sand: .2 } } },
     sight: 450,                                     // a camp this near one of your settlements is watched from its towers: its garrison is known without scouts
     reach: 20,                                      // "within easy reach" for the founding panel: minutes of infantry on the march
+    farRaid: 3000,                                  // a neighbour of the far lands rides only against settlements this near him (map pixels), unless you plundered him
     farGrow: [.04, .9]                              // camps and strongholds outside the home region: garrison and stock x (1 + a x days^b): x1.9 after a month, x3.3 after three, x5.3 after six
   };
   const LANDS = ['forest', 'rock', 'snow', 'water', 'field', 'sand'], TB = ['wood', 'stone', 'silver', 'food', 'cart', 'build'];
@@ -218,7 +219,9 @@
     const cartSecs = (a, b) => Math.max(30, Math.round(distance(a, b) * PACE * RULE.cartPace / wayBonus(false) / tbx(hams()[a], 'cart') / portCart(a)));   // carts of a village by the water roll faster, and faster still from a small harbour
     const slowest = units => { let f = 0; for (const u of Object.keys(units)) if (units[u] > 0 && D.SPEED[u] > f) f = D.SPEED[u]; return Math.max(.4, f); };
     const walkSecs = (a, b, units) => Math.max(30, Math.round(distance(a, b) * PACE * slowest(units) / wayBonus(false)));
-    const foundFrom = (x, y) => { let best = null, d = 0; for (const p of placesOf()) if (armyOf(p).noble > 0) { const o = posOf(p), q = Math.hypot(o.x - x, o.y - y); if (!best || q < d) { best = p; d = q; } } return best || cur; };
+    /* the settlers leave from the nearest settlement that has a nobleman AND a storehouse big enough to ever hold the price
+       (the price grows with every village; a small village's store soon cannot hold it). If none can, the nearest with a nobleman. */
+    const foundFrom = (x, y) => { const c = hamFoundCost(), need = Math.max(c.wood, c.stone, c.silver); let best = null, d = 0, any = null, da = 0; for (const p of placesOf()) if (armyOf(p).noble > 0) { const o = posOf(p), q = Math.hypot(o.x - x, o.y - y); if (!any || q < da) { any = p; da = q; } if (capOf(p) >= need && (!best || q < d)) { best = p; d = q; } } return best || any || cur; };
     function focus(p) { cur = hasPlace(p) ? p : 'home'; state.res = storeOf(cur); state.army = armyOf(cur); return cur; }
     /* called once after loading (and after a reset): saves from before the split had one stock and one army; both stay in the
        home village (ships go to the harbour, where they are built), other settlements start with a starter stock */
@@ -303,7 +306,7 @@
     const H = () => {
       if (state.hero && state.hero === heroRef) return heroRef;
       const h = state.hero || (state.hero = { cls: 'knight', lv: 1, xp: 0, pts: 0, skills: {}, gear: {}, bag: [], hurtUntil: 0, lead: true, v: 2 });
-      if (!h.skills) h.skills = {}; if (!h.gear) h.gear = {}; if (!Array.isArray(h.bag)) h.bag = [];
+      if (!h.skills) h.skills = {}; if (!h.gear) h.gear = {}; if (!Array.isArray(h.bag)) h.bag = []; if (!Number.isFinite(h.hurtUntil)) h.hurtUntil = 0;
       for (const k of Object.keys(h.skills)) if (!HR.skills[k]) delete h.skills[k];
       for (const k of SKILLS) if (!Number.isFinite(h.skills[k])) h.skills[k] = 0;
       if (h.v !== 2) { for (const k of SKILLS) { h.pts += h.skills[k]; h.skills[k] = 0; } h.v = 2; h.moved = 1; }   // a hero from before the six skills: his points come back to be spent under the new rules
@@ -426,7 +429,7 @@
     function evBots(ev, t) {
       const e = Math.max(0, Math.min(t, ev.end) - ev.start) / 3600000, age = Math.max(0, (ev.start - state.created) / 3600000), P = HR.power, B = EV.bots, out = [];
       D.BOTS.forEach((b, i) => {
-        if (gone(b.id)) return;
+        if (gone(b.id) || b.far) return;   // the lords of the far lands keep to themselves: the table stays the home valley's
         const r1 = rnd01(ev.k, i + 1), r2 = rnd01(ev.k + 101, i + 1), r3 = rnd01(ev.k + 202, i + 1);
         const lv = Math.max(1, Math.min(HR.max, Math.round((b.base * B.lv[0] + b.rate * B.lv[1] * Math.sqrt(age)) * (.8 + .4 * r1))));
         const power = P.base + P.level * lv + P.gear * Math.min(24, Math.round(lv / 4)) + P.skill * (lv - 1), tries = Math.floor((B.tries[0] + (B.tries[1] - B.tries[0]) * r2) * e + r3);
@@ -510,13 +513,16 @@
     const raidLead = (b, p) => { const o = posOf(p); return Math.min(30, Math.max(8, Math.hypot(b.x - o.x, b.y - o.y) * PACE * 3 / 60)) * 60000; };
     /* Which settlement the raid due at `at` goes for. Decided once, when the raiders set out, and remembered: the richest, the
        weakest and the nearest settlements draw them most. With it is decided whether a nobleman rides along (RULE.take). */
+    const inReach = (b, p) => { const o = posOf(p); return Math.hypot(b.x - o.x, b.y - o.y) <= RULE.farRaid; };
+    const rides = (b, m, at = now()) => !b.far || m.revenge || m.press || placesOf().some(p => p !== 'home' && inReach(b, p) && at - foundedAt(p) > RULE.calm);   // far neighbours leave a realm that is not near them alone (the home village is never their goal unless you plundered them; a new settlement is left in peace for its first hours)
     function raidTarget(b, m, at) {
       if (m.tgtAt === at && hasPlace(m.tgt)) return m.tgt;
       const T = RULE.take, tk = state.take && state.take.until > at && hams()[state.take.ham] ? state.take : null;
       let best = 'home', noble = false;
       if (tk && tk.bot === b.id) { best = tk.ham; noble = true; }   // he is already working on that village
       else {
-        const list = placesOf().filter(p => p === 'home' || at - foundedAt(p) > RULE.calm);
+        const calm = placesOf().filter(p => p === 'home' || at - foundedAt(p) > RULE.calm), nearHim = b.far ? calm.filter(p => p !== 'home' && inReach(b, p)) : calm, list = nearHim.length ? nearHim : calm;   // a far neighbour goes for what lies near him (in revenge: anywhere)
+        if (b.far && list.length === 1) best = list[0];
         if (list.length > 1) {
           const rich = list.map(p => Math.max(0, D.RES.reduce((x, k) => x + Math.max(0, storeOf(p)[k] - hiddenOf(p)), 0))), def = list.map(p => defenceAt(p)), rm = Math.max(1, ...rich), dm = Math.max(1, ...def);
           const w = list.map((p, i) => { const o = posOf(p); return (.25 + rich[i] / rm) * (1.25 - def[i] / dm) / (1 + Math.hypot(b.x - o.x, b.y - o.y) / 1500); });
@@ -547,7 +553,8 @@
         if (gone(b.id)) continue;
         const m = mem(b.id), seed = D.BOTS.indexOf(b), revenge = !!m.revenge, press = !!m.press;
         if (b.mood !== 'att' && !revenge && !press) continue;   // raiders by nature, anyone you plundered, or one who is after a village
-        if (!m.nextAttack) m.nextAttack = state.created + (2.5 + seed * .9) * 3600000;
+        if (!rides(b, m)) { m.nextAttack = 0; continue; }   // nothing of yours near him: he does not even plan a ride (the plan starts when you come near)
+        if (!m.nextAttack) m.nextAttack = b.far ? time + (3 + seed % 5) * 3600000 : state.created + (2.5 + seed * .9) * 3600000;   // a far neighbour notices you a few hours after you settle near him
         if (m.nextAttack > time) continue;
         const at = m.nextAttack, skip = () => { if (state.take && state.take.bot === b.id) state.take = null; m.tgtAt = 0; };
         m.nextAttack = Math.max(at, time - 3600000) + (6 + (seed * 7 % 5)) * 3600000;
@@ -747,7 +754,7 @@
           m.left.noble--; bm.loy = loy; bm.loyAt = m.arriveAt; r.noble = { drop, loy };
           if (loy <= 0 && hamCount() < hamMax()) {
             const bot = botById(m.node);
-            hams()[bot.id] = { id: bot.id, x: bot.x, y: bot.y, land: D.HAM.lands[D.BOTS.indexOf(bot) % 3], name: bot.town, won: true, job: null, at: m.arriveAt,
+            hams()[bot.id] = { id: bot.id, x: bot.x, y: bot.y, land: bot.land || D.HAM.lands[D.BOTS.indexOf(bot) % 3], name: bot.town, won: true, job: null, at: m.arriveAt,
               slots: [{ b: 'hhouses', lv: 2 }, { b: 'hfarm', lv: 2 }, { b: 'hstore', lv: 1 }].concat(Array(D.HAM.slots - 3).fill(null)) };
             if (state.tribe) state.tribe.members = state.tribe.members.filter(x => x !== bot.id);
             for (const f of FORTS) if (mem(f.id).lostTo === bot.id) mem(f.id).lostTo = null;
@@ -811,7 +818,7 @@
     /* ---- attacks on the way to you: a neighbour's raid is seen coming some minutes ahead (the farther he lives, the sooner) ---- */
     function incoming(time = now()) {
       const out = []; let last = state.lastRaidAt || 0;
-      const due = D.BOTS.filter(b => { const m = state.region.nodes[b.id]; return m && m.nextAttack && m.nextAttack - 30 * 60000 <= time && !gone(b.id) && (b.mood === 'att' || m.revenge || m.press); }).sort((x, y) => state.region.nodes[x.id].nextAttack - state.region.nodes[y.id].nextAttack);
+      const due = D.BOTS.filter(b => { const m = state.region.nodes[b.id]; return m && m.nextAttack && m.nextAttack - 30 * 60000 <= time && !gone(b.id) && (b.mood === 'att' || m.revenge || m.press) && rides(b, m); }).sort((x, y) => state.region.nodes[x.id].nextAttack - state.region.nodes[y.id].nextAttack);
       for (const b of due) {
         const m = state.region.nodes[b.id], at = m.nextAttack;
         if (ally(b.id) || at < (state.truceUntil || 0) || state.lv.hall < 2 || options.demo) continue;
@@ -994,7 +1001,14 @@
     }
     const addItem = (id, n = 1) => { state.items[id] = (state.items[id] || 0) + n; };
     /* everything worth remembering goes to the screen (news) and into the log the player can re-read */
-    const tell = r => { r.at = r.at || now(); if (news.length < 200) news.push(r); state.log.unshift(JSON.parse(JSON.stringify(r))); if (state.log.length > 60) state.log.length = 60; };
+    /* The messages keep the last 60 reports. Lost helper parties are reports too, and with hundreds of parties out they
+       would push everything else (a conquest, a defence, a mission) out within minutes: only the last 12 of them are kept. */
+    const tell = r => {
+      r.at = r.at || now(); if (news.length < 200) news.push(r);
+      const L = state.log; L.unshift(JSON.parse(JSON.stringify(r)));
+      if (r.quiet) { let q = 0; for (let i = 0; i < L.length; i++) if (L[i].quiet && ++q > 12) { L.splice(i, 1); i--; } }
+      if (L.length > 60) L.length = 60;
+    };
     const give = (gain, p = cur) => { const cap = capOf(p) * 1.5, R = storeOf(p); for (const k of Object.keys(gain)) R[k] = Math.max(R[k], Math.min(cap, R[k] + gain[k])); };   // gifts and rewards go to the settlement being looked at
     const lackOf = (R, c, n = 1) => { const need = {}; for (const k of Object.keys(c)) if (R[k] < c[k] * n) need[k] = Math.ceil(c[k] * n - R[k]); return need; };
     /* ---- carts and soldiers between settlements ---- */
@@ -1281,12 +1295,12 @@
 
     const started = now(), gap = started - state.at, total = () => { const r = { wood: 0, stone: 0, silver: 0 }; for (const p in state.stores) for (const k of D.RES) r[k] += state.stores[p][k] || 0; return r; }, before = total(), peopleBefore = state.people;
     const finishedAway = sync(started);
-    if (gap > 60000) away = { ms: Math.min(gap, OFFLINE_MAX), gained: (after => Object.fromEntries(D.RES.map(k => [k, Math.floor(after[k] - before[k])])))(total()), people: Math.floor(state.people - peopleBefore), finished: finishedAway };
+    if (gap > 60000) away = { gap, ms: Math.min(gap, OFFLINE_MAX), gained: (after => Object.fromEntries(D.RES.map(k => [k, Math.floor(after[k] - before[k])])))(total()), people: Math.floor(state.people - peopleBefore), finished: finishedAway };
     save();
 
     const api = {
       get state() { return state; },
-      get away() { const a = away; away = null; return a; },
+      get away() { const a = away; away = null; if (a) a.farm = api.farmSummary(Math.min(a.gap, 3 * 86400000)); return a; },   // with what the helper's parties did meanwhile
       sync(time) { const r = rev, f = sync(time); if (f.length || rev !== r) save(); return f; },
       save: flush, get rev() { return rev; }, status, effects, cost, secs, tier, check, taskInfo, tasksInfo, questInfo, claimable, planned, unlocked, maxLevel, powerOf, soldiers, tradeRate, homeDefence, forecast, campNow, travelSecs, botNow, ranking, myPoints,
       /* what the player knows about a place. The stock of a camp is never told: only what scouts or a returning party saw (`seen`, while fresh) */
@@ -1568,9 +1582,9 @@
         sync();
         const c = api.canFoundHam(x, y); if (!c.ok) return c;
         if (!D.HAM.lands.includes(land)) return { ok: false, why: 'pickSome' };
-        const cost = hamFoundCost(), R = storeOf(c.from); for (const k of Object.keys(cost)) R[k] -= cost[k];
+        const cost = hamFoundCost(), R = storeOf(c.from), secs = api.foundSecs(x, y); for (const k of Object.keys(cost)) R[k] -= cost[k];   // the way is measured before the nobleman leaves: afterwards another settlement would be "the nearest with a nobleman"
         armyOf(c.from).noble--;
-        const tr = { x: Math.round(x), y: Math.round(y), land, from: c.from, startAt: now(), arriveAt: now() + api.foundSecs(x, y) * 1000 }; if (shares) tr.tb = terrain(shares);   // the land's bonuses are fixed now
+        const tr = { x: Math.round(x), y: Math.round(y), land, from: c.from, startAt: now(), arriveAt: now() + secs * 1000 }; if (shares) tr.tb = terrain(shares);   // the land's bonuses are fixed now
         trips().push(tr); rev++;
         save(); return { ok: true };
       },
@@ -1959,14 +1973,14 @@
         shifts().push(x); rev++; mark('shift'); save(); return c;
       },
       support(p, at) {
-        const t = now(), out = [];
+        const t = now(), out = [], hit = new Set(incoming().filter(x => x.kind === 'raid').map(x => x.target));   // a settlement that waits for an attack itself is offered, never ticked
         for (const q of placesOf()) {
           if (q === p) continue;
           const A = armyOf(q), units = {}; let n = 0;
           for (const u of UKEYS) if (A[u] > 0 && !D.UNITS[u].ship && !D.UNITS[u].noble && u !== 'ram') { units[u] = A[u]; n += A[u]; }
           if (!n) continue;
           const secs = walkSecs(q, p, units);
-          out.push({ from: q, units, men: n, secs, arriveAt: t + secs * 1000, before: t + secs * 1000 <= at, dist: Math.round(distance(q, p)) });
+          out.push({ from: q, units, men: n, secs, arriveAt: t + secs * 1000, before: t + secs * 1000 <= at, dist: Math.round(distance(q, p)), hit: hit.has(q) });
         }
         return out.sort((x, y) => x.arriveAt - y.arriveAt);
       },

@@ -2,9 +2,9 @@
 """Corner regions of the world map: 2880 x 1536 map pixels each, painted to continue TWO neighbours at once (one beside, one above
 or below). The method is the one of tools/strip.py, with the known land on three quarters of the draft:
   ctx      a 1920x1024 sheet at 1/3 scale: three quarters are cut from the neighbours, the fourth (where the new land goes) is plain
-           grey -> art/src/NAME/ctx.jpg, plus art/src/NAME/mask.png (transparent over the grey quarter). An image model paints the grey
-           quarter (art/src/NAME/coarse.jpg) and sharpens the sheet to 3840x2048 (art/raw/NAME/a.jpg)
-  windows  the new quarter of a.jpg plus 192 px of each neighbour as 9 windows of 768x512 -> art/src/NAME/w/; each is sharpened three
+           grey -> art/raw/src/NAME/ctx.jpg, plus art/raw/src/NAME/mask.png (transparent over the grey quarter). An image model paints the grey
+           quarter (art/raw/src/NAME/coarse.jpg) and sharpens the sheet to 3840x2048 (art/raw/NAME/a.jpg)
+  windows  the new quarter of a.jpg plus 192 px of each neighbour as 9 windows of 768x512 -> art/raw/src/NAME/w/; each is sharpened three
            times to 2304x1536 -> art/raw/NAME/up/
   build    joins the windows, writes art/NAME/t/t-<col>-<row>.jpg (6 x 3 squares, the last column 640 wide) and art/NAME/lo.jpg
            (1440x768), and fades both neighbours' nearest 288 map pixels into the new painting (originals kept in art/raw/NAME/home/)
@@ -43,7 +43,7 @@ CFG = {
 }
 NAME, CMD = sys.argv[1], sys.argv[2]
 C = CFG[NAME]; LEFT, TOP = C['at'][1] == 'L', C['at'][0] == 'T'        # the new land is on the left / at the top of the sheet
-RAW, SRC, OUT = '%s/art/raw/%s' % (ROOT, NAME), '%s/art/src/%s' % (ROOT, NAME), '%s/art/%s' % (ROOT, NAME)
+RAW, SRC, OUT = '%s/art/raw/%s' % (ROOT, NAME), '%s/art/raw/src/%s' % (ROOT, NAME), '%s/art/%s' % (ROOT, NAME)
 SW, SH, K, F, SQ, M = 768, 512, 3, 192, 1024, 192
 XS = tuple((0 if LEFT else 1728) + d for d in (0, 672, 1344)); YS = tuple((0 if TOP else 832) + d for d in (0, 352, 704))
 X0, Y0, TW, TH = XS[0], YS[0], SW * K, SH * K

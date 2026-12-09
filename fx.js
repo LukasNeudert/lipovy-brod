@@ -178,7 +178,7 @@
     if (!kind) return;
     const route = kind.sea ? pick(SEA) : kind.cart ? MAIN : pick(ROUTES), len = lengths(route), total = len[len.length - 1];
     const el = document.createElement('img');
-    el.src = 'art/people/' + kind.src + '.png'; el.alt = ''; el.draggable = false;
+    el.src = 'art/people/' + kind.src + '.webp'; el.alt = ''; el.draggable = false;
     el.style.width = (kind.size / W * 100) + '%';
     folkEl.appendChild(el);
     walkers.push({ route, len, total, d: anywhere ? rnd(0, total) : 0, back: Math.random() < .5, v: (kind.sea ? rnd(9, 15) : kind.cart ? rnd(17, 22) : rnd(10, 15)) * (kind.sea || kind.cart ? 1 : kind.size / 36), kind, el, ph: rnd(0, 6), side: kind.sea ? rnd(-14, 14) : rnd(-3, 3) });
@@ -235,7 +235,7 @@
   }
 
   /* ----- "+3 wood" rising from buildings that produce something ----- */
-  const icons = {}; for (const k of ['wood', 'stone', 'silver']) { icons[k] = new Image(); icons[k].src = 'art/ui/' + k + '.png'; }
+  const icons = {}; for (const k of ['wood', 'stone', 'silver']) { icons[k] = new Image(); icons[k].src = 'art/ui/' + k + '.webp'; }
   const makers = { sawmill: 'wood', quarry: 'stone', mine: 'silver', ptrade: 'silver' }, due = {}, pops = [];
   function yields(dt) {
     for (const id of Object.keys(makers)) {

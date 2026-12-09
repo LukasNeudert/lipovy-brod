@@ -150,7 +150,7 @@
   }
   /* what must change on the screen by itself: he came back, a mission ended, stamina returned, the board was dealt anew */
   const sign = () => { const h = G.heroInfo(), now = Date.now(); return [G.rev, h.what, h.lv, h.xp, h.pts, h.bag.length, G.duc, tab === 'ev' ? G.eventHero().stamina.n + ':' + G.eventHero().k : '', tab === 'mis' ? G.missionInfo().until : '', h.until > now].join('|'); };
-  setInterval(() => { if (isOpen() && sign() !== sig) draw(true); else if (!$('modal') || $('modal').hidden) next(); }, 700);
+  setInterval(() => { if (isOpen() && queue.length) report(queue.shift()); else if (isOpen() && sign() !== sig) draw(true); else if (!$('modal') || $('modal').hidden) next(); }, 700);   // whoever is watching the hero's own screen gets his news at once, not after closing it
   function open(which) { if (which) tab = which; looks = false; moving = false; draw(); }
 
   /* ---------- sheets: a new level, a mission's report, an event's result (shown one after another) ---------- */

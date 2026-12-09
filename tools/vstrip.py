@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """New regions of the world map to the south or north of a neighbour: 4608 x 1536 map pixels each (two of them make a land as tall as
 the home region). The steps mirror tools/strip.py, turned by a quarter:
-  ctx      the neighbour's nearest 1536 map rows at 1/3 scale -> art/src/NAME/ctx.jpg (1536x512); an image model extends it to twice the
-           height (art/src/NAME/coarse.jpg, 1536x1024; the new land is the lower half for a southern region, the upper half for a
+  ctx      the neighbour's nearest 1536 map rows at 1/3 scale -> art/raw/src/NAME/ctx.jpg (1536x512); an image model extends it to twice the
+           height (art/raw/src/NAME/coarse.jpg, 1536x1024; the new land is the lower half for a southern region, the upper half for a
            northern one) and sharpens that to 3072x2048 (art/raw/NAME/a.jpg)
-  windows  the new half of a.jpg plus a 192 px strip of the neighbour, as 15 windows of 768x512 -> art/src/NAME/w/w-<x>-<y>.jpg; each is
+  windows  the new half of a.jpg plus a 192 px strip of the neighbour, as 15 windows of 768x512 -> art/raw/src/NAME/w/w-<x>-<y>.jpg; each is
            sharpened three times to 2304x1536 -> art/raw/NAME/up/
   build    joins the windows, writes the squares art/NAME/t/t-<col>-<row>.jpg (9 x 3 of 1024 px) and the overview art/NAME/lo.jpg
            (2304x768), and fades the neighbour's nearest 288 map rows into the new painting (originals kept in art/raw/NAME/home/)
@@ -23,7 +23,7 @@ CFG = {
 }
 NAME, CMD = sys.argv[1], sys.argv[2]
 C = CFG[NAME]; SOUTH = C['side'] == 'S'
-RAW, SRC, OUT = '%s/art/raw/%s' % (ROOT, NAME), '%s/art/src/%s' % (ROOT, NAME), '%s/art/%s' % (ROOT, NAME)
+RAW, SRC, OUT = '%s/art/raw/%s' % (ROOT, NAME), '%s/art/raw/src/%s' % (ROOT, NAME), '%s/art/%s' % (ROOT, NAME)
 SW, SH, K, F, SQ = 768, 512, 3, 192, 1024
 XS, YS = (0, 576, 1152, 1728, 2304), ((832, 1184, 1536) if SOUTH else (0, 352, 704))
 Y0 = YS[0]; TW, TH = SW * K, SH * K

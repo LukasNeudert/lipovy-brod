@@ -48,17 +48,20 @@
   function drawMove() {
     const all = G.settlements(), a = all.find(p => p.id === st.from), b = all.find(p => p.id === st.to), now = Date.now();
     if (!a || !b) { $('modal').hidden = true; mode = null; return; }
-    const h = G.heroInfo(), heroOk = h.at === a.id && h.fit && !h.away, units = movable(a.army);
+    /* ships can be moved too, but only to the harbour or to a village on the coast (the engine's rule, asked with one ship) */
+    const ships = Object.keys(D.UNITS).filter(u => D.UNITS[u].ship && a.army[u] > 0), sea = ships.length > 0 && G.shiftCheck(a.id, b.id, { [ships[0]]: 1 }).ok;
+    const h = G.heroInfo(), heroOk = h.at === a.id && h.fit && !h.away, units = movable(a.army).concat(sea ? ships : []);
+    if (!sea) for (const u of ships) delete st.units[u];
     if (!heroOk) st.hero = false;
     let n = 0; for (const u of Object.keys(st.units)) { st.units[u] = Math.max(0, Math.min(a.army[u] || 0, Math.floor(st.units[u] || 0))); n += st.units[u]; }
     const c = n || st.hero ? G.shiftCheck(a.id, b.id, st.units, st.hero) : null;
     let html = head(t('moveArmy')) + '<div class="rlsel"><label>' + t('fromL') + sel('from', all, a.id, p => V.pname(p.id) + ' · ' + num(p.men)) + '</label><label>' + t('toL') + sel('to', all.filter(p => p.id !== a.id), b.id, p => V.pname(p.id) + ' · ' + t('dist', { n: num(Math.round(G.distance(a.id, p.id))) })) + '</label></div>';
     if (units.length) html += '<div class="acts2"><button class="mini" data-rl="all:1">' + t('pickAll') + '</button><button class="mini" data-rl="all:0">' + t('pickNone') + '</button></div>';
-    for (const u of units) html += '<div class="unit">' + uim(u) + '<div><b>' + t('u_' + u) + '</b><span>' + t('def') + ' ' + D.UNITS[u].dInf + '/' + D.UNITS[u].dCav + '</span></div>' +
+    for (const u of units) html += '<div class="unit">' + uim(u) + '<div><b>' + t('u_' + u) + '</b><span>' + (D.UNITS[u].ship ? t('kindShip') : t('def') + ' ' + D.UNITS[u].dInf + '/' + D.UNITS[u].dCav) + '</span></div>' +
       '<button class="step" data-rl="ustep:' + u + ':-5">−</button><input class="cnt" type="number" inputmode="numeric" min="0" max="' + a.army[u] + '" value="' + (st.units[u] || 0) + '" data-rlu="' + u + '"><button class="step" data-rl="ustep:' + u + ':5">+</button><small>/ ' + num(a.army[u]) + '</small></div>';
     if (!units.length) html += '<p class="why">' + t('noArmyHere') + '</p>';
     if (heroOk) html += '<button class="mini wide herob' + (st.hero ? ' on' : '') + '" data-rl="hero"><img src="art/hero/' + h.cls + '.jpg' + V.ARTV + '" alt="">' + t(st.hero ? 'heroGoOn' : 'heroGoOff') + '</button>';
-    if (Object.keys(D.UNITS).some(u => D.UNITS[u].ship && a.army[u] > 0)) html += '<p class="desc">' + t('shipsNote') + '</p>';
+    if (ships.length && !sea) html += '<p class="desc">' + t('shipsNote') + '</p>';
     html += (c && c.ok ? way(a.id, b.id, c.secs, now) : '') + '<button class="go" data-rl="shift"' + (c && c.ok ? '' : ' disabled') + '>' + t('moveArmy') + '</button>' + (c && !c.ok ? '<p class="why">' + t(c.why, c) + '</p>' : '');
     put(html);
   }
@@ -70,12 +73,12 @@
     let html = head(t('helpT', { b: V.pname(x.target) })) + '<p class="desc">' + (bot ? bot.who + ' (' + bot.town + ') · ' : '') + t('helpSub') + ' <b data-until="' + x.at + '">' + clock(x.at - now) + '</b> · ' + t('defNow') + ' <b>' + num(G.defenceAt(x.target)) + '</b></p>', any = 0;
     if (!rows.length) html += '<p class="why">' + t('helpNone') + '</p>';
     for (const r of rows) {
-      if (!st.pick[r.from]) st.pick[r.from] = r.before ? Object.assign({}, r.units) : {};   // those who make it in time are ticked; the late ones are offered, not chosen
+      if (!st.pick[r.from]) st.pick[r.from] = r.before && !r.hit ? Object.assign({}, r.units) : {};   // those who make it in time are ticked; the late ones are offered, not chosen
       const p = st.pick[r.from]; let n = 0;
       for (const u of Object.keys(p)) { p[u] = Math.max(0, Math.min(r.units[u] || 0, Math.floor(p[u] || 0))); n += p[u]; }
       const secs = n ? G.travel(r.from, x.target, p) : r.secs, at = now + secs * 1000, ok = at <= x.at;
       any += n;
-      html += '<div class="help' + (ok ? '' : ' late') + '"><div class="hh"><b>' + V.pname(r.from) + '</b><span>' + t('dist', { n: num(r.dist) }) + ' · ' + dur(secs) + ' · ' + t('arrives', { t: hhmm(at) }) + '</span><em>' + t(ok ? 'helpBefore' : 'helpLate') + '</em></div><div class="hu">' +
+      html += '<div class="help' + (ok ? '' : ' late') + '"><div class="hh"><b>' + V.pname(r.from) + '</b><span>' + t('dist', { n: num(r.dist) }) + ' · ' + dur(secs) + ' · ' + t('arrives', { t: hhmm(at) }) + (r.hit ? ' · <b class="bad">' + t('helpHit') + '</b>' : '') + '</span><em>' + t(ok ? 'helpBefore' : 'helpLate') + '</em></div><div class="hu">' +
         Object.keys(r.units).map(u => '<label>' + uim(u) + '<input class="cnt" type="number" inputmode="numeric" min="0" max="' + r.units[u] + '" value="' + (p[u] || 0) + '" data-rlh="' + r.from + ':' + u + '"><small>/ ' + num(r.units[u]) + '</small></label>').join('') +
         '</div><div class="hq"><button class="chipb" data-rl="hall:' + r.from + ':1">' + t('pickAll') + '</button><button class="chipb" data-rl="hall:' + r.from + ':0">' + t('pickNone') + '</button></div></div>';
     }
@@ -86,7 +89,7 @@
   function drawBring() {
     const now = Date.now(), plan = G.fetchPlan(st.to, st.need);
     let html = head(t('bringT')) + '<p class="desc">' + V.pname(st.to) + ' · ' + t('missing') + ' ' + resLine(st.need) + '</p>';
-    for (const r of plan.list) html += '<div class="unit"><img class="uimg sm" src="art/ui/m-caravan.png' + V.ARTV + '" alt=""><div><b>' + V.pname(r.from) + '</b><span>' + resLine(r.res) + '</span></div><div class="mwhen"><b>' + hhmm(now + r.secs * 1000) + '</b><span>' + dur(r.secs) + '</span></div></div>';
+    for (const r of plan.list) html += '<div class="unit"><img class="uimg sm" src="art/ui/m-caravan.webp' + V.ARTV + '" alt=""><div><b>' + V.pname(r.from) + '</b><span>' + resLine(r.res) + '</span></div><div class="mwhen"><b>' + hhmm(now + r.secs * 1000) + '</b><span>' + dur(r.secs) + '</span></div></div>';
     if (!plan.list.length) html += '<p class="why">' + t('bringNone') + '</p>';
     else if (!plan.covered) html += '<p class="why">' + t('bringPart') + ' ' + resLine(plan.left) + '</p>';
     st.plan = plan.list;

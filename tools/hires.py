@@ -3,7 +3,7 @@
   - joins the four overlapping landscape tiles (ground-0/768/1536/2048.jpg, 2048x2048 each) into art/base.jpg (6144x2048),
     cross-fading where they overlap so no seam shows
   - writes every upscaled building art/raw/up/<name>.jpg to art/b/<name>.jpg (its mask and position stay the same)
-Every upscaled picture is first colour-matched to its original (art/src tile or art/raw/b1x crop), because the
+Every upscaled picture is first colour-matched to its original (art/raw/src tile or art/raw/b1x crop), because the
 upscaler tends to brighten things and a brighter patch would show against its surroundings.
 Usage: python3 tools/hires.py [ground] [buildings]"""
 import os, sys
@@ -48,7 +48,7 @@ def join(prefix, height):
     for s in (0, 768, 1536, 2048):
         w, h, rows = imgtool.load('%s/%s-%d.jpg' % (UP, prefix, s))
         assert (w, h) == (2048, height), (prefix, s, w, h)
-        tiles.append((s * 2, match(rows, imgtool.load('%s/art/src/%s-%d.jpg' % (ROOT, prefix, s))[2])))
+        tiles.append((s * 2, match(rows, imgtool.load('%s/art/raw/src/%s-%d.jpg' % (ROOT, prefix, s))[2])))
     out = []
     FEATHER = 96   # a wide blend doubled the trees, so tiles meet along a narrow strip in the middle of their overlap
     for y in range(height):

@@ -22,12 +22,12 @@
   /* what the land gives a small village: icons with percentages (long: with words) */
   const TBI = { wood: 'wood', stone: 'stone', silver: 'silver', food: 'food', cart: 'speed', build: 'hammer' };
   const tbHtml = (tb, long) => !tb ? '' : Object.keys(TBI).filter(k => tb[k]).map(k => '<span class="tb' + (tb[k] < 0 ? ' bad' : '') + '" title="' + t('tb_' + k) + '">' + icon(TBI[k]) + (tb[k] > 0 ? '+' : '−') + Math.abs(Math.round(tb[k] * 100)) + ' %' + (long ? ' ' + t('tb_' + k) : '') + '</span>').join('') +
-    (tb.coast ? '<span class="tb" title="' + t('tbCoastT') + '"><img class="ic" src="art/ui/m-ship.png" alt="">' + (long ? t('tbCoast') : '') + '</span>' : '');
+    (tb.coast ? '<span class="tb" title="' + t('tbCoastT') + '"><img class="ic" src="art/ui/m-ship.webp" alt="">' + (long ? t('tbCoast') : '') + '</span>' : '');
   const lackText = c => c.why === 'lacking' && c.need ? t('lackOf') + ' ' + Object.keys(c.need).map(k => icon(k) + num(c.need[k])).join(' ') : t(c.why, c);   // which resource is short, and by how much
   const $ = id => document.getElementById(id);
   let lang = G.state.lang || ((navigator.language || 'en').toLowerCase().startsWith('cs') ? 'cs' : 'en');
   let open = null, toastTimer = 0, sig = '', scale = 1, zoom = innerHeight > innerWidth ? 1 : window.TOWN !== 'home' ? 1.15 : 1.5, panX = 0,   /* a phone held upright already sees the map large */ panY = 0, drag = null;
-  const ARTV = '?v=106', touches = new Map();   // ARTV: bump when pictures change so browsers fetch the new ones
+  const ARTV = '?v=117', touches = new Map();   // ARTV: bump when pictures change so browsers fetch the new ones
   let lastBuildings = '';
   let viewed = false;
   const shown = {};   // which picture each plot showed last time, so only a newly finished building fades in
@@ -38,7 +38,7 @@
   const num = n => Math.floor(n).toLocaleString(lang === 'cs' ? 'cs-CZ' : 'en-US');
   /* short form for the top bar: 2 400 116 -> 2,4 M */
   const short = n => n >= 1e6 ? (n / 1e6).toLocaleString(lang === 'cs' ? 'cs-CZ' : 'en-US', { maximumFractionDigits: n >= 1e7 ? 1 : 2 }) + ' M' : n >= (innerWidth < 520 ? 1e4 : 1e5) ? Math.floor(n / 1000).toLocaleString(lang === 'cs' ? 'cs-CZ' : 'en-US') + ' k' : num(n);
-  const icon = (name, cls = '') => '<img class="ic ' + cls + '" src="art/ui/' + name + '.png" alt="">';
+  const icon = (name, cls = '') => '<img class="ic ' + cls + '" src="art/ui/' + name + '.webp" alt="">';
   function clock(ms) {
     const s = Math.max(0, Math.ceil(ms / 1000)), h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60);
     return (h ? h + ':' + String(m).padStart(2, '0') : String(m).padStart(2, '0')) + ':' + String(s % 60).padStart(2, '0');
@@ -48,7 +48,8 @@
   function dur(secs) {
     if (secs < 60) return secs + ' s';
     if (secs < 3600) return Math.floor(secs / 60) + ' min' + (secs % 60 ? ' ' + secs % 60 + ' s' : '');
-    return Math.floor(secs / 3600) + ' h ' + Math.round(secs % 3600 / 60) + ' min';
+    const m = Math.round(secs / 60);   // whole minutes first: 2 h 59 min 40 s is "3 h", never "2 h 60 min"
+    return m >= 1440 * 3 ? Math.floor(m / 1440) + ' d ' + Math.floor(m % 1440 / 60) + ' h' : Math.floor(m / 60) + ' h' + (m % 60 ? ' ' + m % 60 + ' min' : '');
   }
   /* "12 min ago"; elements carrying data-ago keep themselves up to date (see tick) */
   const ago = at => { const m = Math.max(0, Math.floor((Date.now() - at) / 60000)); return m < 1 ? t('justNow') : t('agoT', { t: m < 60 ? m + ' min' : m < 1440 ? Math.floor(m / 60) + ' h ' + (m % 60 ? m % 60 + ' min' : '') : Math.floor(m / 1440) + ' d' }); };
@@ -455,11 +456,26 @@
     $('modal').hidden = false; render();
     if (window.VillageRegion) window.VillageRegion.refresh();
   }
-  function awayBox(a) {
-    const gains = D.RES.filter(k => a.gained[k] > 0).map(k => '<span>' + icon(k) + '+' + num(a.gained[k]) + '</span>').join('') + (a.people > 0 ? '<span>' + icon('people') + '+' + a.people + '</span>' : '');
-    if (!gains && !a.finished.length) return;
-    $('sheet').innerHTML = '<h2>' + t('away') + '</h2><p class="desc">' + t('awaySub', { t: dur(Math.round(a.ms / 60000) * 60) }) + '</p><div class="cost gains">' + gains + '</div>' +
-      a.finished.map(f => '<p class="desc">' + t('done', { b: t(f.id), l: t('level') + ' ' + f.level }) + (f.xp ? ' · ' + t('xpPlus', { n: num(f.xp) }) : '') + '</p>').join('') + '<button class="go" data-shut>' + t('ok') + '</button>';
+  /* "While you were away": one sheet that says truthfully what happened, instead of a pile of report sheets one over another.
+     `list` = the news of the catching-up (reports stay in Messages; the hero's own sheets follow after this one is closed). */
+  function awayBox(a, list = []) {
+    const gains = D.RES.filter(k => a.gained[k] > 0).map(k => '<span>' + icon(k) + '+' + short(a.gained[k]) + '</span>').join('') + (a.people > 0 ? '<span>' + icon('people') + '+' + a.people + '</span>' : '');
+    const lines = [], line = (cls, text) => lines.push('<p class="aline ' + cls + '">' + text + '</p>'), names = l => [...new Set(l.map(n => esc(n.name || (n.place && n.place !== 'home' ? pname(n.place) : t('village')))))].join(', ');
+    const def = list.filter(n => n.kind === 'defence' || n.kind === 'siege'), held = def.filter(n => n.win), lost = def.filter(n => !n.win), taken = list.filter(n => n.kind === 'taken');
+    const mine = list.filter(n => n.kind === 'raid' && !n.quiet), beaten = list.filter(n => n.kind === 'raid' && n.quiet).length, mis = list.filter(n => n.kind === 'mission'), f = a.farm || { n: 0 };
+    for (const n of taken) line('bad', t('awTaken', { b: esc(n.name || '?') }));
+    if (lost.length) line('bad', t('awLost', { n: lost.length, b: names(lost) }));
+    if (held.length) line('good', t('awHeld', { n: held.length, b: names(held) }));
+    if (f.n) line('', t('awFarm', { n: num(f.n), w: short(f.wood + f.stone + f.silver) }) + (f.d ? ' · ' + t('awFell', { n: num(f.d) }) : '') + (beaten ? ' · ' + t('awBeaten', { n: beaten }) : ''));
+    if (mine.length) line('', t('awRaids', { n: mine.length, w: mine.filter(n => n.win).length }));
+    for (const n of mis) line(n.win ? 'good' : '', t(n.win ? 'awMisWin' : 'awMisFail', { b: t('mi_' + n.type) }));
+    for (const n of list) if (n.kind === 'ham') line('good', t('hamFounded', { b: esc(n.name) })); else if (n.kind === 'raid' && n.conquered) line('good', t('awConq', { b: esc((D.BOTS.find(b => b.id === n.node) || {}).town || '?') }));
+    if (!gains && !a.finished.length && !lines.length) return;
+    const long = a.gap > a.ms + 60000;   // the settlements work at most so long without their lord: say both times
+    $('sheet').innerHTML = '<h2>' + t('away') + '</h2><p class="desc">' + (long ? t('awaySubLong', { g: dur(Math.round(a.gap / 60000) * 60), t: dur(Math.round(a.ms / 60000) * 60) }) : t('awaySub', { t: dur(Math.round(a.ms / 60000) * 60) })) + '</p>' +
+      (gains ? '<p class="desc alabel">' + t('awNet') + '</p><div class="cost gains">' + gains + '</div>' : '') + lines.join('') +
+      (a.finished.length ? '<h3><span>' + t('awBuilt') + '</span></h3>' + a.finished.slice(0, 8).map(f => '<p class="desc">' + t('done', { b: t(f.id), l: t('level') + ' ' + f.level }) + (f.xp ? ' · ' + t('xpPlus', { n: num(f.xp) }) : '') + '</p>').join('') + (a.finished.length > 8 ? '<p class="desc">+ ' + (a.finished.length - 8) + '</p>' : '') : '') +
+      (def.length + mine.length + taken.length + beaten ? '<button class="mini wide" data-go="log">' + t('awLog') + '</button>' : '') + '<button class="go" data-shut>' + t('ok') + '</button>';
     $('modal').hidden = false;
   }
 
@@ -472,10 +488,11 @@
   function nav() {
     const M = window.VillageMenu, h = G.heroInfo(), hb = M ? M.heroBadge() : 0, mb = M ? M.badge() : 0;
     const b = (attr, pic, label, n, alarm) => '<button ' + attr + '><img src="' + pic + ARTV + '" alt=""><b>' + label + '</b>' + (n ? '<em class="' + (alarm ? 'alarm' : '') + '">' + n + '</em>' : '') + '</button>';
-    const html = b('data-region', 'art/ui/m-fort.png', t('navMap'), incN, true) + b('data-farm', 'art/units/lcav.jpg', t('navFarm'), 0) + b('data-realm', 'art/events/estate.jpg', t('pan'), incN, true) +
-      b('data-go="hero"', 'art/hero/' + h.cls + '.jpg', t('hero'), hb) + b('data-menu', 'art/ui/crest.png', t('menu'), mb);
+    const html = b('data-region', 'art/ui/m-fort.webp', t('navMap'), incN, true) + b('data-farm', 'art/nav/raid.jpg', t('navFarm'), 0) + b('data-realm', 'art/nav/estate.jpg', t('pan'), incN, true) +
+      b('data-go="hero"', 'art/nav/' + h.cls + '.jpg', t('hero'), hb) + b('data-menu', 'art/ui/crest.webp', t('menu'), mb);
     if (html !== navSig) { navSig = html; $('nav').innerHTML = html; }
   }
+  let beatN = 0, beatNode = null, beatTold = 0;
   function tick() {
     if (document.hidden) return;
     const finished = G.sync();
@@ -494,7 +511,9 @@
       if (n.kind === 'tribe') { if (window.VillageMenu) toast(window.VillageMenu.line(n)); snd('coin'); continue; }   // tribe news is a short note, not a full report
       reportBox(n); snd(n.kind === 'defence' || n.kind === 'siege' || n.kind === 'taken' ? 'horn' : 'drum');
     }
-    if (beaten) { toast(beaten === 1 ? t('farmBeat1', { b: t(beatenAt) }) : t('farmBeatN', { n: beaten })); snd('horn'); }
+    /* with hundreds of helper parties out a defeat comes every few seconds: they are counted and told at most twice a minute */
+    if (beaten) { beatN += beaten; beatNode = beatenAt; }
+    if (beatN && Date.now() - beatTold > 30000) { toast(beatN === 1 ? t('farmBeat1', { b: t(beatNode) }) : t('farmBeatN', { n: beatN })); snd('horn'); beatN = 0; beatTold = Date.now(); }
     const inc = G.incoming();   // an attack seen coming: say it once, and keep a red mark on the map button while it lasts
     for (const x of inc) { const key = x.bot + ':' + x.at; if (!warned.has(key)) { warned.add(key); if (x.at - Date.now() > 5000) { const b = D.BOTS.find(y => y.id === x.bot); toast(t(x.noble ? 'incToastN' : x.kind === 'raid' && many() ? 'incToastAt' : 'incToast', { who: b.who, t: clock(x.at - Date.now()), b: x.kind === 'raid' ? pname(x.target) : '' })); snd('horn'); } } }
     if (inc.length !== incN) { incN = inc.length; render(); }
@@ -535,6 +554,7 @@
     if (drag && drag.moved > 6) return;
     const el = e.target.closest('[data-open],[data-close],[data-up],[data-shut],[data-lang],[data-reset],[data-rec],[data-region],[data-trade],[data-daily],[data-event],[data-study],[data-sound],[data-qstep],[data-qmax],[data-army],[data-welcome],[data-unit],[data-farm],[data-moves],[data-realm],[data-tasks],[data-test],#task,#townBtn,#eventBtn');
     if (!el) { if (e.target === $('modal')) $('modal').hidden = true; return; }
+    if (open && ['region', 'farm', 'moves', 'realm'].some(k => k in el.dataset)) { open = null; render(); }   // a building's panel left open must not stay on top of the map or the lists
     if ('test' in el.dataset) { drawTest(); return; }
     if (el.id === 'eventBtn') { eventBox(); return; }
     if ('welcome' in el.dataset) { G.welcomed(); $('modal').hidden = true; return; }
@@ -580,6 +600,11 @@
   function goTown(town) { G.save(); const q = new URLSearchParams(location.search); if (town === 'home') q.delete('town'); else q.set('town', town); q.delete('view'); location.href = location.pathname + (q.toString() ? '?' + q : ''); }
   window.VillageGame = { G, t, num, icon, clock, dur, toast, render, goTown, costRow, TOWN, uimg, unitChips, ARTV, drawList, drawArmy, welcomeBox, reportBox, ago, agoEl, unitStats, short, snd, pname, esc, many, bringBtn, lackText, tbHtml, ducWord, coin, ducWhy, rewardHtml, stepLabel, stepGo, goStep, finBtn, queueHtml, left, ask, taskCard, ptsWord, featName, get lang() { return lang; } };   // shared with region.js
   fit(); render();
-  const a = G.away; if (a) awayBox(a);
+  /* Coming back: what happened meanwhile is told on one sheet. The news of the catching-up are taken at once (so the loop
+     below does not open a report sheet for each), the sheet itself waits until every script is in (the hero's sheets queue
+     behind it). Dukáty, finished marches of carts and the like are not repeated: they are in the numbers. */
+  const a = G.away;
+  if (a) { const list = G.news(); for (let i = 0; i < 12; i++) { a.finished.push(...G.sync()); const more = G.news(); if (!more.length) break; list.push(...more); }   // neighbours' raids that fell due meanwhile are played one round a pass: play them all before telling
+    const show = () => { for (const n of list) if ((n.kind === 'heroUp' || n.kind === 'mission' || n.kind === 'heroEvent') && window.VillageHero) window.VillageHero.news(n); awayBox(a, list); }; if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', show); else show(); }
   setInterval(tick, 500);
 })();

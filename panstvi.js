@@ -16,14 +16,14 @@
   const sumRes = g => D.RES.reduce((a, k) => a + (g[k] || 0), 0);
   const until = at => '<i data-until="' + at + '"></i>';
   const mins = h => dur(Math.max(60, Math.round(h * 60) * 60));
-  const pic = p => 'art/ui/' + (p.kind === 'ham' ? 'm-ham' + (p.stage || 1) : 'm-home') + '.png' + V.ARTV;
+  const pic = p => 'art/ui/' + (p.kind === 'ham' ? 'm-ham' + (p.stage || 1) : 'm-home') + '.webp' + V.ARTV;
   /* write a block only when its text changed; freshly written clocks are filled at once */
   const fill = el => { const now = Date.now(); el.querySelectorAll('[data-until]').forEach(e => { e.textContent = clock(Number(e.dataset.until) - now); }); };
   const set = (el, html) => { if (el._h === html) return false; el._h = html; el.innerHTML = html; fill(el); return true; };
 
   const root = document.createElement('div');
   root.id = 'pan'; root.hidden = true;
-  root.innerHTML = '<div class="pbox"><header class="phd"><img src="art/events/estate.jpg' + V.ARTV + '" alt=""><div><h2 id="ptitle"></h2><p id="psum"></p></div><button class="x" data-pclose aria-label="close">✕</button></header>' +
+  root.innerHTML = '<div class="pbox"><header class="phd"><img src="art/nav/estate.jpg' + V.ARTV + '" alt=""><div><h2 id="ptitle"></h2><p id="psum"></p></div><button class="x" data-pclose aria-label="close">✕</button></header>' +
     '<div id="palarm" hidden></div><div id="pscroll"><section id="pneed"></section><div class="otabs" id="ptabs"></div><div id="pbar"></div><div id="pbulk"></div>' +
     '<div id="pbody"><div id="plist"></div><aside id="pside"></aside></div><div id="ptime" hidden></div></div></div>';
   document.body.appendChild(root);
@@ -33,7 +33,7 @@
   const live = new Map();   // settlement id -> its row in the page
   const narrow = () => root.clientWidth < 900;
   const many = () => rows.length > 1;
-  const dirOf = p => { if (p.kind === 'home') return t('pHomeHint'); const a = Math.atan2(p.y - D.HOME.y, p.x - D.HOME.x), i = (Math.round(a / (Math.PI / 4)) + 10) % 8; return t('dir' + i) + ' ' + t('dist', { n: num(Math.round(Math.hypot(p.x - D.HOME.x, p.y - D.HOME.y))) }); };
+  const dirOf = p => { if (p.kind === 'home') return t('pHomeHint'); const a = Math.atan2(p.y - D.HOME.y, p.x - D.HOME.x), i = (Math.round(a / (Math.PI / 4)) + 12) % 8;   /* east is 0 rad and the map's y grows southwards: +4 turns it to W, NW, N ... */ return t('dir' + i) + ' ' + t('dist', { n: num(Math.round(Math.hypot(p.x - D.HOME.x, p.y - D.HOME.y))) }); };
   const typeOf = p => p.kind === 'home' ? t('pHome') + ' · ' + t('level') + ' ' + p.level : p.kind === 'town' ? t('pTown') + ' · ' + t('level') + ' ' + p.level : t('pHam') + ' ' + p.level + '/' + D.HAM.slots + ' · ' + dirOf(p);
 
   /* ---------- the state of one settlement: the most pressing thing about it and the one action that answers it ---------- */
@@ -112,7 +112,7 @@
     const all = needs(); cards = all.slice(0, 3);
     let html = '<h3><span>' + t('pNeed') + (all.length > 3 ? ' · ' + t('pNeedOf', { n: 3, m: all.length }) : '') + '</span></h3>';
     if (!cards.length) html += '<p class="pcalm">' + t('pCalm') + '</p>';
-    else html += '<div class="pcards">' + cards.map((c, i) => '<div class="pcard ' + c.cls + '"><img src="' + (c.img || 'art/ui/' + c.pic + '.png') + V.ARTV + '" alt=""><div><b>' + c.title + '</b><span>' + c.a + '</span><span>' + c.b + '</span></div><button class="mini" data-pneed="' + i + '">' + c.label + '</button></div>').join('') + '</div>';
+    else html += '<div class="pcards">' + cards.map((c, i) => '<div class="pcard ' + c.cls + '"><img src="' + (c.img || 'art/ui/' + c.pic + '.webp') + V.ARTV + '" alt=""><div><b>' + c.title + '</b><span>' + c.a + '</span><span>' + c.b + '</span></div><button class="mini" data-pneed="' + i + '">' + c.label + '</button></div>').join('') + '</div>';
     set($('pneed'), html);
     const inc = G.incoming(), first = inc[0], el = $('palarm');   // the warning stays whatever is filtered or scrolled
     el.hidden = !first;
@@ -213,21 +213,21 @@
     if (evRev === G.rev && evMin === min) return evList;
     evRev = G.rev; evMin = min;
     const s = G.state, ev = [], add = (at, cls, img, text, sub, places) => { if (at > now - 1000) ev.push({ at, cls, img, text, sub: sub || '', places: places || [] }); }, P = V.pname;
-    for (const x of G.incoming()) { const b = BOT.get(x.bot); add(x.at, 'bad', 'ui/m-army.png', t('pe_hit') + ': ' + (b ? b.who : '?') + ' → ' + (x.kind === 'raid' ? P(x.target) : t(x.target)), t(x.kind === 'siege' ? 'incSiege' : x.noble ? 'incNoble' : x.revenge ? 'incRevenge' : 'incRaid'), [x.target]); }
-    for (const h of G.hauls()) { if (!h.done) add(h.arriveAt, 'cart', 'ui/m-caravan.png', t('pe_haul') + ': ' + P(h.from) + ' → ' + P(h.to), res3(h.res), [h.from, h.to]); add(h.backAt, 'dim', 'ui/m-caravan.png', t('pe_back') + ': ' + P(h.from), t('cartsN', { n: h.carts }), [h.from]); }
-    for (const x of G.shifts()) add(x.arriveAt, 'troop', 'ui/m-army.png', t('pe_shift') + ': ' + P(x.from) + ' → ' + P(x.to), chips(x.units, 6) + (x.hero ? ' ' + t('hero') : ''), [x.from, x.to]);
+    for (const x of G.incoming()) { const b = BOT.get(x.bot); add(x.at, 'bad', 'ui/m-army.webp', t('pe_hit') + ': ' + (b ? b.who : '?') + ' → ' + (x.kind === 'raid' ? P(x.target) : t(x.target)), t(x.kind === 'siege' ? 'incSiege' : x.noble ? 'incNoble' : x.revenge ? 'incRevenge' : 'incRaid'), [x.target]); }
+    for (const h of G.hauls()) { if (!h.done) add(h.arriveAt, 'cart', 'ui/m-caravan.webp', t('pe_haul') + ': ' + P(h.from) + ' → ' + P(h.to), res3(h.res), [h.from, h.to]); add(h.backAt, 'dim', 'ui/m-caravan.webp', t('pe_back') + ': ' + P(h.from), t('cartsN', { n: h.carts }), [h.from]); }
+    for (const x of G.shifts()) add(x.arriveAt, 'troop', 'ui/m-army.webp', t('pe_shift') + ': ' + P(x.from) + ' → ' + P(x.to), chips(x.units, 6) + (x.hero ? ' ' + t('hero') : ''), [x.from, x.to]);
     const ms = s.region.marches, name = id => BOT.has(id) ? BOT.get(id).town : t(id);
     if (ms.length <= 12) for (const m of ms) { const o = m.from || 'home'; if (m.left) add(m.backAt, 'back', 'units/lcav.jpg', t('pe_home') + ': ' + name(m.node) + ' → ' + P(o), m.result && m.result.loot ? res3(m.result.loot) : '', [o]); else add(m.arriveAt, 'out', 'units/axe.jpg', t(m.kind === 'scout' ? 'pe_scout' : 'pe_raid') + ': ' + P(o) + ' → ' + name(m.node), chips(m.sent, 5), [o]); }
     else {   // many parties: one line per target and direction, as in the movement overview
       const g = new Map();
       for (const m of ms) { const back = !!m.left, key = (back ? '<' : '>') + m.node, at = back ? m.backAt : m.arriveAt, o = m.from || 'home'; let x = g.get(key); if (!x) g.set(key, x = { back, node: m.node, at, n: 0, loot: { wood: 0, stone: 0, silver: 0 }, men: 0, from: new Set() }); x.n++; x.from.add(o); if (at < x.at) x.at = at; if (back && m.result && m.result.loot) for (const k in m.result.loot) x.loot[k] += m.result.loot[k]; const u = m.left || m.sent; for (const k in u) x.men += u[k]; }
-      for (const x of g.values()) add(x.at, x.back ? 'back' : 'out', x.back ? 'units/lcav.jpg' : 'units/axe.jpg', t(x.back ? 'pe_home' : 'pe_raid') + ': ' + name(x.node) + (x.n > 1 ? ' <em class="mx">' + x.n + '×</em>' : ''), (x.back ? res3(x.loot) : '⚔ ' + num(x.men)) + (x.n > 1 ? ' · ' + t(x.back ? 'mvFirstBack' : 'mvFirstHit') : ''), [...x.from]);
+      for (const x of g.values()) add(x.at, x.back ? 'back' : 'out', x.back ? 'units/lcav.jpg' : 'units/axe.jpg', t(x.back ? 'pe_home' : 'pe_raid') + (x.n > 1 ? ' <em class="mx">' + x.n + '×</em>' : '') + ': ' + name(x.node), (x.back ? res3(x.loot) : '⚔ ' + num(x.men)) + (x.n > 1 ? ' · ' + t(x.back ? 'mvFirstBack' : 'mvFirstHit') : ''), [...x.from]);
     }
     for (const p of rows) {
-      if (p.job) add(p.job.endAt, 'build', 'ui/hammer.png', t('pe_built') + ': ' + t(p.job.id) + ' ' + p.job.to, P(p.id), [p.id]);
+      if (p.job) add(p.job.endAt, 'build', 'ui/hammer.webp', t('pe_built') + ': ' + t(p.job.id) + ' ' + p.job.to, P(p.id), [p.id]);
       if (p.train.n) add(p.train.end, 'build', 'units/spear.jpg', t('pe_train', { n: p.train.n }), P(p.id), [p.id]);
     }
-    for (const tr of G.hamInfo().trips) add(tr.arriveAt, 'build', 'ui/m-trip.png', t('pe_trip'), tr.from ? P(tr.from) : '', [tr.from || 'home']);
+    for (const tr of G.hamInfo().trips) add(tr.arriveAt, 'build', 'ui/m-trip.webp', t('pe_trip'), tr.from ? P(tr.from) : '', [tr.from || 'home']);
     if (s.study) add(s.study.endAt, 'build', 'tech/' + s.study.id + '.jpg', t('pe_study') + ': ' + t(s.study.id) + ' ' + s.study.to, P('home'), ['home']);
     return evList = ev.sort((a, b) => a.at - b.at);
   }
@@ -270,7 +270,7 @@
       const plan = G.surplusPlan(sur.to, sur.keep), now = Date.now();
       let html = head(t('pbSur')) + '<p class="desc">' + t('pbSurHow') + '</p><div class="rlsel"><label>' + t('toL') + '<select class="fsel wide" data-pbto>' + rows.map(p => '<option value="' + p.id + '"' + (p.id === sur.to ? ' selected' : '') + '>' + V.pname(p.id) + ' · ' + t('roomLeft') + ' ' + V.short(D.RES.reduce((x, k) => x + Math.max(0, p.cap - p.res[k] - p.coming[k]), 0)) + '</option>').join('') + '</select></label>' +
         '<label>' + t('pbKeep') + '<select class="fsel wide" data-pbkeep>' + [.25, .5, .75, .9].map(v => '<option value="' + v + '"' + (v === sur.keep ? ' selected' : '') + '>' + t('pbKeepN', { n: Math.round(v * 100) }) + '</option>').join('') + '</select></label></div>';
-      html += plan.list.length ? plan.list.map(r => '<div class="unit"><img class="uimg sm" src="art/ui/m-caravan.png' + V.ARTV + '" alt=""><div><b>' + V.pname(r.from) + '</b><span>' + res3(r.res) + '</span></div><div class="mwhen"><b>' + hhmm(now + r.secs * 1000).slice(0, 5) + '</b><span>' + dur(r.secs) + '</span></div></div>').join('') : '<p class="why">' + t('pbSurNone') + '</p>';
+      html += plan.list.length ? plan.list.map(r => '<div class="unit"><img class="uimg sm" src="art/ui/m-caravan.webp' + V.ARTV + '" alt=""><div><b>' + V.pname(r.from) + '</b><span>' + res3(r.res) + '</span></div><div class="mwhen"><b>' + new Date(now + r.secs * 1000).toLocaleTimeString(V.lang === 'cs' ? 'cs-CZ' : 'en-GB', { hour: '2-digit', minute: '2-digit' }) + '</b><span>' + dur(r.secs) + '</span></div></div>').join('') : '<p class="why">' + t('pbSurNone') + '</p>';
       put(html + '<button class="go" data-pbgo="sur"' + (plan.total ? '' : ' disabled') + '>' + t('pbSurGo', { n: num(plan.total) }) + '</button>');
     } else {
       const from = rows.filter(p => p.men > 0), fi = G.farmInfo((from[0] || rows[0]).id), pi = G.partyInfo();
@@ -288,7 +288,7 @@
     else if ('pbfarm' in d) { done(); if (window.VillageRaids) window.VillageRaids.farm(); }
     else if (d.pbgo === 'rec') { const r = G.recruitAll(true); toast(r.ok ? t('pbRecDone', { n: r.men, m: r.places }) : t('pbRecNone')); if (r.ok) V.snd('drum'); done(); }
     else if (d.pbgo === 'sur') { let n = 0, sum = 0; for (const r of G.surplusPlan(sur.to, sur.keep).list) { const x = G.haul(r.from, sur.to, r.res); if (x.ok) { n++; sum += r.sum; } } toast(n ? t('pbSurDone', { n: num(sum), m: n }) : t('pbSurNone')); if (n) V.snd('build'); done(); }
-    else if (d.pbgo) { const k = d.pbgo.slice(4); let sent = 0, places = 0, stop = null; for (const p of rows) { if (!p.men) continue; const r = G.farmSendAll(k, null, false, p.id); if (r.sent) { sent += r.sent; places++; } else if (r.stop && !stop) stop = r.stop; } toast(sent ? t('pbRaidDone', { n: sent, m: places }) : stop ? t(stop.why, stop) : t('farmNone')); if (sent) V.snd('drum'); done(); }
+    else if (d.pbgo) { const k = d.pbgo.slice(4); let sent = 0, places = 0, stop = null, full = 0; for (const p of rows) { if (!p.men) continue; const r = G.farmSendAll(k, null, false, p.id); if (r.sent) { sent += r.sent; places++; } else if (r.stop && !stop) stop = r.stop; full += r.strong + r.busy; } toast(sent ? t('pbRaidDone', { n: sent, m: places }) : full ? t('pbRaidFull', { k }) : stop ? t(stop.why, stop) : t('farmNone'));   /* nothing left to go for is said as such, not as one village's shortage */ if (sent) V.snd('drum'); done(); }
   });
   document.addEventListener('change', e => {
     const d = e.target.dataset; if (!sheet || !d || !e.target.closest('#sheet')) return;

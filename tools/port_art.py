@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The harbour's pictures. Like build_art.py, for the second settlement (one 1536x1024 scene, five stages per building):
   cut    - cut every art/raw/port/<building>-<stage>.jpg out of the empty bay (art/raw/port/base.jpg): writes the
-           normal-resolution crop art/src/port/b/<name>.jpg (the source for upscaling), the outline art/port/b/<name>-m.png
+           normal-resolution crop art/raw/src/port/b/<name>.jpg (the source for upscaling), the outline art/port/b/<name>-m.png
            and art/port/boxes.js (window.PortArt)
   install - colour-match the upscaled crops art/raw/port/up/<name>.jpg to their sources and write art/port/b/<name>.jpg
             (a crop without an upscale is installed as it is); also installs the landscape (art/port/base.jpg, base-1x.jpg)
@@ -16,7 +16,7 @@ TOWNS = {'port': ('PortArt', ['phall', 'pdock', 'phouses', 'pware', 'ptrade', 'p
          'delta': ('DeltaArt', ['dhall', 'dfish', 'dsmoke', 'dhouses', 'dreed', 'dsalt', 'dferry'])}
 TOWN = sys.argv[1] if len(sys.argv) > 1 and sys.argv[1] in TOWNS else 'port'
 VAR, NAMES = TOWNS[TOWN]
-RAW, OUT, SRC = ROOT + '/art/raw/' + TOWN, ROOT + '/art/%s/b' % TOWN, ROOT + '/art/src/%s/b' % TOWN
+RAW, OUT, SRC = ROOT + '/art/raw/' + TOWN, ROOT + '/art/%s/b' % TOWN, ROOT + '/art/raw/src/%s/b' % TOWN
 OUT1 = ROOT + '/art/%s/b1' % TOWN
 cmd = [a for a in sys.argv[1:] if a not in TOWNS]
 SHAPES = RAW + '/shapes.json'

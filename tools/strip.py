@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """New regions of the world map, each a newly painted land that continues its neighbour to the east or west (2880 x 3072 map pixels).
 How one is made (NAME = e2, w1, ...):
-  ctx      cut the neighbour's nearest 2880 map pixels at 1/3 scale -> art/src/NAME/ctx.jpg (960x1024); an image model then extends it
-           to twice the width (art/src/NAME/coarse.jpg, 1920x1024; the new land is the right half for an eastern region, the left half
+  ctx      cut the neighbour's nearest 2880 map pixels at 1/3 scale -> art/raw/src/NAME/ctx.jpg (960x1024); an image model then extends it
+           to twice the width (art/raw/src/NAME/coarse.jpg, 1920x1024; the new land is the right half for an eastern region, the left half
            for a western one) and sharpens that to 3840x2048 (art/raw/NAME/a.jpg)
-  windows  cut the new half of a.jpg plus a 192 px strip of the neighbour into 15 windows of 768x512 -> art/src/NAME/w/w-<x>-<y>.jpg;
+  windows  cut the new half of a.jpg plus a 192 px strip of the neighbour into 15 windows of 768x512 -> art/raw/src/NAME/w/w-<x>-<y>.jpg;
            each is sharpened three times to 2304x1536 -> art/raw/NAME/up/w-<x>-<y>.jpg
   build    colour-match the windows to their sources, join them along soft strips, write the squares art/NAME/t/t-<col>-<row>.jpg
            (1024 px, the last column 640) and the overview art/NAME/lo.jpg, and fade the neighbour's last 288 map pixels into the new
@@ -27,7 +27,7 @@ CFG = {
 }
 NAME, CMD = sys.argv[1], sys.argv[2]
 C = CFG[NAME]; EAST = C['side'] == 'E'
-RAW, SRC, OUT = '%s/art/raw/%s' % (ROOT, NAME), '%s/art/src/%s' % (ROOT, NAME), '%s/art/%s' % (ROOT, NAME)
+RAW, SRC, OUT = '%s/art/raw/%s' % (ROOT, NAME), '%s/art/raw/src/%s' % (ROOT, NAME), '%s/art/%s' % (ROOT, NAME)
 SW, SH, K, F, SQ = 768, 512, 3, 192, 1024
 XS, YS = ((1728, 2400, 3072) if EAST else (0, 672, 1344)), (0, 384, 768, 1152, 1536)
 X0 = XS[0]; TW, TH = SW * K, SH * K

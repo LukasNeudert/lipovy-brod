@@ -24,7 +24,7 @@
   function ducats() {
     cur = 'duc';
     const log = G.ducLog(), on = G.vip;
-    put(head(t('duc')) + '<div class="dbal"><img src="art/ui/ducat.png' + V.ARTV + '" alt=""><b>' + num(G.duc) + '</b></div><p class="desc">' + t('ducSub') + '</p>' +
+    put(head(t('duc')) + '<div class="dbal"><img src="art/ui/ducat.webp' + V.ARTV + '" alt=""><b>' + num(G.duc) + '</b></div><p class="desc">' + t('ducSub') + '</p>' +
       '<button class="vcard' + (on ? ' on' : '') + '" data-vip><img src="art/items/vip-card.jpg' + V.ARTV + '" alt=""><div><b>' + t('vip') + '</b><span>' + (on ? t('vipOn') + ' ' + V.left(G.vipUntil - Date.now()) : t('vipOff')) + '</span></div><em>›</em></button>' +
       '<div class="acts2"><button class="mini" data-go="items">' + t('packs') + '</button><button class="mini" data-tasks>' + t('tasksT') + '</button></div>' +
       '<h3><span>' + t('ducHow') + '</span></h3><p class="desc left">' + t('ducHowL') + '</p><h3><span>' + t('ducUse') + '</span></h3><p class="desc left">' + t('ducUseL') + '</p>' +
@@ -41,10 +41,10 @@
       '<div class="vbuy">' + Object.keys(i.prices).map(d => '<button class="mini' + (G.duc >= i.prices[d] ? '' : ' off') + '" data-vipbuy="' + d + '"><b>' + t('vipD' + d) + '</b><span>' + V.coin(i.prices[d]) + '</span></button>').join('') + '</div>' +
       '<p class="desc">' + t('ducBal') + ' ' + V.coin(G.duc) + ' · <a data-duc>' + t('ducLog') + '</a></p>' +
       '<h3><span>' + t('vipPerks') + '</span></h3>' +
-      perk('art/ui/wood.png', t('vp_prod', { p: i.pct }), how + ': ' + t('vp_prodN', { w: num(i.prod.wood), s: num(i.prod.stone), g: num(i.prod.silver) })) +
+      perk('art/ui/wood.webp', t('vp_prod', { p: i.pct }), how + ': ' + t('vp_prodN', { w: num(i.prod.wood), s: num(i.prod.stone), g: num(i.prod.silver) })) +
       perk('art/units/lcav.jpg', t('vp_auto'), t('vp_autoN', { n: a.reach }), i.on ? (a.on ? t('vp_autoOn', { n: a.n }) : t('vp_autoOff')) : '') +
-      perk('art/ui/hammer.png', t('vp_queue'), t('vp_queueN', { a: i.queue.a, b: i.queue.b })) +
-      perk('art/ui/carry.png', t('vp_cart'), t('vp_cartN', { a: num(i.cart.vip), b: num(i.cart.now), n: num(i.cart.all) })) +
+      perk('art/ui/hammer.webp', t('vp_queue'), t('vp_queueN', { a: i.queue.a, b: i.queue.b })) +
+      perk('art/ui/carry.webp', t('vp_cart'), t('vp_cartN', { a: num(i.cart.vip), b: num(i.cart.now), n: num(i.cart.all) })) +
       perk('art/units/axe.jpg', t('vp_tpl'), t('vp_tplN')) +
       (i.on ? '<button class="mini wide" data-farm>' + t('farmH') + '</button>' : ''));
   }
@@ -97,7 +97,11 @@
     const d = el.dataset;
     if ('duc' in d) { ducats(); return; }
     if ('vip' in d) { vip(); return; }
-    if (d.vipbuy) { const r = G.buyVip(Number(d.vipbuy)); if (say(r)) { toast(t('vipBought', { n: t('vipD' + d.vipbuy) })); V.snd('done'); } all(); if (window.VillageRaids && window.VillageRaids.open) window.VillageRaids.refresh(); vip(); return; }
+    if (d.vipbuy) {   /* a week or a month costs a player's savings: one stray tap must not spend them (a single day goes at once) */
+      const days = Number(d.vipbuy), price = G.vipInfo().prices[days], buy = () => { const r = G.buyVip(days); if (say(r)) { toast(t('vipBought', { n: t('vipD' + d.vipbuy) })); V.snd('done'); } all(); if (window.VillageRaids && window.VillageRaids.open) window.VillageRaids.refresh(); vip(); };
+      if (days > 1 && G.duc >= price) V.ask(t('vipAsk', { n: t('vipD' + d.vipbuy), p: V.ducWord(price) }), buy, { title: t('vip') }); else buy();
+      return;
+    }
     if (d.ttab) { tasks(d.ttab); return; }
     if (d.tclaim) { const r = G.claim(d.tclaim); if (r.ok) { toast(got(r)); V.snd('coin'); } all(); tasks(null, true); return; }
     if (d.tgo) { const c = G.tasksInfo().find(x => x.id === d.tgo); if (c && c.step) V.goStep(c.step); return; }

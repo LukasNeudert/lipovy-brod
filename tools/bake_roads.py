@@ -49,6 +49,6 @@ for name, base, off, lo, hi in PARTS:
 land = [bytes(r) for r in land]
 imgtool.save(RAW + '/map1x.jpg', W, H, land, 95)
 for x in (0, 768, 1536, 2048):
-    imgtool.save('%s/art/src/ground-%d.jpg' % (ROOT, x), 1024, 1024, [r[x * 3:(x + 1024) * 3] for r in land[NORTH:]], 95)
-imgtool.save(ROOT + '/art/src/westN.jpg', 1536, 1024, [r[:1536 * 3] for r in land[256:1280]], 95)
+    imgtool.save('%s/art/raw/src/ground-%d.jpg' % (ROOT, x), 1024, 1024, [r[x * 3:(x + 1024) * 3] for r in land[NORTH:]], 95)
+imgtool.save(ROOT + '/art/raw/src/westN.jpg', 1536, 1024, [r[:1536 * 3] for r in land[256:1280]], 95)
 print('rewrote map1x.jpg, ground tiles and westN.jpg')

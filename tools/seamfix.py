@@ -13,7 +13,8 @@ Four kinds of picture are sent to the model, all cut from the squares (art/<regi
   spots    hand-placed boxes (SPOTS) for what the three above leave behind.
 Things that must survive (painted forts, towers, ruins that game places stand on) are listed in KEEP: opaque in the mask, never pasted.
   list                    all jobs: id, world box, size
-  prepare GROUP|ID ...    write art/src/seam/<ID><tag>.jpg and <ID><tag>-m.png (transparent = to be repainted). Push them, then one
+  prepare GROUP|ID ...    write art/raw/src/seam/<ID><tag>.jpg and <ID><tag>-m.png (transparent = to be repainted). Publish them (art/raw is not in
+                          the repository any more: copy what a call needs to a tracked art/ref/ folder, push, and remove it afterwards), then one
                           image call per job (reference = the picture, mask = its mask, size = its own size, quality high, PROMPT / PROMPT_FIX)
   fetch ID URL            download a result -> art/raw/seam/out/<ID>.jpg
   apply GROUP|ID ...      paste the repainted part of each result (24 px soft at its borders, colours first shifted so the untouched
@@ -29,7 +30,7 @@ import os, shutil, subprocess, sys, tempfile
 sys.path.insert(0, os.path.dirname(__file__))
 import imgtool
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-SRC, RAW = ROOT + '/art/src/seam', ROOT + '/art/raw/seam'
+SRC, RAW = ROOT + '/art/raw/src/seam', ROOT + '/art/raw/seam'
 PROMPT = ("This is part of a hand-painted fantasy map seen from above. Inside the masked band the painting is blurred and shows faint "
           "double 'ghost' images, as if two versions lay over each other. Repaint ONLY the masked band as one clean, crisp painting in "
           "exactly the same style, scale, colours and light, so that the terrain on both sides of the band runs through it seamlessly: "

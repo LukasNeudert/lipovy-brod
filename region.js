@@ -43,7 +43,7 @@
   const $ = id => document.getElementById(id);
   const pos = (x, y) => 'left:' + ((x + OX) / WW * 100) + '%;top:' + ((y + OY) / HH * 100) + '%';
   const glyph = { camp: '<path d="M3 20 12 4l9 16zM12 4v16"/>', fort: '<path d="M4 21V9h3V6h3v3h4V6h3v3h3v12zM10 21v-5h4v5"/>', site: '<path d="M6 22V3M6 4h12l-3 4 3 4H6"/>', home: '<path d="M3 12 12 4l9 8M6 10v10h12V10"/>' };
-  const svg = k => '<img class="rico" src="art/ui/m-' + k + '.png?v=106" alt="">';   // painted map icons (camp, fort, site, bot, home)
+  const svg = k => '<img class="rico" src="art/ui/m-' + k + '.webp?v=117" alt="">';   // painted map icons (camp, fort, site, bot, home)
 
   function fit() {
     const vw = root.clientWidth, vh = root.clientHeight;
@@ -72,6 +72,8 @@
     tilesDue = false;
     if (root.hidden) return;
     const vw = root.clientWidth, vh = root.clientHeight, sharp = scale * (window.devicePixelRatio || 1) > .55, keep = new Set();
+    { const mx = vw / scale * .3, my = vh / scale * .3, x0 = -panX / scale - OX - mx, x1 = (vw - panX) / scale - OX + mx, y0 = -panY / scale - OY - my, y1 = (vh - panY) / scale - OY + my;   // overview pictures of the regions in and a little around the view
+      for (const R of REGS) if (!R.asked && x1 >= R.x && x0 <= R.x + R.w && y1 >= R.y && y0 <= R.y + R.h) imgOf(R); }
     if (sharp) {
       const x0 = -panX / scale - OX, x1 = (vw - panX) / scale - OX, y0 = -panY / scale - OY, y1 = (vh - panY) / scale - OY;
       REGS.forEach((R, ri) => {
@@ -83,7 +85,7 @@
           if (shown.has(key)) continue;
           const tw = Math.min(TILE, R.w - c * TILE), th = Math.min(TILE, R.h - r * TILE), im = new Image(); im.draggable = false; im.alt = ''; im.decoding = 'async';
           im.style.cssText = 'left:' + ((R.x + OX + c * TILE) / WW * 100) + '%;top:' + ((R.y + OY + r * TILE) / HH * 100) + '%;width:' + (tw / WW * 100 + .01) + '%;height:' + (th / HH * 100 + .01) + '%';
-          im.src = R.dir + '/t-' + c + '-' + r + '.jpg?v=106';
+          im.src = R.dir + '/t-' + c + '-' + r + '.jpg?v=117';
           $('rtiles').appendChild(im); shown.set(key, im);
         }
       });
@@ -134,13 +136,13 @@
       const at = new Map(), origin = p => { let o = at.get(p); if (!o) at.set(p, o = G.posOf(G.has(p) ? p : 'home')); return o; };
       let list = s.region.marches, lines = '', dots = '', icons = '';
       /* carts and soldiers between your settlements: a line and a small picture that rides along it (the forty that arrive soonest) */
-      const road = (x, kind, a, b, t0, t1) => { if (movers.length >= 40 || !G.has(a) || !G.has(b)) return; const p = origin(a), q = origin(b); movers.push({ p, q, t0, t1 }); lines += '<line class="' + kind + '" x1="' + p.x + '" y1="' + p.y + '" x2="' + q.x + '" y2="' + q.y + '"/>'; icons += '<img class="rmov ' + kind + '" src="art/ui/m-' + (kind === 'cart' ? 'caravan' : 'army') + '.png' + V.ARTV + '" alt="">'; };
+      const road = (x, kind, a, b, t0, t1) => { if (movers.length >= 40 || !G.has(a) || !G.has(b)) return; const p = origin(a), q = origin(b); movers.push({ p, q, t0, t1 }); lines += '<line class="' + kind + '" x1="' + p.x + '" y1="' + p.y + '" x2="' + q.x + '" y2="' + q.y + '"/>'; icons += '<img class="rmov ' + kind + '" src="art/ui/m-' + (kind === 'cart' ? 'caravan' : 'army') + '.webp' + V.ARTV + '" alt="">'; };
       for (const h of G.hauls().slice().sort((x, y) => (x.done ? x.backAt : x.arriveAt) - (y.done ? y.backAt : y.arriveAt))) if (h.done) road(h, 'cart back', h.to, h.from, h.arriveAt, h.backAt); else road(h, 'cart', h.from, h.to, h.startAt, h.arriveAt);
       for (const x of G.shifts().slice().sort((a, b) => a.arriveAt - b.arriveAt)) road(x, 'troop', x.from, x.to, x.startAt, x.arriveAt);
       for (const tr of hi.trips) {   // settlers: a wagon on its way from the settlement that sent it
         if (movers.length >= 40) break;
         const p = origin(tr.from || 'home'), q = { x: tr.x, y: tr.y }; movers.push({ p, q, t0: tr.startAt, t1: tr.arriveAt });
-        lines += '<line class="trip" x1="' + p.x + '" y1="' + p.y + '" x2="' + q.x + '" y2="' + q.y + '"/>'; icons += '<img class="rmov trip" src="art/ui/m-trip.png' + V.ARTV + '" alt="">';
+        lines += '<line class="trip" x1="' + p.x + '" y1="' + p.y + '" x2="' + q.x + '" y2="' + q.y + '"/>'; icons += '<img class="rmov trip" src="art/ui/m-trip.webp' + V.ARTV + '" alt="">';
       }
       $('rmovers').innerHTML = icons; moverEls = $('rmovers').children;
       if (list.length > 60) list = list.slice().sort((x, y) => (x.left ? x.backAt : x.arriveAt) - (y.left ? y.backAt : y.arriveAt));
@@ -177,7 +179,7 @@
     for (const n of D.WILD) {
       if (n.x < wildBox[0] || n.x > wildBox[2] || n.y < wildBox[1] || n.y > wildBox[3]) continue;
       const last = (G.state.region.nodes[n.id] || {}).last;
-      html += '<button class="rnode wild' + (node === n.id ? ' on' : '') + (by.has(n.id) ? ' busy' : '') + (last ? (last.win ? ' won' : ' lost') : '') + '" data-rnode="' + n.id + '" style="' + pos(n.x, n.y) + '"><img class="rico" src="art/ui/m-camp.png?v=106" alt=""><b>' + t(n.id) + '</b></button>';
+      html += '<button class="rnode wild' + (node === n.id ? ' on' : '') + (by.has(n.id) ? ' busy' : '') + (last ? (last.win ? ' won' : ' lost') : '') + '" data-rnode="' + n.id + '" style="' + pos(n.x, n.y) + '"><img class="rico" src="art/ui/m-camp.webp?v=117" alt=""><b>' + t(n.id) + '</b></button>';
     }
     $('rwild').innerHTML = html;
   }
@@ -188,7 +190,7 @@
     try {
       const R = regAt(x, y); if (!R) return false;
       const cw = Math.round(R.w / 8), ch = Math.round(R.h / 8);
-      if (!R.ctx) { if (!R.img || !R.img.complete || !R.img.naturalWidth) return false; const c = document.createElement('canvas'); c.width = cw; c.height = ch; R.ctx = c.getContext('2d', { willReadFrequently: true }); R.ctx.drawImage(R.img, 0, 0, cw, ch); }
+      if (!R.ctx) { imgOf(R); if (!R.img.complete || !R.img.naturalWidth) return false; const c = document.createElement('canvas'); c.width = cw; c.height = ch; R.ctx = c.getContext('2d', { willReadFrequently: true }); R.ctx.drawImage(R.img, 0, 0, cw, ch); }
       const d = R.ctx.getImageData(Math.max(0, Math.min(cw - 1, Math.floor((x - R.x) / 8))), Math.max(0, Math.min(ch - 1, Math.floor((y - R.y) / 8))), 1, 1).data;
       return d[2] > d[0] + 22 && d[2] > 70;
     } catch { return false; }
@@ -197,7 +199,10 @@
      forest / rock / snow / water / field / sand. Returns the shares within the near radius (and `sea`: the share of water in
      the wide circle), or null while a picture it needs is still loading. The bonuses themselves are the engine's (G.terrain). ---- */
   const LC = 16;
-  function imgOf(R) { if (!R.img) { const im = new Image(); im.alt = ''; im.draggable = false; im.src = R.lo + '?v=106'; R.img = im; } return R.img; }
+  /* The overview pictures weigh 0.7-2 MB each and there are eighteen of them: a region's picture is asked for only when the
+     view comes near it (tiles()) or when the land under a spot has to be read (landData, isWater), never all at once. */
+  function picOf(R) { if (!R.img) { const im = new Image(); im.alt = ''; im.draggable = false; im.decoding = 'async'; R.img = im; } return R.img; }
+  function imgOf(R) { const im = picOf(R); if (!R.asked) { R.asked = true; im.src = R.lo + '?v=117'; } return im; }
   function landData(R) {
     if (R.ld) return R.ld;
     const im = imgOf(R); if (!im.complete || !im.naturalWidth) return null;
@@ -333,6 +338,7 @@
   const sign = () => { const s = G.state; return [node, from, spot ? spot.x + ':' + spot.y + look + (spot.sh ? 1 : landAt(spot.x, spot.y) ? 2 : 0) + Object.keys(s.armies).map(p => s.armies[p].noble).join('') + G.hamInfo().count + Math.floor(s.stores[G.foundFrom(spot.x, spot.y)].wood / 500) : '', node && G.place(node) && G.place(node).kind === 'fort' ? G.placeInfo(node).owner || '-' : '', JSON.stringify(army()), G.rev, node ? Math.floor(Date.now() / 60000) : 0].join('|'); };
   function refresh(force) {
     if (root.hidden) return;
+    if (node && G.placeInfo(node).gone) { node = null; force = true; }   // the neighbour's village just became yours: its attack panel has nothing more to say
     drawNodes();
     const now = sign();
     if (force || now !== sig) { sig = now; drawPanel(); }
@@ -405,7 +411,7 @@
     if (y > h * .34 || y < 110 || x < 40 || x > root.clientWidth - 40) { panX = root.clientWidth / 2 - (n.x + OX) * scale; panY = h * .22 - (n.y + OY) * scale; move(0, 0); refresh(true); }
   }
   window.VillageRegion = {
-    open() { root.hidden = false; if (!$('rlos').firstChild) for (const R of REGS) { const im = imgOf(R); im.style.cssText = 'left:' + ((R.x + OX) / WW * 100) + '%;top:' + ((R.y + OY) / HH * 100) + '%;width:' + (R.w / WW * 100 + .01) + '%;height:' + (R.h / HH * 100 + .01) + '%'; $('rlos').appendChild(im); }
+    open() { root.hidden = false; if (!$('rlos').firstChild) for (const R of REGS) { const im = picOf(R); im.style.cssText = 'left:' + ((R.x + OX) / WW * 100) + '%;top:' + ((R.y + OY) / HH * 100) + '%;width:' + (R.w / WW * 100 + .01) + '%;height:' + (R.h / HH * 100 + .01) + '%'; $('rlos').appendChild(im); }
       $('rback').textContent = t('backHome'); $('rrank').textContent = t('rank'); $('rfarm').textContent = t('farmShort'); incShown = -1; nodesSig = ''; lineSig = -1; panX = panY = 0; fit(); refresh(true); },
     /* open the map on a place and pick it (from the helper and the movement overview) */
     show(id, origin) { const n = G.place(id); if (!n) return; this.open(); node = id; spot = null; pick = {}; pickFrom(); if (origin && G.has(origin)) from = origin; fitHold(); panX = root.clientWidth / 2 - (n.x + OX) * scale; panY = root.clientHeight * (root.clientWidth < 860 ? .22 : .5) - (n.y + OY) * scale; move(0, 0); refresh(true); },

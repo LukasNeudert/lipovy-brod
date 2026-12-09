@@ -146,10 +146,10 @@
     }
     if (r.type === 'h') {   // carts: loaded on the way there, empty on the way back
       const h = r.h;
-      return '<img class="mico" src="art/ui/m-caravan.png' + V.ARTV + '" alt=""><div class="finfo"><b>' + V.pname(h.from) + ' → ' + V.pname(h.to) + '</b><span>' + (h.done ? t('haulBack') : res3(h.res)) + '</span><span>' + t('cartsN', { n: h.carts }) + '</span></div>' +
+      return '<img class="mico" src="art/ui/m-caravan.webp' + V.ARTV + '" alt=""><div class="finfo"><b>' + V.pname(h.from) + ' → ' + V.pname(h.to) + '</b><span>' + (h.done ? t('haulBack') : res3(h.res)) + '</span><span>' + t('cartsN', { n: h.carts }) + '</span></div>' +
         (h.done && !h.ret ? '<button class="mini fb help" data-chome="' + h.from + '" title="' + t('cartsHome') + '">' + t('cartsHomeS') + ' ' + V.coin(G.econ.carts) + '</button>' : '') + when(h.done ? h.backAt : h.arriveAt);
     }
-    if (r.type === 's') return '<img class="mico" src="art/ui/m-army.png' + V.ARTV + '" alt=""><div class="finfo"><b>' + V.pname(r.s.from) + ' → ' + V.pname(r.s.to) + (r.s.hero ? ' <em class="mx">' + t('hero') + '</em>' : '') + '</b><span>' + chips(r.s.units) + '</span><span>' + t('shiftJoin') + '</span></div>' + when(r.s.arriveAt);
+    if (r.type === 's') return '<img class="mico" src="art/ui/m-army.webp' + V.ARTV + '" alt=""><div class="finfo"><b>' + V.pname(r.s.from) + ' → ' + V.pname(r.s.to) + (r.s.hero ? ' <em class="mx">' + t('hero') + '</em>' : '') + '</b><span>' + chips(r.s.units) + '</span><span>' + t('shiftJoin') + '</span></div>' + when(r.s.arriveAt);
     const back = tab === 'back';
     if (r.type === 'g') {
       const g = r.g, units = sumOf(g.list, m => m.left || m.sent), loot = back ? sumOf(g.list, m => m.result && m.result.loot) : null, dead = back ? Object.values(sumOf(g.list, m => m.result && m.result.lost)).reduce((a, b) => a + b, 0) : 0;

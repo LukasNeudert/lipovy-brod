@@ -20,7 +20,7 @@
   const qty = {}, touches = new Map();
   const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
   const snd = n => window.VillageSound && window.VillageSound.play(n);
-  const pic = (b, tier) => 'art/ham/b/' + b + '-' + tier + '.png' + V.ARTV;
+  const pic = (b, tier) => 'art/ham/b/' + b + '-' + tier + '.webp' + V.ARTV;
 
   const root = document.createElement('div');
   root.id = 'ham'; root.hidden = true;
