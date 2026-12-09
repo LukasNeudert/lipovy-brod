@@ -726,3 +726,15 @@ h3.uph{margin-top:20px}
 #sheet:has(>.x:first-child+h2)::before,#sheet:has(>.x:first-child+.back)::before,#panel:has(>.x:first-child+h2)::before,#panel:has(>.x:first-child+.back)::before,#rpanel:has(>.x:first-child+h2)::before,#rpanel:has(>.x:first-child+.back)::before,#hpanel:has(>.x:first-child+h2)::before,#hpanel:has(>.x:first-child+.back)::before{content:"";display:block;position:-webkit-sticky;position:sticky;z-index:2;pointer-events:none;top:calc(0px - var(--bt));height:calc(var(--bt) + 48px);margin:calc(0px - var(--bt)) calc(0px - var(--bl)) -54px;border-radius:var(--br) var(--br) 0 0;background:linear-gradient(#17301f calc(100% - 21px),#17301f00 calc(100% - 12px));box-shadow:inset 0 0 0 3px #0f2018,inset 0 0 0 4px var(--line2);-webkit-clip-path:inset(0 0 12px 0);clip-path:inset(0 0 12px 0)}   /* the strip repeats the frame's inner lines (its own lower edge is cut away) */
 #sheet>.x:first-child+h2,#sheet>.x:first-child+.back,#sheet>.x:first-child+.back+h2,#panel>.x:first-child+h2,#panel>.x:first-child+.back,#panel>.x:first-child+.back+h2,#rpanel>.x:first-child+h2,#rpanel>.x:first-child+.back,#rpanel>.x:first-child+.back+h2,#hpanel>.x:first-child+h2,#hpanel>.x:first-child+.back,#hpanel>.x:first-child+.back+h2{z-index:3}
 #sheet>.x:first-child+h2,#sheet>.x:first-child+.back+h2,#panel>.x:first-child+h2,#panel>.x:first-child+.back+h2,#rpanel>.x:first-child+h2,#rpanel>.x:first-child+.back+h2,#hpanel>.x:first-child+h2,#hpanel>.x:first-child+.back+h2{position:relative}
+/* the walls ring the whole village: their painting fades in over the old one, and they have their own button in the header */
+#hfade{position:absolute;left:0;top:0;width:100%;height:100%;display:block;pointer-events:none;user-select:none;opacity:0;visibility:hidden}
+#hfade.in{opacity:1;visibility:visible;transition:opacity .6s ease}
+#hhead .hwallb{align-self:flex-start;display:flex;align-items:center;gap:7px;margin-top:5px;padding:3px 12px 3px 4px;min-height:40px;border-radius:12px;background:linear-gradient(#2b4b31,#163022);border:1px solid var(--gold);box-shadow:0 0 0 2px var(--ink),0 3px 8px #000a;color:var(--text);font:15px Georgia,serif;cursor:pointer;white-space:nowrap}
+#hhead .hwallb>img{width:34px;height:34px;filter:drop-shadow(0 2px 2px #0008)}
+#hhead .hwallb strong{color:var(--gold);font-weight:700}
+#hhead .hwallb em{font-style:normal;font-weight:800;font-size:12px;color:var(--ink);background:var(--gold);border-radius:6px;padding:1px 6px}
+#hhead .hwallb.none em{background:none;color:var(--text);opacity:.75;font-weight:400;padding:0}
+#hhead .hwallb>i{font-style:normal;font-weight:800;color:var(--gold);font-size:18px;line-height:1}
+#hhead .hwallb.on{box-shadow:0 0 0 2px var(--gold),0 3px 8px #000a}
+#hhead .hwallb .hwork{margin:0;opacity:1;font-size:12px;padding:2px 7px}#hhead .hwallb .hwork span{opacity:1;font-size:12px}
+@media (max-width:859px){#hhead .hwallb{align-self:center;margin-top:3px;min-height:36px}#hhead .hwallb>img{width:30px;height:30px}}

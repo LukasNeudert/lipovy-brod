@@ -16,7 +16,8 @@
     tropic: [[366, 229], [624, 229], [910, 231], [1176, 229], [329, 546], [610, 546], [921, 546], [1197, 546]],
     river: [[295, 295], [601, 295], [933, 296], [1243, 296], [231, 634], [585, 634], [954, 634], [1307, 634]]
   };
-  let id = null, sel = null, scale = 1, zoom = 1, panX = 0, panY = 0, drag = null, pinch = 0, sig = '', sharp = '', back = false, backPan = false;
+  const WALL = -1;   // `sel` when the walls' panel is open (and the "plot" the engine raises them on)
+  let id = null, sel = null, scale = 1, zoom = 1, panX = 0, panY = 0, drag = null, pinch = 0, sig = '', back = false, backPan = false;
   const qty = {}, touches = new Map();
   const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
   const snd = n => window.VillageSound && window.VillageSound.play(n);
@@ -28,7 +29,7 @@
 
   const root = document.createElement('div');
   root.id = 'ham'; root.hidden = true;
-  root.innerHTML = '<div id="hmap"><img id="hbg" alt="" draggable="false"><div id="hslots"></div></div><div id="hhead"></div><button id="hback" data-hclose></button><aside id="hpanel" hidden></aside>';
+  root.innerHTML = '<div id="hmap"><img id="hbg" alt="" draggable="false"><img id="hfade" alt="" draggable="false"><div id="hslots"></div></div><div id="hhead"></div><button id="hback" data-hclose></button><aside id="hpanel" hidden></aside>';
   document.body.appendChild(root);
   const $ = x => document.getElementById(x);
 
@@ -37,8 +38,42 @@
     scale = base * zoom;
     $('hmap').style.width = W * scale + 'px'; $('hmap').style.height = H * scale + 'px';
     move(0, 0);
-    const h = id && G.hamView(id);   // close up: swap in the double-resolution painting
-    if (h && scale * (window.devicePixelRatio || 1) > 1.15 && sharp !== h.h.land) { sharp = h.h.land; const im = new Image(), land = sharp; im.onload = () => { if (sharp === land && !root.hidden) $('hbg').src = im.src; }; im.src = 'art/ham/' + land + '-2x.jpg' + V.ARTV; }
+    paint(false);
+  }
+  /* The painting under the plots: the landscape, or the same landscape with the walls of the village's tier around it
+     (art/ham/<land>-wall<1|2|3>.jpg, tier by D.HAM.B.hwall.tiers). Always preloaded before it is shown, so nothing flashes:
+     the normal picture first, the double-resolution one once the view is close enough. A walled picture that is missing or
+     fails falls back to the plain landscape (remembered in `missing`). When the walls cross into a new tier (or the
+     village gets a new look) the new painting fades in over the old one. */
+  const missing = new Set();
+  let bgWant = '', bgBase = '', bgRes = 0, bgSharp = '', bgNow = '', fadeT = 0;   // bgNow: what #hbg shows, or will once a fade ends
+  const bgUrl = (base, big) => 'art/ham/' + base + (big ? '-2x' : '') + '.jpg' + V.ARTV;
+  function fetchBg(bases, big, done) {
+    const base = bases[0]; if (!base) return;
+    const url = bgUrl(base, big); if (missing.has(url)) { fetchBg(bases.slice(1), big, done); return; }
+    const im = new Image();
+    im.onload = () => done(url, base);
+    im.onerror = () => { missing.add(url); fetchBg(bases.slice(1), big, done); };
+    im.src = url;
+  }
+  function putBg(url, fade) {
+    const bg = $('hbg'), fd = $('hfade'); clearTimeout(fadeT); fadeT = 0; bgNow = url;
+    if (!fade || !bg.getAttribute('src')) { bg.src = url; fd.classList.remove('in'); return; }
+    fd.classList.remove('in'); fd.src = url; void fd.offsetWidth; fd.classList.add('in');   // the new painting fades in on top
+    fadeT = setTimeout(() => { fadeT = 0; bg.src = bgNow; const off = () => fd.classList.remove('in'); (bg.decode ? bg.decode().then(off, off) : off()); }, 650);
+  }
+  function paint(fade) {
+    const v = id && G.hamView(id); if (!v || root.hidden) return;
+    const land = v.h.land, tier = v.walls.tier, want = land + ':' + tier, big = scale * (window.devicePixelRatio || 1) > 1.15;
+    if (want !== bgWant) {
+      bgWant = want; bgRes = 0; bgSharp = '';
+      fetchBg((tier ? [land + '-wall' + tier] : []).concat(land), false, (url, base) => { if (bgWant !== want || root.hidden) return; putBg(url, fade); bgBase = base; bgRes = 1; paint(false); });
+      return;
+    }
+    if (big && bgRes === 1 && bgSharp !== bgBase) {   // close up: the double-resolution painting of what is shown
+      const base = bgSharp = bgBase;
+      fetchBg([base], true, url => { if (bgWant !== want || bgBase !== base || root.hidden) return; bgNow = url; if (!fadeT) $('hbg').src = url; bgRes = 2; });
+    }
   }
   function move(dx, dy) {
     const vw = root.clientWidth, vh = root.clientHeight;
@@ -63,11 +98,18 @@
     const built = v.slots.filter(Boolean).length;
     const men = Object.values(v.army).reduce((a, b) => a + b, 0), inc = G.incomingAt(id)[0];
     $('hhead').innerHTML = '<b>' + esc(v.h.name) + '</b><span>' + t('land_' + v.h.land) + ' · ' + built + ' / ' + D.HAM.slots + ' ' + t('hamSlots') + '</span>' + (v.tb ? '<span class="htb" title="' + t('tbHow') + '">' + V.tbHtml(v.tb) + '</span>' : '') +
-      '<span>⚔ ' + num(men) + ' · ' + t('armyDef') + ' ' + num(G.defenceAt(id)) + (v.wall ? ' · ' + t('wall') + ' ' + v.wall : '') + (v.loy < 100 ? ' · <i class="bad">' + t('loyalty') + ' ' + v.loy + '</i>' : '') + '</span>' +
+      '<span>⚔ ' + num(men) + ' · ' + t('armyDef') + ' ' + num(G.defenceAt(id)) + (v.loy < 100 ? ' · <i class="bad">' + t('loyalty') + ' ' + v.loy + '</i>' : '') + '</span>' +
+      wallBtn(v, now) +
       (inc ? '<span class="bad">' + t(inc.noble ? 'incNoble' : 'incRaid') + ' · <i data-until="' + inc.at + '">' + clock(inc.at - now) + '</i></span>' : '') +
       (v.job ? '<span class="hjob">' + icon('hammer') + t(v.job.b) + ' ' + v.job.to + ' · <i data-until="' + v.job.endAt + '">' + clock(v.job.endAt - now) + '</i>' + (v.queue.length ? ' · ' + t('queueMore', { n: v.queue.length }) : '') + '</span>' : '') +
       '<div class="hacts"><button class="mini" data-realm>' + t('pan') + '</button><button class="mini" data-hrename>' + t('hamRename') + (G.hamRenamePrice(id) ? ' ' + V.coin(G.hamRenamePrice(id)) : '') + '</button><button class="mini" data-look="' + id + '">' + t('hamLook') + '</button><button class="mini" data-rsend="' + id + '">' + t('sendRes') + '</button><button class="mini" data-rsend data-rto="' + id + '">' + t('bringT') + '</button><button class="mini" data-rmove="' + id + '">' + t('moveArmy') + '</button>' + (inc ? '<button class="mini alarm" data-hhelp>' + t('findHelp') + '</button>' : '') + '</div>';
     $('hback').textContent = t(backPan ? 'backPan' : back ? 'backMap' : 'backHome');
+  }
+  /* the walls ring the whole village: their own button in the header (level, a hammer while they are being raised) */
+  function wallBtn(v, now) {
+    const w = v.walls, job = v.job && v.job.slot === WALL ? v.job : null, waits = v.queue.some(q => q.slot === WALL);
+    return '<button class="hwallb' + (sel === WALL ? ' on' : '') + (w.lv ? '' : ' none') + '" data-hwall><img src="art/ui/m-fort.webp' + V.ARTV + '" alt=""><strong>' + t('wallBtn') + '</strong><em>' + (w.lv ? t('level') + ' ' + w.lv : t('wallNone')) + '</em>' +
+      (job ? '<span class="hwork">' + icon('hammer') + '<span data-until="' + job.endAt + '">' + clock(job.endAt - now) + '</span></span>' : waits ? '<span class="hwork">' + icon('hammer') + '</span>' : w.next && !w.lv ? '<i>+</i>' : '') + '</button>';
   }
   const costLine = c => '<div class="cost">' + V.costRow(c, G.state) + '</div>';
   /* under a cost this village cannot pay: what is short, and the button that fetches it from the nearest settlements */
@@ -88,6 +130,21 @@
     const v = G.hamView(id), x = v.slots[sel], now = Date.now(), job = v.job, mine = job && job.slot === sel, full = !!job && v.queue.length >= v.queueMax - 1, waits = v.queue.find(q => q.slot === sel);   // full: no room left in the village's queue
     const prog = j => '<div class="prog"><i data-from="' + j.startAt + '" data-to="' + j.endAt + '"></i><b>' + t(j.b) + ' · ' + t('level') + ' ' + j.to + ' · <span data-until="' + j.endAt + '">' + clock(j.endAt - now) + '</span></b></div>';
     let html = '<button class="x" data-hshut aria-label="close">✕</button>';
+    if (sel === WALL) {
+      const w = v.walls, mineW = job && job.slot === WALL, look = n => t('wallT' + n);
+      html += '<h2>' + t('hwall') + '</h2><p class="tags"><span class="cat">' + esc(v.h.name) + '</span><span>' + t('level') + ' ' + w.lv + ' · ' + t('upTo') + ' ' + w.max + '</span></p><p class="desc">' + t('hd_hwall') + '</p><p class="desc more">' + t('wallRing') + '</p>' +
+        '<div class="stats"><div class="stat"><span>' + icon('stone') + t('wallBonus') + '</span><b>+' + w.bonus + ' %</b></div><div class="stat"><span>' + t('wallMilitia') + '</span><b>' + num(w.militia) + '</b></div><div class="stat"><span>' + t('wallNow') + '</span><b>' + num(w.def) + '</b></div><div class="stat"><span>' + t('wallLookNow') + '</span><b>' + look(w.tier) + '</b></div></div>' +
+        (w.nextTier ? '<p class="desc more">' + t('wallLookAt', { n: w.nextTier, w: look(w.tier + 1) }) + '</p>' : '');
+      if (mineW) html += prog(job);
+      if (w.next) {
+        const n = w.next, big = Object.keys(n.cost).some(k => n.cost[k] > v.cap), ok = !full && !big && Object.keys(n.cost).every(k => v.res[k] >= n.cost[k]);
+        html += '<h3><span>' + t('wallNext', { n: n.to }) + '</span></h3><p class="desc">' + t('wallNextB', { b: n.bonus, m: num(n.militia), d: num(n.def) }) + (n.tier > G.wallTier(n.to - 1) ? ' · ' + look(n.tier) : '') + '</p>' +
+          '<h3><span>' + t('costUp') + '</span></h3>' + costLine(n.cost) + '<p class="time">◷ ' + dur(n.secs) + '</p><button class="go' + (job ? ' two' : '') + '" data-hwup' + (ok ? '' : ' disabled') + '>' + (job ? t('queueAdd') + ' · ' + t('queueLv', { n: n.to }) : (w.plan ? t('hamUp') : t('wallBuild')) + ' → ' + n.to) + '</button>' +
+          (big ? '<p class="why">' + t('hamNeedStore') + '</p>' : full ? '<p class="why">' + t(v.queueMax > 2 ? 'queueFullV' : 'queueFull', { n: v.queueMax, m: G.econ.vipQueue }) + '</p>' + (v.queueMax > 2 ? '' : '<button class="mini wide vipb" data-vip>' + icon('vip') + ' ' + t('vip') + '</button>') : lack(n.cost));
+      }
+      html += V.queueHtml(id);
+      const top = el.scrollTop; el.innerHTML = html; el.hidden = false; el.scrollTop = top; return;
+    }
     if (!x) {
       html += '<h2>' + t(mine ? job.b : waits ? waits.b : 'hamPick') + '</h2>';
       if (mine) html += prog(job);
@@ -107,7 +164,6 @@
       if (B.makes) html += '<div class="stats"><div class="stat"><span>' + icon(B.makes) + ' ' + t('perHour') + '</span><b>' + num(x.out) + (x.next ? ' → ' + num(x.outNext) : '') + '</b></div></div>' + land(B.makes);
       if (x.feeds) html += '<div class="stats"><div class="stat"><span>' + icon('food') + ' ' + t('feeds') + '</span><b>' + num(x.feeds) + '</b></div>' + (x.cart ? '<div class="stat"><span>' + icon('speed') + ' ' + t('fx_cartFast') + '</span><b>+' + x.cart + ' %</b></div>' : '') + '</div>' + land('food');
       if (x.b === 'hstore') html += '<div class="stats"><div class="stat"><span>' + icon('wood') + t('storage') + '</span><b>' + num(v.cap) + '</b></div><div class="stat"><span>' + icon('stone') + t('fx_hide') + '</span><b>' + num(v.hidden) + '</b></div></div>';
-      if (x.b === 'hwall') html += '<div class="stats"><div class="stat"><span>' + icon('stone') + t('fx_wall') + '</span><b>+' + 5 * v.wall + ' %</b></div><div class="stat"><span>' + t('armyDef') + '</span><b>' + num(G.defenceAt(id)) + '</b></div></div>';
       if (mine) html += prog(job);
       if (x.next) {   // with a construction running the next level goes into the queue
         const big = Object.keys(x.next.cost).some(k => x.next.cost[k] > v.cap), ok = !full && !big && Object.keys(x.next.cost).every(k => v.res[k] >= x.next.cost[k]);
@@ -127,12 +183,12 @@
     if (!x) html += V.queueHtml(id);
     const top = el.scrollTop; el.innerHTML = html; el.hidden = false; el.scrollTop = top;
   }
-  const sign = () => { const v = G.hamView(id), s = G.state; return v ? JSON.stringify([v.h.slots, v.job && v.job.endAt, v.queue, v.queueMax, v.h.land, v.h.name, G.duc, G.finishInfo('build', id).price, G.finishInfo('build', id).free, sel !== null && v.slots[sel] && v.slots[sel].train.length ? G.finishInfo('train', id, sel).price : 0, sel, Math.floor(v.res.wood / 50), Math.floor(v.res.stone / 50), Math.floor(v.res.silver / 50), Math.floor(s.people), v.army, v.loy, v.tb, G.incomingAt(id).length, G.places().length]) : ''; };
+  const sign = () => { const v = G.hamView(id), s = G.state; return v ? JSON.stringify([v.h.slots, v.walls.lv, v.walls.def, v.job && v.job.endAt, v.queue, v.queueMax, v.h.land, v.h.name, G.duc, G.finishInfo('build', id).price, G.finishInfo('build', id).free, sel !== null && v.slots[sel] && v.slots[sel].train.length ? G.finishInfo('train', id, sel).price : 0, sel, Math.floor(v.res.wood / 50), Math.floor(v.res.stone / 50), Math.floor(v.res.silver / 50), Math.floor(s.people), v.army, v.loy, v.tb, G.incomingAt(id).length, G.places().length]) : ''; };
   function refresh(force) {
     if (root.hidden) return;
     if (!G.hamView(id)) { close(); return; }
     const now = sign();
-    if (force || now !== sig) { sig = now; drawSlots(); drawPanel(); }
+    if (force || now !== sig) { sig = now; drawSlots(); drawPanel(); paint(true); }
     const time = Date.now();
     for (const e of root.querySelectorAll('[data-until]')) e.textContent = clock(Number(e.dataset.until) - time);
     for (const e of root.querySelectorAll('.prog i')) { const a = Number(e.dataset.from), b = Number(e.dataset.to); e.style.width = Math.max(0, Math.min(100, (time - a) / (b - a) * 100)) + '%'; }
@@ -160,13 +216,15 @@
   root.addEventListener('change', e => { if (e.target.dataset.hqin) drawPanel(); });
   root.addEventListener('click', e => {
     if (drag && drag.moved > 6) return;
-    const el = e.target.closest('[data-hslot],[data-hclose],[data-hshut],[data-hbuild],[data-hup],[data-hraze],[data-hq],[data-hqmax],[data-hrec],[data-hrename],[data-hhelp]');
+    const el = e.target.closest('[data-hslot],[data-hwall],[data-hwup],[data-hclose],[data-hshut],[data-hbuild],[data-hup],[data-hraze],[data-hq],[data-hqmax],[data-hrec],[data-hrename],[data-hhelp]');
     if (!el) { if (!e.target.closest('#hpanel') && sel !== null) { sel = null; refresh(true); } return; }
     const d = el.dataset, say = r => { if (!r.ok) toast(t(r.why, r)); return r.ok; };
     if ('hclose' in d) { close(); return; }
     if ('hhelp' in d) { const x = G.incomingAt(id)[0]; if (x && window.VillageRealm) window.VillageRealm.support(x); return; }
     if ('hshut' in d) sel = null;
     else if (d.hslot !== undefined) sel = Number(d.hslot);
+    else if ('hwall' in d) sel = sel === WALL ? null : WALL;
+    else if ('hwup' in d) { const r = G.hamBuild(id, WALL, 'hwall'); if (say(r)) { snd('build'); if (r.queued) toast(t('queued')); } }
     else if (d.hbuild || 'hup' in d) { const r = G.hamBuild(id, sel, d.hbuild); if (say(r)) { snd('build'); if (r.queued) toast(t('queued')); } }
     else if ('hraze' in d) { const at = sel; V.ask(t('hamRazeSure'), () => { say(G.hamRaze(id, at)); V.render(); refresh(true); }, { title: t('hamRaze'), yes: t('hamRaze'), danger: true }); return; }
     else if (d.hq) { const [k, s] = d.hq.split(':'); qty[k] = Math.max(1, (qty[k] || 1) + Number(s)); }
@@ -185,14 +243,14 @@
       backPan = !!fromPan;   // entered from the Panství screen: return there afterwards
       const region = document.getElementById('region');
       back = !!region && !region.hidden; if (back) region.hidden = true;   // return to the map afterwards
-      id = hid; sel = null; G.focus(hid); V.render(); zoom = innerHeight > innerWidth ? 1 : 1.25; panX = panY = 0; sharp = '';
-      $('hbg').src = 'art/ham/' + v.h.land + '.jpg' + V.ARTV;
+      id = hid; sel = null; G.focus(hid); V.render(); zoom = innerHeight > innerWidth ? 1 : 1.25; panX = panY = 0;
+      if (bgWant !== v.h.land + ':' + v.walls.tier) { bgWant = bgBase = bgSharp = ''; bgRes = 0; clearTimeout(fadeT); fadeT = 0; $('hfade').classList.remove('in'); $('hbg').removeAttribute('src'); }   // another village: no old painting while the new one loads
       root.hidden = false; fit();
       panX = (root.clientWidth - W * scale) / 2; panY = (root.clientHeight - H * scale) / 2; move(0, 0);
       refresh(true);
     },
     list: () => window.VillagePan && window.VillagePan.open(), refresh: () => refresh(true),
     /* the village got a new look: swap the painting under the plots */
-    reload() { const v = id && G.hamView(id); if (!v) return; sharp = ''; $('hbg').src = 'art/ham/' + v.h.land + '.jpg' + V.ARTV; fit(); refresh(true); }
+    reload() { if (!id || !G.hamView(id)) return; fit(); refresh(true); }   // paint() sees the new land and fades it in
   };
 })();

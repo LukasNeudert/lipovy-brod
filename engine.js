@@ -145,6 +145,8 @@
     const count = army => Object.values(army).reduce((a, b) => a + b, 0);
     /* ---- small villages: eight plots, the player picks what stands on each; stock, food and people are the realm's ---- */
     const HB = D.HAM.B;
+    const WALL_SLOT = -1;   // a small village's walls in its build queue: a job or order with this "plot" raises h.wall
+    const wallTier = lv => HB.hwall.tiers.reduce((a, n, i) => lv >= n ? i + 1 : a, 0);   // which walled landscape a wall level shows (0: none)
     const hams = () => state.hams || (state.hams = {});
     const trips = () => state.trips || (state.trips = []);
     const hamList = () => Object.keys(hams()).map(id => hams()[id]);
@@ -222,7 +224,7 @@
     const starter = p => { const T = D.TOWNS[p]; return T ? Object.fromEntries(D.RES.map(k => [k, Math.round((T.cost[k] || 0) * RULE.townStart)])) : Object.assign({}, RULE.hamStart); };
     const storeOf = p => state.stores[p] || (state.stores[p] = p === 'home' ? { wood: 0, stone: 0, silver: 0 } : starter(p));
     const armyOf = p => state.armies[p] || (state.armies[p] = noArmy());
-    const hamShape = h => { let n = 0, st = 0, wall = 0, all = 0; for (const x of h.slots) if (x) { n++; all += x.lv; if (x.b === 'hstore') st += x.lv; else if (x.b === 'hwall') wall += x.lv; } return { n, st, all, wall: Math.min(D.HAM.max, wall) }; };
+    const hamShape = h => { const wall = Math.min(D.HAM.max, h.wall || 0); let n = 0, st = 0, all = wall; for (const x of h.slots) if (x) { n++; all += x.lv; if (x.b === 'hstore') st += x.lv; } return { n, st, all, wall }; };   // n: plot buildings; the walls (h.wall) ring the village and take no plot, but their levels still count towards its storage
     /* how much of each resource a settlement can hold: the village by its hall and storehouse, a town by its own hall (the
        harbour's warehouse adds to it), a small village by the levels of its buildings and, much more, by its storehouse */
     function capOf(p, lv = state.lv) {
@@ -238,7 +240,7 @@
       return Math.round(capOf(p, lv) * (p === 'home' ? Math.min(.5, .03 * lv.store) : p === 'port' ? Math.min(.5, .03 * lv.pware + .01 * lv.phall) : T ? Math.min(.3, .02 * lv[T.hall]) : h ? Math.min(.5, .05 * hamShape(h).st) : 0));
     }
     /* walls: the castle at home, the watchtower in the mountain town, a palisade that grows with the hall in the other towns,
-       the "Hradby" building in a small village */
+       the walls around a small village (h.wall, raised like a building through the village's queue, on no plot) */
     const wallOf = p => p === 'home' ? state.lv.castle : p === 'mount' ? Math.max(state.lv.mtower, Math.floor(state.lv.mhall / 2)) : D.TOWNS[p] ? Math.floor(state.lv[D.TOWNS[p].hall] / 2) : hams()[p] ? hamShape(hams()[p]).wall : 0;
     /* carts a settlement owns: trade buildings count most */
     function cartsOf(p, lv = state.lv) {
@@ -287,6 +289,14 @@
       if (old && state.towns.port) for (const u of UKEYS) if (D.UNITS[u].ship && state.armies.home[u]) { state.armies.port[u] += state.armies.home[u]; state.armies.home[u] = 0; }
       if (!Array.isArray(state.hauls)) state.hauls = [];
       if (!Array.isArray(state.shifts)) state.shifts = [];
+      /* until v131 the walls of a small village stood on one of its plots: they keep their level as the village's wall and
+         the plot is free; a wall being built or waiting in the queue moves to the wall (WALL_SLOT) with nothing lost */
+      for (const h of hamList()) {
+        if (!Number.isFinite(h.wall)) h.wall = 0;
+        h.slots.forEach((x, i) => { if (x && x.b === 'hwall') { h.wall = Math.min(D.HAM.max, h.wall + (x.lv || 0)); h.slots[i] = null; } });
+        if (h.job && h.job.b === 'hwall') h.job.slot = WALL_SLOT;
+        for (const q of h.queue || []) if (q.b === 'hwall') q.slot = WALL_SLOT;
+      }
       focus('home');
     }
     const garrisons = () => { let n = 0; for (const p in state.armies) { const a = state.armies[p]; for (const u in a) n += a[u]; } for (const x of shifts()) for (const u in x.units) n += x.units[u]; return n; };
@@ -325,12 +335,13 @@
       for (const u of Object.keys(army)) { const U = D.UNITS[u], n = army[u] || 0; if (!U) continue; if (U.kind === 'cav') cav += n * U.att; else inf += n * U.att; if (U.ram) rams += n; }
       return { inf: inf * bonus, cav: cav * bonus, total: (inf + cav) * bonus, rams };
     }
+    const militia = w => w > 0 ? 15 + 12 * w + 4 * w * w : 0;   // the men a wall puts up by itself
     function defenceOf(army, wall, attack, bonus = 1) {
       const share = attack.total > 0 ? attack.inf / attack.total : .5;
       let d = 0;
       for (const u of Object.keys(army)) { const U = D.UNITS[u], n = army[u] || 0; if (U) d += n * (U.dInf * share + U.dCav * (1 - share)); }
       const wallLeft = Math.max(0, wall - Math.min(Math.ceil(wall * .75), Math.floor(attack.rams / 2)));   // two rams cancel one wall level, at most three quarters of the wall
-      return (d * bonus + (wallLeft ? 15 + 12 * wallLeft + 4 * wallLeft * wallLeft : 0)) * (1 + .05 * wallLeft);   // no wall, no militia: an open camp is held only by the men standing in it
+      return (d * bonus + militia(wallLeft)) * (1 + .05 * wallLeft);   // no wall, no militia: an open camp is held only by the men standing in it
     }
     /* returns who wins and what share of each side falls; the loser loses everything */
     function battle(attackers, defenders, wall, attBonus = 1, defBonus = 1) {
@@ -974,7 +985,7 @@
       while (state.train.length && state.train[0].endAt <= time) { const u = state.train.shift().type, p = townOf(D.UNITS[u].at); armyOf(hasPlace(p) ? p : 'home')[u]++; }   // a new soldier joins the garrison of the settlement that trained him
       for (const h of hamList()) {
         for (let guard = 0; guard < 40 && h.job && h.job.endAt <= time; guard++) {
-          const j = h.job, x = h.slots[j.slot]; if (x) x.lv = j.to; else h.slots[j.slot] = { b: j.b, lv: 1 }; finished.push({ id: j.b, level: j.to, ham: h.id, xp: builtXp(j.to, h.id, j.endAt) }); stat('built'); h.job = null;
+          const j = h.job, x = h.slots[j.slot]; if (j.slot === WALL_SLOT) h.wall = Math.max(h.wall || 0, j.to); else if (x) x.lv = j.to; else h.slots[j.slot] = { b: j.b, lv: 1 }; finished.push({ id: j.b, level: j.to, ham: h.id, xp: builtXp(j.to, h.id, j.endAt) }); stat('built'); h.job = null;
           const q = hamQ(h).shift(); if (q) h.job = { slot: q.slot, b: q.b, to: q.to, startAt: j.endAt, endAt: j.endAt + hamSecs(q.b, q.to, h) * 1000, cost: q.cost };   // the next one in the village's queue
         }
         for (const x of h.slots) if (x && x.train) while (x.train.length && x.train[0].endAt <= time) armyOf(h.id)[x.train.shift().type]++;
@@ -990,7 +1001,7 @@
         }
         state.hamSeq = (state.hamSeq || 0) + 1;
         const id = 'v' + state.hamSeq, name = D.HAM.names[(state.hamSeq - 1) % D.HAM.names.length] + (state.hamSeq > D.HAM.names.length ? ' ' + Math.ceil(state.hamSeq / D.HAM.names.length) : '');
-        hams()[id] = { id, x: tr.x, y: tr.y, land: tr.land, name, slots: Array(D.HAM.slots).fill(null), job: null, at: tr.arriveAt }; if (tr.tb) hams()[id].tb = tr.tb;
+        hams()[id] = { id, x: tr.x, y: tr.y, land: tr.land, name, slots: Array(D.HAM.slots).fill(null), wall: 0, job: null, at: tr.arriveAt }; if (tr.tb) hams()[id].tb = tr.tb;
         trips().splice(i, 1); rev++; stat('founded'); tell({ kind: 'ham', what: 'founded', ham: id, name, at: tr.arriveAt }); first('ham', tr.arriveAt); reach(tr.x, tr.y, tr.arriveAt); xpNote(HR.xp.ham, 'ham', tr.arriveAt);
       }
       moveStep(time);
@@ -1150,7 +1161,8 @@
       if (h) {
         if (h.job) return { idle: false, can: null, lack: null };
         h.slots.forEach(x => { if (x && x.lv < D.HAM.max) offer(x.b, x.lv + 1, hamCost(x.b, x.lv + 1)); });
-        if (h.slots.some(x => !x)) for (const b of Object.keys(HB)) if ((!HB[b].one || !hamHas(h, b)) && (!HB[b].coast || isCoast(p))) offer(b, 1, hamCost(b, 1));
+        if ((h.wall || 0) < D.HAM.max) offer('hwall', (h.wall || 0) + 1, hamCost('hwall', (h.wall || 0) + 1));
+        if (h.slots.some(x => !x)) for (const b of plotKinds(h, p)) offer(b, 1, hamCost(b, 1));
       } else {
         if (jobOf(p)) return { idle: false, can: null, lack: null };
         for (const id of D.ORDER) { if (townOf(id) !== p) continue; const c = check(id); if (c.ok || c.why === 'lacking') offer(id, state.lv[id] + 1, cost(id, state.lv[id] + 1)); }
@@ -1197,7 +1209,7 @@
         case 'units': { let n = t.what === 'noble' ? hamCount() : 0; for (const p in state.armies) n += state.armies[p][t.what] || 0; for (const m of state.region.marches) n += (m.left || m.sent)[t.what] || 0; return n; }   // a nobleman who has founded a village counts too
         case 'hams': return hamList().length;
         case 'hamn': return hamList().reduce((a, h) => Math.max(a, hamShape(h).n), 0);
-        case 'hamb': return hamList().reduce((a, h) => Math.max(a, ...h.slots.map(x => x && x.b === t.what ? x.lv : 0)), 0);
+        case 'hamb': return hamList().reduce((a, h) => Math.max(a, HB[t.what] && HB[t.what].wall ? hamShape(h).wall : 0, ...h.slots.map(x => x && x.b === t.what ? x.lv : 0)), 0);   // the walls are the village's, not a plot's
         case 'regions': return Object.keys(regions()).length;
         default: return state.lv[t.what] || 0;
       }
@@ -1258,9 +1270,19 @@
     const hamQ = h => h.queue || (h.queue = []);
     const planned = id => { const j = jobOf(townOf(id)); return state.lv[id] + (j && j.id === id ? 1 : 0) + queueOf(townOf(id)).filter(q => q.id === id).length; };   // the level once everything ordered is built
     const startJob = (p, id, to, at, price) => { const job = { id, to, startAt: at, endAt: at + secs(id, to) * 1000, cost: price }; if (p === 'home') state.job = job; else state.jobs[p] = job; };
-    const hamPlanned = (h, slot) => { const x = h.slots[slot]; return (x ? x.lv : 0) + (h.job && h.job.slot === slot ? 1 : 0) + hamQ(h).filter(q => q.slot === slot).length; };
-    const hamWhat = (h, slot) => { const x = h.slots[slot], q = hamQ(h).find(y => y.slot === slot); return x ? x.b : h.job && h.job.slot === slot ? h.job.b : q ? q.b : null; };
+    const hamPlanned = (h, slot) => { const x = h.slots[slot]; return (slot === WALL_SLOT ? h.wall || 0 : x ? x.lv : 0) + (h.job && h.job.slot === slot ? 1 : 0) + hamQ(h).filter(q => q.slot === slot).length; };
+    const hamWhat = (h, slot) => { if (slot === WALL_SLOT) return 'hwall'; const x = h.slots[slot], q = hamQ(h).find(y => y.slot === slot); return x ? x.b : h.job && h.job.slot === slot ? h.job.b : q ? q.b : null; };
+    /* what may be built on a free plot: not the walls (they ring the village), a "one per village" kind only once, the
+       harbour only by the sea */
+    const plotKinds = (h, p) => Object.keys(HB).filter(b => !HB[b].wall && (!HB[b].one || !hamHas(h, b)) && (!HB[b].coast || isCoast(p)));
     const hamHas = (h, b) => h.slots.some(x => x && x.b === b) || (h.job && h.job.b === b) || hamQ(h).some(q => q.b === b);
+    /* the walls of a small village as its screen shows them: level now, what the next level costs and gives, the look */
+    function wallView(h, p) {
+      const lv = hamShape(h).wall, plan = hamPlanned(h, WALL_SLOT), A = armyOf(p), bonus = defB() * heroDef(p), at = { inf: 1, cav: 1, total: 2, rams: 0 };
+      const def = w => Math.round(defenceOf(A, w, at, bonus)), to = plan + 1;
+      return { lv, plan, max: D.HAM.max, tier: wallTier(lv), bonus: 5 * lv, militia: militia(lv), def: def(lv), nextTier: HB.hwall.tiers.find(n => n > lv) || 0,
+        next: plan < D.HAM.max ? { to, cost: hamCost('hwall', to), secs: hamSecs('hwall', to, h), bonus: 5 * to, militia: militia(to), def: def(to), tier: wallTier(to) } : null };
+    }
     const hamNeed = (b, u) => (HB[b].needs && HB[b].needs[u]) || D.UNITS[u].need;   // the level a unit asks of the village building that trains it
     const queueFull = () => ({ ok: false, why: vip() ? 'queueFullV' : 'queueFull', n: queueMax(), m: E.vipQueue });
     const refund = (p, c, share) => { const R = storeOf(p); for (const k of Object.keys(c || {})) R[k] += Math.floor(c[k] * share); };
@@ -1626,12 +1648,13 @@
       /* ---- small villages ---- */
       hamInfo() { return { list: hamList(), trips: trips(), max: hamMax(), count: hamCount(), free: hamFree(), freeAt: RULE.hamFree + 1, foundCost: hamFoundCost() }; },   // trips: villages AND towns on the way (a town's has `town`); max is Infinity once free
       unitCost: u => ucost(u), nobleGrow: RULE.nobleGrow,
+      wallTier,
       hamView(id) {
         const h = hams()[id]; if (!h) return null;
         const f = hamShape(h);
         return { h, tb: h.tb || null, coast: isCoast(id), stage: stageOf(h), res: storeOf(id), cap: capOf(id), army: armyOf(id), wall: f.wall, loy: Math.round(hamLoy(h, now())), hidden: hiddenOf(id), job: h.job, queue: hamQ(h).slice(), queueMax: queueMax(), slots: h.slots.map((x, i) => x ? { b: x.b, lv: x.lv, plan: hamPlanned(h, i), tier: x.lv >= 8 ? 3 : x.lv >= 4 ? 2 : 1, out: HB[x.b].makes ? Math.round(hamOut(x.b, x.lv) * tbx(h, HB[x.b].makes)) : 0, outNext: HB[x.b].makes ? Math.round(hamOut(x.b, x.lv + 1) * tbx(h, HB[x.b].makes)) : 0, feeds: HB[x.b].feeds ? Math.round(curve(HB[x.b].feeds, x.lv) * tbx(h, 'food')) : 0, cart: HB[x.b].cart ? Math.round(HB[x.b].cart * x.lv * 100) : 0, train: x.train || [],
           next: hamPlanned(h, i) < D.HAM.max ? { to: hamPlanned(h, i) + 1, cost: hamCost(x.b, hamPlanned(h, i) + 1), secs: hamSecs(x.b, hamPlanned(h, i) + 1, h) } : null } : null),
-          options: Object.keys(HB).filter(b => (!HB[b].one || !hamHas(h, b)) && (!HB[b].coast || isCoast(id))).map(b => ({ b, cost: hamCost(b, 1), secs: hamSecs(b, 1, h) })) };
+          options: plotKinds(h, id).map(b => ({ b, cost: hamCost(b, 1), secs: hamSecs(b, 1, h) })), walls: wallView(h, id) };
       },
       /* settlers set out for a free spot (x, y in map pixels; the screen has checked it is dry land) */
       /* settlers leave from the nearest settlement that has a nobleman to lead them (it also pays for the journey) */
@@ -1658,10 +1681,10 @@
       /* build on a free plot or raise what stands there; with a construction running the order waits in the village's queue */
       hamBuild(id, slot, b) {
         sync();
-        const h = hams()[id]; if (!h || slot < 0 || slot >= D.HAM.slots) return { ok: false, why: 'pickSome' };
+        const h = hams()[id]; if (!h || !(slot === WALL_SLOT || (slot >= 0 && slot < D.HAM.slots))) return { ok: false, why: 'pickSome' };   // WALL_SLOT: raise the walls
         if (h.job && hamQ(h).length >= queueMax() - 1) return queueFull();
         const what = hamWhat(h, slot) || b, to = hamPlanned(h, slot) + 1;
-        if (!HB[what]) return { ok: false, why: 'pickSome' };
+        if (!HB[what] || (HB[what].wall && slot !== WALL_SLOT)) return { ok: false, why: 'pickSome' };   // the walls never go on a plot
         if (to > D.HAM.max) return { ok: false, why: 'maxed' };
         if (HB[what].coast && !isCoast(id)) return { ok: false, why: 'hamCoastOnly' };
         if (to === 1 && HB[what].one && hamHas(h, what)) return { ok: false, why: 'hamOne' };
