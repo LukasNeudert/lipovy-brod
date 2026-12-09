@@ -97,7 +97,7 @@
     galley: { at: 'pyard', need: 8, kind: 'ship', ship: true, hold: 40, att: 260, dInf: 0, dCav: 0, carry: 300, cost: { wood: 1500, stone: 300, silver: 1200 }, secs: 240 }
   };
   /* How fast each unit marches: time to a place = distance on the map × PACE seconds × the slowest unit's factor
-     (infantry: 15 minutes per 1000 map pixels; the screens call a map pixel a "hon"). */
+     (infantry: 60 minutes per 1000 map pixels; the screens call a map pixel a "hon"). */
   const SPEED = { spear: 1, sword: 1.2, axe: 1, archer: 1, scout: .4, lcav: .5, hcav: .6, ram: 1.8, barge: 1, cog: 1.25, galley: .7, noble: 1.6 };
   /* The region around the village (single-player for now; these become shared places on the server later).
      x, y = position on the world map (map pixels). Marching time follows the distance from the village.

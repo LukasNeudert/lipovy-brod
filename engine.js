@@ -32,7 +32,7 @@
     farGrow: [.04, .9]                              // camps and strongholds outside the home region: garrison and stock x (1 + a x days^b): x1.9 after a month, x3.3 after three, x5.3 after six
   };
   const LANDS = ['forest', 'rock', 'snow', 'water', 'field', 'sand'], TB = ['wood', 'stone', 'silver', 'food', 'cart', 'build'];
-  const PACE = .9, INTEL = 2 * 3600000, FARM_BUCKET = 300000, PARTY_CAP = 3000;   // seconds per map pixel for infantry; how long a look at a place stays fresh; raid summary grain; most parties ever
+  const PACE = 3.6, LOOTX = 2, INTEL = 2 * 3600000, FARM_BUCKET = 300000, PARTY_CAP = 3000;   // seconds per map pixel for infantry (4× slower since 9 Dec: distance must matter, like Tribal Wars); camps hold and gather twice their listed loot so the longer ride pays; how long a look at a place stays fresh; raid summary grain; most parties ever
   /* steep growth up to level 12, gentler after it, so levels 20 and 30 stay reachable */
   const steps = (level, early, late) => Math.pow(early, Math.min(level, 12) - 1) * Math.pow(late, Math.max(0, level - 12));
   const curve = (base, level) => level ? Math.round(base * level * Math.pow(1.2, Math.min(level, 12) - 1) * Math.pow(1.08, Math.max(0, level - 12))) : 0;
@@ -488,7 +488,7 @@
     const placeMemo = new Map(); let placeDay = -1;
     const place = id => {
       const day = Math.floor(Math.max(0, now() - state.created) / 86400000); if (day !== placeDay) { placeMemo.clear(); placeDay = day; }
-      let p = placeMemo.get(id); if (p === undefined) { const f = farCamp(id); p = grown(f ? Object.assign({ secs: far(f) }, f) : place0(id), day); placeMemo.set(id, p); } return p;
+      let p = placeMemo.get(id); if (p === undefined) { const f = farCamp(id); p = grown(f ? Object.assign({ secs: far(f) }, f) : place0(id), day); if (p && p.kind === 'camp' && p.loot) p = Object.assign({}, p, { loot: Object.fromEntries(Object.entries(p.loot).map(([k, v]) => [k, Math.round(v * LOOTX)])) }); placeMemo.set(id, p); } return p;
     };
     /* a neighbour at a given moment: strength grows with the age of the world; stock piles up between raids */
     function botNow(id, time = now()) {
@@ -1576,7 +1576,7 @@
       /* settlers set out for a free spot (x, y in map pixels; the screen has checked it is dry land) */
       /* settlers leave from the nearest settlement that has a nobleman to lead them (it also pays for the journey) */
       foundFrom: (x, y) => foundFrom(x, y),
-      foundSecs: (x, y) => Math.max(300, Math.round(Math.hypot(x - posOf(foundFrom(x, y)).x, y - posOf(foundFrom(x, y)).y) * 3.5 / (1 + .03 * state.lv.dferry) / tech('r_boots'))),
+      foundSecs: (x, y) => Math.max(300, Math.round(Math.hypot(x - posOf(foundFrom(x, y)).x, y - posOf(foundFrom(x, y)).y) * 7 / (1 + .03 * state.lv.dferry) / tech('r_boots'))),
       canFoundHam(x, y) {
         if (hamCount() >= hamMax()) return { ok: false, why: 'hamLimit' };
         const from = foundFrom(x, y), R = storeOf(from);
