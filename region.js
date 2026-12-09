@@ -12,7 +12,7 @@
   const REGS = (D.WORLD.regions || [{ lo: 'art/region-lo.jpg', dir: 'art/rg', x: 0, y: 0, w: W, h: H }]).map(r => Object.assign({ x0: r.x, y0: r.y }, r));
   const OX = -Math.min(...REGS.map(r => r.x)), OY = -Math.min(...REGS.map(r => r.y)), WW = Math.max(...REGS.map(r => r.x + r.w)) + OX, HH = Math.max(...REGS.map(r => r.y + r.h)) + OY;
   const regAt = (x, y) => REGS.find(r => x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h) || null;
-  let spot = null, look = 'plain';      // a free place the player tapped; the look picked for the new village
+  let spot = null, look = 'plain', tsel = null;   // a free place the player tapped; the look picked for the new village; a town of yours picked on the map
   /* across the sea: take all ships and only as many soldiers as fit aboard, the strongest attackers first */
   /* Every attack leaves from one of your settlements (`from`). When a place is picked, the nearest settlement that has soldiers
      is offered (over the sea: the harbour, where the ships lie); the player may choose another one. */
@@ -43,10 +43,11 @@
   const $ = id => document.getElementById(id);
   const pos = (x, y) => 'left:' + ((x + OX) / WW * 100) + '%;top:' + ((y + OY) / HH * 100) + '%';
   const glyph = { camp: '<path d="M3 20 12 4l9 16zM12 4v16"/>', fort: '<path d="M4 21V9h3V6h3v3h4V6h3v3h3v12zM10 21v-5h4v5"/>', site: '<path d="M6 22V3M6 4h12l-3 4 3 4H6"/>', home: '<path d="M3 12 12 4l9 8M6 10v10h12V10"/>' };
-  const svg = k => '<img class="rico" src="art/ui/m-' + k + '.webp?v=128" alt="">';   // painted map icons (camp, fort, site, bot, home)
+  const svg = k => '<img class="rico" src="art/ui/m-' + k + '.webp?v=130" alt="">';   // painted map icons (camp, fort, site, bot, home)
 
   function fit() {
     const vw = root.clientWidth, vh = root.clientHeight;
+    if (!vw || !vh) { requestAnimationFrame(() => { if (!root.hidden && root.clientWidth) fit(); }); return; }   // not laid out yet: a zero size would make the zoom infinite for good
     const base = Math.max(vw / WW, vh / HH);
     maxZoom = Math.max(2, 1.3 / base);                         // closest view: a bit past the painted detail
     if (!zoom) zoom = Math.min(maxZoom, Math.max(1, .5 / base));   // first view: a comfortable middle distance
@@ -86,7 +87,7 @@
           if (shown.has(key)) continue;
           const tw = Math.min(TILE, R.w - c * TILE), th = Math.min(TILE, R.h - r * TILE), im = new Image(); im.draggable = false; im.alt = ''; im.decoding = 'async';
           im.style.cssText = 'left:' + ((R.x + OX + c * TILE) / WW * 100) + '%;top:' + ((R.y + OY + r * TILE) / HH * 100) + '%;width:' + (tw / WW * 100 + .01) + '%;height:' + (th / HH * 100 + .01) + '%';
-          im.src = R.dir + '/t-' + c + '-' + r + '.jpg?v=128';
+          im.src = R.dir + '/t-' + c + '-' + r + '.jpg?v=130';
           $('rtiles').appendChild(im); shown.set(key, im);
         }
       });
@@ -106,16 +107,17 @@
   let nodesSig = '', wildSig = '', wildBox = null;
   function drawNodes() {
     const s = G.state, now = Date.now(), hi = G.hamInfo();
-    const key = [G.rev, node, spot ? spot.x + ':' + spot.y : '', Math.floor(now / 60000), V.lang, hi.list.map(h => h.slots.filter(Boolean).length + (h.loy === undefined ? '' : 'l')).join(''), hi.trips.length, Object.keys(s.towns).length, G.incoming().length].join('|');
+    const key = [G.rev, node, tsel, spot ? spot.x + ':' + spot.y : '', Math.floor(now / 60000), V.lang, hi.list.map(h => h.slots.filter(Boolean).length + (h.loy === undefined ? '' : 'l')).join(''), hi.trips.length, Object.keys(s.towns).length, G.incoming().length].join('|');
     if (key !== nodesSig) {
       nodesSig = key; wildSig = '';
       const by = G.moves().by;
       let html = '<span class="rnode home" style="' + pos(D.HOME.x, D.HOME.y) + '">' + svg('home') + '<b>' + t('village') + '</b></span>';
       for (const n of D.REGION) {
         const info = G.placeInfo(n.id), away = by.has(n.id);
-        const mine = n.kind === 'site' && Object.keys(D.TOWNS).some(k => D.TOWNS[k].site === n.id && s.towns[k]);   // a settlement you founded
-        html += '<button class="rnode ' + n.kind + (info.held ? ' held' : '') + (info.owner && info.owner !== 'me' ? ' theirs' : '') + (mine ? ' mine' : '') + (node === n.id ? ' on' : '') + (away ? ' busy' : '') + '" data-rnode="' + n.id + '" style="' + pos(n.x, n.y) + '">' + svg(mine ? 'home' : n.kind) + '<b>' + t(n.id) + '</b></button>';
+        html += '<button class="rnode ' + n.kind + (info.held ? ' held' : '') + (info.owner && info.owner !== 'me' ? ' theirs' : '') + (node === n.id ? ' on' : '') + (away ? ' busy' : '') + '" data-rnode="' + n.id + '" style="' + pos(n.x, n.y) + '">' + svg(n.kind) + '<b>' + t(n.id) + '</b></button>';
       }
+      for (const k of Object.keys(D.TOWNS)) if (s.towns[k]) { const o = G.posOf(k);   // your towns stand where they were founded
+        html += '<button class="rnode site mine town' + (tsel === k ? ' on' : '') + '" data-rtsel="' + k + '" style="' + pos(o.x, o.y) + '">' + svg('home') + '<b>' + t(D.TOWNS[k].name) + '</b></button>'; }
       for (const b of D.BOTS) {
         if (G.placeInfo(b.id).gone) continue;   // won over: drawn among your villages
         const away = by.has(b.id), bn = G.botNow(b.id);
@@ -125,7 +127,7 @@
       if (hit.has('home')) html = html.replace('class="rnode home"', 'class="rnode home hit"');
       for (const h of hi.list) { const v = G.hamView(h.id), low = v.loy < 100;   // a palisade hamlet, a village, a walled town: by what stands there; attacks and shaken loyalty are marked on the picture
         html += '<button class="rnode ham mine' + (hit.has(h.id) ? ' hit' : '') + (low ? ' loy' : '') + '" data-rham="' + h.id + '" style="' + pos(h.x, h.y) + '">' + svg('ham' + v.stage) + '<b>' + esc(h.name) + (low ? ' <em>' + v.loy + '</em>' : '') + '</b></button>'; }
-      for (const tr of hi.trips) html += '<span class="rnode ham trip" style="' + pos(tr.x, tr.y) + '">' + svg('site') + '<b>' + t('hamTrip') + ' · <span data-until="' + tr.arriveAt + '">' + clock(tr.arriveAt - now) + '</span></b></span>';
+      for (const tr of hi.trips) html += '<span class="rnode ham trip" style="' + pos(tr.x, tr.y) + '">' + svg('site') + '<b>' + (tr.town ? t('tnTrip', { b: t(D.TOWNS[tr.town].name) }) : t('hamTrip')) + ' · <span data-until="' + tr.arriveAt + '">' + clock(tr.arriveAt - now) + '</span></b></span>';
       if (spot) html += '<span class="rnode spot on" style="' + pos(spot.x, spot.y) + '">' + svg('site') + '</span>';
       $('rnodes').innerHTML = html;
     }
@@ -180,7 +182,7 @@
     for (const n of D.WILD) {
       if (n.x < wildBox[0] || n.x > wildBox[2] || n.y < wildBox[1] || n.y > wildBox[3]) continue;
       const last = (G.state.region.nodes[n.id] || {}).last;
-      html += '<button class="rnode wild' + (node === n.id ? ' on' : '') + (by.has(n.id) ? ' busy' : '') + (last ? (last.win ? ' won' : ' lost') : '') + '" data-rnode="' + n.id + '" style="' + pos(n.x, n.y) + '"><img class="rico" src="art/ui/m-camp.webp?v=128" alt=""><b>' + t(n.id) + '</b></button>';
+      html += '<button class="rnode wild' + (node === n.id ? ' on' : '') + (by.has(n.id) ? ' busy' : '') + (last ? (last.win ? ' won' : ' lost') : '') + '" data-rnode="' + n.id + '" style="' + pos(n.x, n.y) + '"><img class="rico" src="art/ui/m-camp.webp?v=130" alt=""><b>' + t(n.id) + '</b></button>';
     }
     $('rwild').innerHTML = html;
     declutter();
@@ -234,7 +236,7 @@
   /* The overview pictures weigh 0.7-2 MB each and there are eighteen of them: a region's picture is asked for only when the
      view comes near it (tiles()) or when the land under a spot has to be read (landData, isWater), never all at once. */
   function picOf(R) { if (!R.img) { const im = new Image(); im.alt = ''; im.draggable = false; im.decoding = 'async'; R.img = im; } return R.img; }
-  function imgOf(R) { const im = picOf(R); if (!R.asked) { R.asked = true; im.src = R.lo + '?v=128'; } return im; }
+  function imgOf(R) { const im = picOf(R); if (!R.asked) { R.asked = true; im.src = R.lo + '?v=130'; } return im; }
   function landData(R) {
     if (R.ld) return R.ld;
     const im = imgOf(R); if (!im.complete || !im.naturalWidth) return null;
@@ -274,7 +276,7 @@
      that matters and what lies within reach; tap elsewhere and the numbers follow. */
   function drawSpot(el) {
     const s = G.state, hi = G.hamInfo(), c = G.canFoundHam(spot.x, spot.y), nobles = Object.keys(s.armies).reduce((a, p) => a + (s.armies[p].noble || 0), 0);
-    let html = '<button class="x" data-rshut aria-label="close">✕</button><h2>' + t('hamFoundT') + '</h2><p class="desc">' + t('hamCount', { n: hi.count, m: hi.max }) + ' · ' + t('u_noble') + ' ×' + nobles + '</p>';
+    let html = '<button class="x" data-rshut aria-label="close">✕</button><h2>' + t('hamFoundT') + '</h2><p class="desc">' + V.hamLimit() + ' · ' + t('u_noble') + ' ×' + nobles + '</p>';
     if (spot.fog) html += '<p class="why">' + t('hamFog') + '</p>';
     else if (spot.water) html += '<p class="why">' + t('hamWater') + '</p>';
     else {
@@ -288,7 +290,7 @@
       if (info.camps.n >= 25) hints.push(['good', t('sp_camps', { n: info.camps.n })]); else if (info.camps.n < 3) hints.push(['bad', t('sp_nocamps')]);
       const foe = info.bots.find(b => b.mood === 'att' && b.dist < 600); if (foe) hints.push(['bad', t('sp_danger', { b: D.BOTS.find(b => b.id === foe.id).town })]);
       html += '<h3><span>' + t('spLand') + '</span></h3>' + (tb ? '<p class="ptb big">' + V.tbHtml(tb, true) + '</p><p class="desc more">' + ['forest', 'rock', 'snow', 'water', 'field', 'sand'].filter(k => sh[k] >= .05).sort((a, b) => sh[b] - sh[a]).map(k => t('ld_' + k) + ' ' + Math.round(sh[k] * 100) + ' %').join(' · ') + '</p>' : '<p class="desc">' + t('spLandWait') + '</p>') +
-        (hints.length ? '<p class="sphints">' + hints.map(h => '<span class="' + h[0] + '">' + h[1] + '</span>').join('') + '</p>' : '') +
+        (hints.length ? '<p class="sphints">' + hints.map(h => '<span class="' + h[0] + '">' + h[1] + '</span>').join('') + '</p>' : '') + townsHtml(sh) +
         '<h3><span>' + t('spOwn') + '</span></h3><p class="time">' + t('spFrom') + ' <b>' + V.pname(info.from) + '</b> · ' + t('dist', { n: num(info.dist) }) + ' · ' + t('hamWay') + ' <b>' + dm(info.secs) + '</b></p>' +
         info.own.map(o => '<div class="sprow"><b>' + V.pname(o.id) + '</b><span>' + t('dist', { n: num(o.dist) }) + '</span><span title="' + t('spCartT') + '">' + icon('carry') + dm(o.cart) + '</span><span title="' + t('spWalkT') + '">⚔ ' + dm(o.walk) + '</span></div>').join('') +
         '<h3><span>' + t('spBots') + '</span></h3>' + info.bots.map(b => '<div class="sprow"><b>' + D.BOTS.find(x => x.id === b.id).town + '</b><span>' + t('dist', { n: num(b.dist) }) + '</span><span>' + t('hallLv') + ' ' + b.level + '</span><span class="' + (b.mood === 'att' ? 'bad' : '') + '">' + t('mood_' + b.mood) + '</span></div>').join('') +
@@ -300,24 +302,43 @@
     }
     const top = el.scrollTop; el.innerHTML = html; el.hidden = false; el.scrollTop = top;
   }
+  /* the towns this player has not founded yet, offered on every free spot: what each needs, whether THIS spot suits it (and
+     if not, why), the price and the settlers' way. Towns already standing or on the way are not offered again. */
+  function townsHtml(sh) {
+    const s = G.state, fit = k => sh ? G.townFit(k, sh) : null;
+    const ks = Object.keys(D.TOWNS).filter(k => !s.towns[k] && !G.hamInfo().trips.some(tr => tr.town === k)).sort((a, b) => (fit(b) && fit(b).ok ? 1 : 0) - (fit(a) && fit(a).ok ? 1 : 0));   // the towns that suit this spot first
+    if (!ks.length) return '';
+    return '<h3><span>' + t('townsT') + '</span></h3><p class="desc more">' + t('tnOne') + ' ' + t('tnNoNoble') + '</p>' + ks.map(k => {
+      const T = D.TOWNS[k], R = G.townRule[k], f = fit(k), need = t(T.need, { n: Math.round((k === 'mount' ? R.rock : R.water || 0) * 100) });
+      let html = '<div class="tnrow' + (f && f.ok ? ' fits' : '') + '"><b>' + t(T.name) + '</b> <span class="' + (f ? f.ok ? 'good' : 'bad' : '') + '">' + (f ? (f.ok ? '✓ ' + t('tnFits') : '✗ ' + t(f.why, f)) : t('spLandWait')) + '</span><p class="desc more">' + need + '</p>' + (s.lv.hall < T.needHall ? '<p class="why">' + t('siteNeed', { n: T.needHall + 1 }) + '</p>' : '');
+      if (f && f.ok) {   // only a spot that suits the town shows its price, the way and the button
+        const c = G.canFoundTown(k, spot.x, spot.y, sh), from = G.townFrom(k, spot.x, spot.y);
+        html += '<div class="cost">' + V.costRow(T.cost, { res: s.stores[from] }) + '</div><p class="time">' + t('spFrom') + ' <b>' + V.pname(from) + '</b> · ' + t('hamWay') + ' <b>' + dm(G.townSecs(k, spot.x, spot.y)) + '</b></p>' +
+          '<button class="go" data-rtfound="' + k + '"' + (c.ok ? '' : ' disabled') + '>' + t('tnSend', { b: t(T.name) }) + '</button>' + (c.ok || c.why === 'siteNeed' ? '' : '<p class="why">' + V.lackText(c) + '</p>' + (c.why === 'lacking' ? V.bringBtn(c) : ''));   // the hall level is said once, above
+      }
+      return html + '</div>';
+    }).join('');
+  }
+  /* one of your towns picked on the map */
+  function drawTown(el) {
+    const k = tsel, o = G.posOf(k), A = G.state.armies[k] || {};
+    const html = '<button class="x" data-rshut aria-label="close">✕</button><h2>' + t(D.TOWNS[k].name) + '</h2><p class="desc">' + t('pTown') + ' · ' + t('hallLv') + ' ' + G.state.lv[D.TOWNS[k].hall] + ' · ' + t('dist', { n: num(Math.round(farTo('home', o))) }) + ' · ' + num(Object.values(A).reduce((a, b) => a + b, 0)) + ' ⚔</p>' +
+      '<p class="verdict win">' + t('yourTown') + '</p><button class="go" data-rtown="' + k + '">' + t('enterTown') + '</button><div class="acts2"><button class="mini" data-rsend data-rto="' + k + '">' + t('sendRes') + '</button><button class="mini" data-rmove data-rto="' + k + '">' + t('moveArmy') + '</button></div>';
+    const top = el.scrollTop; el.innerHTML = html; el.hidden = false; el.scrollTop = top;
+  }
   function drawPanel() {
     const el = $('rpanel');
-    if (!node) { if (spot) drawSpot(el); else el.hidden = true; return; }
+    if (!node) { if (tsel && G.has(tsel)) drawTown(el); else if (spot) drawSpot(el); else el.hidden = true; return; }
     const s = G.state, bot = D.BOTS.find(x => x.id === node), n = bot ? Object.assign({ kind: 'bot' }, bot) : G.place(node), now = Date.now();
     const bn = bot ? G.botNow(node) : null, A = army(), many = V.many();
     const info = G.placeInfo(node, from);
-    let html = '<button class="x" data-rshut aria-label="close">✕</button><h2>' + (bot ? bot.town : t(n.id)) + '</h2><p class="desc">' + (bot ? t('owner') + ' ' + bot.who + ' · ' + V.ptsWord(bn.points) + ' · ' + t('hallLv') + ' ' + bn.level : t(n.wild ? 'wild_' + n.wild : n.kind) + (n.kind === 'site' ? ' · ' + t('p_' + n.id) : '') + (n.kind === 'camp' ? ' · ' + t('mightL') + ' ' + t('might' + info.might) : '')) + ' · ' + t('dist', { n: num(info.dist) }) + '</p>';
+    let html = '<button class="x" data-rshut aria-label="close">✕</button><h2>' + (bot ? bot.town : t(n.id)) + '</h2><p class="desc">' + (bot ? t('owner') + ' ' + bot.who + ' · ' + V.ptsWord(bn.points) + ' · ' + t('hallLv') + ' ' + bn.level : t(n.wild ? 'wild_' + n.wild : n.kind) + (n.kind === 'camp' ? ' · ' + t('mightL') + ' ' + t('might' + info.might) : '')) + ' · ' + t('dist', { n: num(info.dist) }) + '</p>';
     if (bot) html += '<div class="stats"><div class="stat"><span>' + t('loyalty') + '</span><b>' + info.loy + ' / 100</b></div></div>';
     if (n.far) html += '<p class="desc">' + t('wildCamp') + '</p>';
     if (bot && bn.shieldUntil > now) html += '<p class="why">' + t('shield') + ' <span data-until="' + bn.shieldUntil + '">' + clock(bn.shieldUntil - now) + '</span></p>';
     if (n.sea && !G.canSail()) html += '<p class="why">' + t('needShips') + '</p>';
-    const town = n.kind === 'site' ? Object.keys(D.TOWNS).find(k => D.TOWNS[k].site === n.id) : null;
-    if (town && s.towns[town]) html += '<p class="verdict win">' + t('yourTown') + '</p><button class="go" data-rtown="' + town + '">' + t('enterTown') + '</button><div class="acts2"><button class="mini" data-rsend data-rto="' + town + '">' + t('sendRes') + '</button><button class="mini" data-rmove data-rto="' + town + '">' + t('moveArmy') + '</button></div>';
-    else if (town) { const c = G.canFound(town); html += '<p class="desc">' + t(D.TOWNS[town].sub) + '</p><h3><span>' + t('cost') + '</span></h3><div class="cost">' + V.costRow(D.TOWNS[town].cost, s) + '</div><button class="go" data-rfound="' + town + '"' + (c.ok ? '' : ' disabled') + '>' + t('foundTown') + '</button>' + (c.ok ? '' : '<p class="why">' + t(c.why, c) + '</p>'); }
-    else if (n.kind === 'site') html += '<p class="desc">' + t('siteSoon') + '</p><p class="why">' + t('siteNeed', { n: n.needHall + 1 }) + '</p>';
     if (n.kind === 'fort' && info.owner && info.owner !== 'me') { const ob = D.BOTS.find(x => x.id === info.owner); html += '<p class="why">' + t('holds') + ' ' + ob.who + ' (' + ob.town + ')</p>'; }
-    if (n.kind === 'site') { /* nothing to attack here */ }
-    else if (n.kind === 'fort' && info.held) html += '<p class="verdict win">' + t('held') + '</p><p class="desc">' + t('bonus') + ': ' + Object.keys(n.bonus).map(k => '+' + Math.round(n.bonus[k] * 100) + ' % ' + t('b_' + k)).join(', ') + '</p>';
+    if (n.kind === 'fort' && info.held) html += '<p class="verdict win">' + t('held') + '</p><p class="desc">' + t('bonus') + ': ' + Object.keys(n.bonus).map(k => '+' + Math.round(n.bonus[k] * 100) + ' % ' + t('b_' + k)).join(', ') + '</p>';
     else {
       const here = G.campNow(node);
       html += '<div class="stats">' +
@@ -367,7 +388,7 @@
     const top = el.scrollTop; el.innerHTML = html; el.hidden = false; el.scrollTop = top;
   }
   /* when to redraw the panel: the engine's counter moves with every party that leaves, fights or comes home */
-  const sign = () => { const s = G.state; return [node, from, spot ? spot.x + ':' + spot.y + look + (spot.sh ? 1 : landAt(spot.x, spot.y) ? 2 : 0) + Object.keys(s.armies).map(p => s.armies[p].noble).join('') + G.hamInfo().count + Math.floor(s.stores[G.foundFrom(spot.x, spot.y)].wood / 500) : '', node && G.place(node) && G.place(node).kind === 'fort' ? G.placeInfo(node).owner || '-' : '', JSON.stringify(army()), G.rev, node ? Math.floor(Date.now() / 60000) : 0].join('|'); };
+  const sign = () => { const s = G.state; return [node, from, spot ? spot.x + ':' + spot.y + look + (spot.sh ? 1 : landAt(spot.x, spot.y) ? 2 : 0) + Object.keys(s.armies).map(p => s.armies[p].noble).join('') + G.hamInfo().count + ':' + G.hamInfo().trips.length + ':' + s.lv.hall + Object.keys(s.towns).join('') + Object.keys(D.TOWNS).map(k => Math.floor(s.stores[G.townFrom(k, spot.x, spot.y)].silver / 500)).join('') + Math.floor(s.stores[G.foundFrom(spot.x, spot.y)].wood / 500) : '', tsel, node && G.place(node) && G.place(node).kind === 'fort' ? G.placeInfo(node).owner || '-' : '', JSON.stringify(army()), G.rev, node ? Math.floor(Date.now() / 60000) : 0].join('|'); };
   function refresh(force) {
     if (root.hidden) return;
     if (node && G.placeInfo(node).gone) { node = null; force = true; }   // the neighbour's village just became yours: its attack panel has nothing more to say
@@ -400,30 +421,31 @@
   root.addEventListener('change', e => { if (e.target.dataset.rcnt) drawPanel(); else if ('rfrom' in e.target.dataset) { from = e.target.value; pick = {}; fitHold(); refresh(true); } });
   root.addEventListener('click', e => {
     if (drag && drag.moved > 6) return;
-    const el = e.target.closest('[data-rnode],[data-rclose],[data-rshut],[data-rstep],[data-rscout],[data-rattack],[data-rrank],[data-rfound],[data-rtown],[data-rall],[data-rhero],[data-rham],[data-rlook],[data-rsettle],[data-rtpl],[data-rrep],[data-farm],[data-moves],[data-rsend],[data-rmove],[data-rfrom]');
+    const el = e.target.closest('[data-rnode],[data-rtsel],[data-rtfound],[data-rclose],[data-rshut],[data-rstep],[data-rscout],[data-rattack],[data-rrank],[data-rfound],[data-rtown],[data-rall],[data-rhero],[data-rham],[data-rlook],[data-rsettle],[data-rtpl],[data-rrep],[data-farm],[data-moves],[data-rsend],[data-rmove],[data-rfrom]');
     if (el && ('farm' in el.dataset || 'moves' in el.dataset || 'rsend' in el.dataset || 'rmove' in el.dataset || 'rfrom' in el.dataset)) return;   // the helper and the movement overview open themselves (ui.js)
     if (el && el.dataset.rtpl) { const r = G.farmSend(node, el.dataset.rtpl, from); if (r.ok) V.snd('drum'); else toast(t(r.why, r)); refresh(true); return; }
     if (el && 'rrep' in el.dataset) { const on = G.placeInfo(node).rep, r = G.farmRepeat(node, on ? null : 'A', from); if (!r.ok) toast(t(r.why, r)); else if (!on) toast(t('repStarted', { k: 'A' })); refresh(true); return; }
     if (el && el.dataset.rham) { window.VillageHam.open(el.dataset.rham); return; }
     if (el && el.dataset.rlook) { look = el.dataset.rlook; drawPanel(); return; }
+    if (el && el.dataset.rtsel) { tsel = el.dataset.rtsel; node = null; spot = null; refresh(true); reveal(); return; }
+    if (el && el.dataset.rtfound) { const k = el.dataset.rtfound, r = G.foundTown(k, spot.x, spot.y, spot.sh || landAt(spot.x, spot.y)); if (r.ok) { toast(t('tnTrip', { b: t(D.TOWNS[k].name) }) + ' · ' + dm(r.secs)); spot = null; V.render(); } else toast(V.lackText(r)); refresh(true); return; }
     if (el && 'rsettle' in el.dataset) { const r = G.foundHam(spot.x, spot.y, look, spot.sh || landAt(spot.x, spot.y)); if (r.ok) { toast(t('hamTrip')); spot = null; V.render(); } else toast(t(r.why, r)); refresh(true); return; }
     if (!el && !e.target.closest('#rpanel') && G.state.lv.hall >= 3) {   // a tap on the open map: a place for a new village
       const x = Math.round((e.clientX - panX) / scale - OX), y = Math.round((e.clientY - panY) / scale - OY);
-      spot = { x, y, water: isWater(x, y), fog: !regAt(x, y) }; node = null; refresh(true); reveal(); return;
+      spot = { x, y, water: isWater(x, y), fog: !regAt(x, y) }; node = null; tsel = null; refresh(true); reveal(); return;
     }
     if (el && 'rhero' in el.dataset) { G.heroLead(!G.heroInfo().lead); drawPanel(); return; }
     if (el && el.dataset.rall) { for (const u of Object.keys(D.UNITS)) pick[u] = el.dataset.rall === '1' && u !== 'scout' && u !== 'noble' ? army()[u] : 0; fitHold(); drawPanel(); return; }
     if (el && el.dataset.rtown) { V.goTown(el.dataset.rtown); return; }
-    if (el && el.dataset.rfound) { const r = G.found(el.dataset.rfound); toast(r.ok ? t('founded') : t(r.why, r)); V.render(); refresh(true); return; }
     if (!el) return;
     if ('rrank' in el.dataset) {
       const rows = G.ranking();
       document.getElementById('sheet').innerHTML = '<button class="x" data-shut aria-label="close">✕</button><h2>' + t('rank') + '</h2>' + rows.map((r, i) => '<div class="unit' + (r.me ? ' me' : '') + '"><div><b>' + (i + 1) + '. ' + (r.me ? t('village') : r.town) + '</b><span>' + (r.me ? t('you') : r.who) + '</span></div><b>' + num(r.points) + '</b></div>').join('');
       document.getElementById('modal').hidden = false; return;
     }
-    if (el.dataset.rnode) { node = el.dataset.rnode; spot = null; pick = {}; pickFrom(); fitHold(); refresh(true); reveal(); }
+    if (el.dataset.rnode) { node = el.dataset.rnode; spot = null; tsel = null; pick = {}; pickFrom(); fitHold(); refresh(true); reveal(); }
     else if ('rclose' in el.dataset) { root.hidden = true; node = null; V.render(); }
-    else if ('rshut' in el.dataset) { node = null; spot = null; refresh(true); }
+    else if ('rshut' in el.dataset) { node = null; spot = null; tsel = null; refresh(true); }
     else if (el.dataset.rstep) { const [u, d] = el.dataset.rstep.split(':'); pick[u] = Math.max(0, Math.min(army()[u], (pick[u] || 0) + Number(d))); drawPanel(); }
     else {
       const scout = 'rscout' in el.dataset;
@@ -437,8 +459,8 @@
 
   /* on a phone the panel covers the lower part of the map: slide the chosen place into the strip that stays visible */
   function reveal() {
-    if (root.clientWidth >= 860 || (!node && !spot)) return;
-    const b = node && D.BOTS.find(x => x.id === node), n = node ? b || G.place(node) : spot; if (!n) return;
+    if (root.clientWidth >= 860 || (!node && !spot && !tsel)) return;
+    const b = node && D.BOTS.find(x => x.id === node), n = node ? b || G.place(node) : spot || (tsel && G.posOf(tsel)); if (!n) return;
     const y = (n.y + OY) * scale + panY, x = (n.x + OX) * scale + panX, h = root.clientHeight;
     if (y > h * .34 || y < 110 || x < 40 || x > root.clientWidth - 40) { panX = root.clientWidth / 2 - (n.x + OX) * scale; panY = h * .22 - (n.y + OY) * scale; move(0, 0); refresh(true); }
   }
@@ -447,6 +469,17 @@
       $('rback').textContent = t('backHome'); $('rrank').textContent = t('rank'); $('rfarm').textContent = t('farmShort'); incShown = -1; nodesSig = ''; lineSig = -1; panX = panY = 0; fit(); refresh(true); },
     /* open the map on a place and pick it (from the helper and the movement overview) */
     show(id, origin) { const n = G.place(id); if (!n) return; this.open(); node = id; spot = null; pick = {}; pickFrom(); if (origin && G.has(origin)) from = origin; fitHold(); panX = root.clientWidth / 2 - (n.x + OX) * scale; panY = root.clientHeight * (root.clientWidth < 860 ? .22 : .5) - (n.y + OY) * scale; move(0, 0); refresh(true); },
+    /* the guided task "found the harbour / mountain / fishing town": open the map on the nearest good spot for it (TOWNS.hint)
+       and pick that spot, so the founding panel shows at once what the town needs and that the land there suits it */
+    hint(k) {
+      const T = D.TOWNS[k]; if (!T || !T.hint || !T.hint.length) { this.open(); return; }
+      const own = G.places().map(G.posOf), d = h => Math.min(...own.map(o => Math.hypot(o.x - h[0], o.y - h[1])));
+      const h = T.hint.slice().sort((a, b) => d(a) - d(b))[0];
+      this.open(); node = null; tsel = null; spot = { x: h[0], y: h[1], water: isWater(h[0], h[1]), fog: !regAt(h[0], h[1]) };
+      panX = root.clientWidth / 2 - (h[0] + OX) * scale; panY = root.clientHeight * (root.clientWidth < 860 ? .22 : .5) - (h[1] + OY) * scale; move(0, 0); refresh(true);
+      const go = () => { const el = $('rpanel'), r = el.querySelector('.tnrow.fits'); if (r) el.scrollTop = Math.max(0, r.offsetTop - 50); else if (spot && spot.x === h[0] && tries++ < 20) setTimeout(go, 300); }; let tries = 0;   // the land is read once its picture has loaded
+      setTimeout(go, 100);
+    },
     /* the land around a spot as shares (null while its picture loads): the founding panel, and anyone who wants to check a spot */
     land: landAt,
     refresh: () => refresh(true)

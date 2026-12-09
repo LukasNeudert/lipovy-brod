@@ -53,11 +53,18 @@
     'phall', 'pdock', 'phouses', 'pware', 'ptrade', 'pyard', 'plight',
     'mhall', 'mmine', 'msmelt', 'mhouses', 'mpasture', 'mtower', 'mmonk',
     'dhall', 'dfish', 'dsmoke', 'dhouses', 'dreed', 'dsalt', 'dferry'];
-  /* settlements you can found: where on the region map, what it costs, which village level it needs */
-  const TOWNS = {   // hall = the building that runs it; name / sub = text keys
-    port: { site: 's1', hall: 'phall', name: 'portName', sub: 'foundSub', cost: { wood: 4000, stone: 4000, silver: 2500 }, needHall: 8 },
-    mount: { site: 's6', hall: 'mhall', name: 'mountName', sub: 'foundSubMount', cost: { wood: 20000, stone: 20000, silver: 15000 }, needHall: 13 },
-    delta: { site: 's4', hall: 'dhall', name: 'deltaName', sub: 'foundSubDelta', cost: { wood: 60000, stone: 50000, silver: 40000 }, needHall: 14 }
+  /* the three towns are TYPES: every player may found one of each, by tapping free land on the world map that suits it
+     (the land rules are RULE.towns in engine.js). hall = the building that runs it; name / sub / need = text keys; needHall =
+     the home hall level it needs (internal, the player sees +1); was = where the town stood when it had a fixed site (s1 / s6 /
+     s4): only read once to give a town founded in an old save its position; hint = good spots near home that the guided
+     task points at (checked against the map picture on 9 Dec 2026). */
+  const TOWNS = {
+    port: { hall: 'phall', name: 'portName', sub: 'foundSub', need: 'tnNeed_port', cost: { wood: 4000, stone: 4000, silver: 2500 }, needHall: 8, was: { x: 1815, y: 1722 },
+      hint: [[1800, 1700], [1600, 1100], [2000, 2200], [1900, 2700], [2000, -400]] },
+    mount: { hall: 'mhall', name: 'mountName', sub: 'foundSubMount', need: 'tnNeed_mount', cost: { wood: 20000, stone: 20000, silver: 15000 }, needHall: 13, was: { x: 3139, y: 490 },
+      hint: [[2200, 1000], [2700, 1000], [1700, 900], [2200, 500], [1700, -100]] },
+    delta: { hall: 'dhall', name: 'deltaName', sub: 'foundSubDelta', need: 'tnNeed_delta', cost: { wood: 60000, stone: 50000, silver: 40000 }, needHall: 14, was: { x: 2677, y: 2209 },
+      hint: [[2100, 1600], [2200, 2300], [3200, 1300], [2100, 2800], [5100, 1200]] }
   };
   const RES = ['wood', 'stone', 'silver'];
   /* what each building is for, shown on its card */
@@ -106,7 +113,7 @@
      `regen`: a store that has just filled up again is still thinly guarded, which is what makes going back worth it.
      (The nearest camps had `regen` 20-100; raised so that one camp yields hundreds per hour, not thousands.)
      fort: neutral stronghold; beat its garrison and it is yours and gives `bonus` (share added to that output).
-     site: a place where a second settlement can be founded later. */
+     (There were also `site`s, fixed places for the towns; since 9 Dec 2026 a town is founded on any land that suits its type.) */
   const REGION = [
     { id: 'c1', kind: 'camp', x: 1997, y: 1443, wall: 0, regen: 45, guard: { spear: 2 }, loot: { wood: 300, stone: 100, silver: 100 } },
     { id: 'c2', kind: 'camp', x: 1704, y: 1401, wall: 1, regen: 90, guard: { spear: 14, archer: 6 }, loot: { wood: 800, stone: 800, silver: 500 } },
@@ -138,12 +145,6 @@
     { id: 'f10', kind: 'fort', x: 2117, y: 432, wall: 13, guard: { spear: 130, sword: 150, archer: 90 }, bonus: { stone: .3 } },
     { id: 'f11', kind: 'fort', x: 2808, y: 518, wall: 10, guard: { spear: 100, sword: 80, archer: 100 }, bonus: { silver: .2, wood: .1 } },
     { id: 'f12', kind: 'fort', x: 3859, y: 173, wall: 15, guard: { spear: 160, sword: 170, archer: 150, hcav: 30 }, bonus: { stone: .2, silver: .2 } },
-    { id: 's5', sea: true, kind: 'site', x: 922, y: 1987, needHall: 16 },
-    { id: 's6', kind: 'site', x: 3139, y: 490, needHall: 13 },
-    { id: 's4', kind: 'site', x: 2677, y: 2209, needHall: 14 },
-    { id: 's1', kind: 'site', x: 1815, y: 1722, secs: 600, needHall: 8 },
-    { id: 's2', kind: 'site', x: 2388, y: 1806, secs: 500, needHall: 10 },
-    { id: 's3', kind: 'site', x: 2597, y: 1275, secs: 900, needHall: 12 },
     /* the eastern land (art/e1, map x 4608..7488): plains, the rock keep, the lake, the stone steppe and the far coast */
     { id: 'c19', kind: 'camp', x: 5178, y: 750, wall: 6, regen: 240, guard: { lcav: 60, spear: 80, archer: 60 }, loot: { wood: 14000, stone: 9000, silver: 16000 } },
     { id: 'c20', kind: 'camp', x: 5538, y: 1605, wall: 7, regen: 240, guard: { spear: 110, sword: 90, archer: 70 }, loot: { wood: 12000, stone: 20000, silver: 18000 } },
@@ -795,6 +796,11 @@
       land_plain: 'Louky', land_forest: 'Lesní mýtina', land_coast: 'Pobřeží', land_rock: 'Horská pláň',
       hams: 'Vesnice', realm: 'Říše', upTo: 'nejvýš', hamFree: 'Volná parcela', hamPick: 'Co tu postavit?', hamBuildB: 'Postavit', hamUp: 'Vylepšit', hamRaze: 'Zbourat', hamRazeSure: 'Opravdu zbourat? Suroviny se nevrátí.', hamBusy: 'Ve vesnici se už staví', hamTraining: 'Tady se ještě cvičí',
       hamFoundT: 'Založit vesnici zde', hamLook: 'Vzhled vesnice', hamSend: 'Vyslat šlechtice s osadníky', hamTrip: 'Osadníci na cestě', hamNeedNoble: 'Potřebuješ šlechtice (radnice, úroveň 5)', hamLimit: 'Víc vesnic zatím nemůžeš mít – zvyš radnici', hamWater: 'Tady je voda – vyber místo na souši', hamFog: 'Neprozkoumaný kraj – sem se zatím nedá dojít', tooClose: 'Moc blízko jiného místa', hamCount: 'Vesnice {n} / {m}',
+      townFounded: 'Osadníci dorazili: {b} stojí!', townsT: 'Města', tnFits: 'Tady se hodí', tnNo: 'Tady se nehodí', tnSend: 'Vyslat osadníky: {b}', tnTrip: 'Osadníci na cestě: {b}', tnNoNoble: 'Město nepotřebuje šlechtice – stačí suroviny.', tnOne: 'Každý typ města můžeš mít jen jednou.', tnPick: 'Klepni na mapě na místo, které se hodí – panel ukáže, zda tu město může stát.',
+      tnNeed_port: 'Potřebuje pobřeží: vodu hned u místa a otevřené moře kolem (jako vesnice se značkou lodi).', tnNeed_mount: 'Potřebuje hory: aspoň {n} % skal a sněhu kolem místa.', tnNeed_delta: 'Potřebuje sladkou vodu: řeku, deltu nebo jezero blízko (aspoň {n} % vody), ne otevřené moře a ne vysoké hory.',
+      tnHave: 'Tohle město už máš (nebo k němu jdou osadníci)', tnNoCoast: 'Tady není pobřeží – přístav potřebuje moře u místa', tnIslet: 'Moc vody, málo souše – vyber pevný břeh', tnNoRock: 'Málo hor: skály a sníh {have} %, potřeba {need} %', tnNoWater: 'Málo vody: {have} %, potřeba {need} % (řeka, jezero, delta)', tnSea: 'Tady je otevřené moře – rybářské město chce řeku nebo jezero (moře je pro přístav)', tnRocky: 'Vysoké hory – rybářské město chce nížinu u vody',
+      hamCountFree: 'Vesnice {n} · bez omezení', hamFreeAt: 'od radnice {n} bez omezení', nobleDear: 'Každá tvoje vesnice zdražuje šlechtice o {p} % (teď vesnic: {n}).',
+      th_t34: 'Přístav se zakládá na mapě: klepni na volnou souš u moře (voda hned u místa, otevřené moře kolem). Hodí se třeba západní pobřeží kousek od vesnice. Panel ukáže, zda se místo hodí, a vyšle osadníky.', th_t52: 'Horské město se zakládá na mapě v horách: aspoň 65 % skal a sněhu kolem. Hory leží hned severně od vesnice. Panel ukáže, zda se místo hodí, a vyšle osadníky.', th_t61: 'Rybářské město chce sladkou vodu: řeku, deltu nebo jezero v nížině, ne otevřené moře. Řeka teče jižně od vesnice. Panel ukáže, zda se místo hodí, a vyšle osadníky.', tnShow: 'Ukázat vhodné místo',
       hamFounded: 'Osadníci dorazili: vesnice {b} je založena!', hamEnter: 'Vstoupit do vesnice', hamWay: 'Cesta potrvá', loyalty: 'Loajalita', loyDrop: 'Šlechtic snížil loajalitu o {n} na {l}', conquered: 'Vesnice je tvoje!', backMap: 'Zpět na mapu', hamEmpty: 'Zatím žádná vesnice. Vycvič v radnici šlechtice, na mapě kraje klikni na volné místo na souši a založ první.',
       hamRename: 'Přejmenovat', hamSlots: 'parcel zastavěno', needLevelB: 'od úrovně {n}', farLand: 'Daleký kraj', wildCamp: 'Tábor v dalekém kraji: silnější posádka, větší kořist.',
       fx_guard: 'Obrana říše', fx_study: 'Rychlost výzkumu', fx_salt: 'Jídlo v celé říši', fx_march: 'Rychlost výprav po souši',
@@ -953,6 +959,11 @@
       land_plain: 'Meadows', land_forest: 'Forest clearing', land_coast: 'Coast', land_rock: 'Mountain plateau',
       hams: 'Villages', realm: 'Realm', upTo: 'up to', hamFree: 'Free plot', hamPick: 'What to build here?', hamBuildB: 'Build', hamUp: 'Upgrade', hamRaze: 'Demolish', hamRazeSure: 'Really demolish? Resources are not returned.', hamBusy: 'The village is already building', hamTraining: 'Units are still training here',
       hamFoundT: 'Found a village here', hamLook: 'Look of the village', hamSend: 'Send a nobleman with settlers', hamTrip: 'Settlers on the way', hamNeedNoble: 'You need a nobleman (hall, level 5)', hamLimit: 'You cannot have more villages yet – raise the hall', hamWater: 'This is water – pick a place on dry land', hamFog: 'Unexplored land – nobody can reach it yet', tooClose: 'Too close to another place', hamCount: 'Villages {n} / {m}',
+      townFounded: 'The settlers arrived: {b} stands!', townsT: 'Towns', tnFits: 'Suits this spot', tnNo: 'Does not suit this spot', tnSend: 'Send settlers: {b}', tnTrip: 'Settlers on the way: {b}', tnNoNoble: 'A town needs no nobleman – only resources.', tnOne: 'You may have each type of town once.', tnPick: 'Tap a fitting spot on the map – the panel tells whether the town can stand there.',
+      tnNeed_port: 'Needs the coast: water right at the spot and open sea around (like a village with the ship mark).', tnNeed_mount: 'Needs mountains: at least {n} % rock and snow around the spot.', tnNeed_delta: 'Needs fresh water: a river, delta or lake close by (at least {n} % water), not the open sea and not high mountains.',
+      tnHave: 'You already have this town (or settlers are on the way)', tnNoCoast: 'No coast here – a harbour needs the sea at the spot', tnIslet: 'Too much water, too little land – pick a firm shore', tnNoRock: 'Not mountainous enough: rock and snow {have} %, needs {need} %', tnNoWater: 'Too little water: {have} %, needs {need} % (river, lake, delta)', tnSea: 'Open sea here – the fishing town wants a river or lake (the sea is for the harbour)', tnRocky: 'High mountains – the fishing town wants lowland by the water',
+      hamCountFree: 'Villages {n} · no limit', hamFreeAt: 'no limit from hall {n}', nobleDear: 'Every village you own makes the nobleman {p} % dearer (villages now: {n}).',
+      th_t34: 'The harbour is founded on the map: tap free land by the sea (water right at the spot, open sea around). The west coast a little way from the village suits. The panel says whether the spot fits and sends the settlers.', th_t52: 'The mountain town is founded on the map in the mountains: at least 65 % rock and snow around. The mountains lie just north of the village. The panel says whether the spot fits and sends the settlers.', th_t61: 'The fishing town wants fresh water: a river, delta or lake in the lowland, not the open sea. A river runs south of the village. The panel says whether the spot fits and sends the settlers.', tnShow: 'Show a fitting spot',
       hamFounded: 'The settlers arrived: the village of {b} is founded!', hamEnter: 'Enter the village', hamWay: 'The journey takes', loyalty: 'Loyalty', loyDrop: 'The nobleman lowered loyalty by {n} to {l}', conquered: 'The village is yours!', backMap: 'Back to the map', hamEmpty: 'No village yet. Train a nobleman in the hall, tap a free spot of dry land on the region map and found the first one.',
       hamRename: 'Rename', hamSlots: 'plots built', needLevelB: 'from level {n}', farLand: 'Far land', wildCamp: 'A camp in a far land: stronger garrison, bigger loot.',
       fx_guard: 'Realm defence', fx_study: 'Research speed', fx_salt: 'Food across the realm', fx_march: 'Speed of raids over land',

@@ -503,6 +503,7 @@ em.alarm,#regionBtn em{font-style:normal;font:800 12px system-ui,sans-serif;colo
 .ptb{margin:4px 0;font-size:13px;line-height:1.9}.ptb.big{font-size:15px}.ptb.big .tb{display:flex;margin:0}.ptb.big .ic{width:20px;height:20px;margin-right:4px}
 .htb{opacity:1!important}
 .sprow{display:grid;grid-template-columns:minmax(0,1.3fr) auto auto auto;gap:10px;align-items:center;padding:5px 2px;border-top:1px solid #ffffff10;font-size:13px;font-variant-numeric:tabular-nums}.sprow b{font:15px Georgia,serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.sprow .ic{width:15px;height:15px;vertical-align:-3px;margin-right:2px}.sprow .bad{color:#ff9d8a}
+.tnrow{margin:6px 0 10px;padding:8px 10px;border-radius:10px;background:rgba(0,0,0,.18);border:1px solid rgba(255,255,255,.08)}.tnrow.fits{border-color:#6fa85a;background:rgba(60,110,40,.18)}.tnrow>b{font-size:16px}.tnrow span.good{color:#b9ec9c}.tnrow span.bad{color:#ffb4a2}.tnrow .desc{margin:4px 0}
 .sphints{display:flex;flex-wrap:wrap;gap:5px;margin:6px 0 10px}.sphints span{padding:3px 10px;border-radius:12px;font-size:13px;background:#1f4a22;color:#c9f0b6}.sphints span.bad{background:#7a2a1b;color:#ffd9cf}
 #rpanel .looks{grid-template-columns:repeat(4,1fr);gap:6px}#rpanel .lookb{padding:3px 3px 5px}#rpanel .lookb b{font:11px system-ui,sans-serif}#rpanel .lookb img{margin-bottom:3px}
 /* your villages on the map: painted pictures that grow with the zoom */

@@ -73,7 +73,7 @@
   /* under a cost this village cannot pay: what is short, and the button that fetches it from the nearest settlements */
   const lack = (cost, n = 1) => { const res = G.hamView(id).res, need = {}; for (const k of Object.keys(cost)) if (res[k] < cost[k] * n) need[k] = Math.ceil(cost[k] * n - res[k]); const c = { why: 'lacking', at: id, need }; return Object.keys(need).length ? '<p class="why">' + V.lackText(c) + '</p>' + V.bringBtn(c) : ''; };
   function unitCard(i, x, u) {
-    const U = D.UNITS[u], max = G.hamMaxRecruit(id, i, u), need = G.hamNeed(x.b, u), locked = x.lv < need, key = i + u;
+    const U = Object.assign({}, D.UNITS[u], { cost: G.unitCost(u) }), max = G.hamMaxRecruit(id, i, u), need = G.hamNeed(x.b, u), locked = x.lv < need, key = i + u;
     const n = qty[key] = Math.max(1, Math.min(qty[key] || 1, Math.max(1, max))), secs = G.hamUnitSecs(u, x.lv);
     return '<div class="ucard' + (locked ? ' locked' : '') + '">' + V.uimg(u) + '<div class="uinfo"><b>' + t('u_' + u) + ' <em>×' + G.state.army[u] + '</em></b><span>' + V.unitStats(u) + '</span>' +
       '<span>' + Object.keys(U.cost).map(r => icon(r) + U.cost[r]).join(' ') + ' · ◷ ' + dur(secs) + '</span></div>' +

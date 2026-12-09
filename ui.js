@@ -23,11 +23,13 @@
   const TBI = { wood: 'wood', stone: 'stone', silver: 'silver', food: 'food', cart: 'speed', build: 'hammer' };
   const tbHtml = (tb, long) => !tb ? '' : Object.keys(TBI).filter(k => tb[k]).map(k => '<span class="tb' + (tb[k] < 0 ? ' bad' : '') + '" title="' + t('tb_' + k) + '">' + icon(TBI[k]) + (tb[k] > 0 ? '+' : '−') + Math.abs(Math.round(tb[k] * 100)) + ' %' + (long ? ' ' + t('tb_' + k) : '') + '</span>').join('') +
     (tb.coast ? '<span class="tb" title="' + t('tbCoastT') + '"><img class="ic" src="art/ui/m-ship.webp" alt="">' + (long ? t('tbCoast') : '') + '</span>' : '');
+  /* the small-village limit in words: "Vesnice 2 / 5 · od radnice 25 bez omezení", or with no limit any more "Vesnice 9 · bez omezení" */
+  const hamLimit = (hi = G.hamInfo()) => hi.free ? t('hamCountFree', { n: hi.count }) : t('hamCount', { n: hi.count, m: hi.max }) + ' · ' + t('hamFreeAt', { n: hi.freeAt });
   const lackText = c => c.why === 'lacking' && c.need ? t('lackOf') + ' ' + Object.keys(c.need).map(k => icon(k) + num(c.need[k])).join(' ') : t(c.why, c);   // which resource is short, and by how much
   const $ = id => document.getElementById(id);
   let lang = G.state.lang || ((navigator.language || 'en').toLowerCase().startsWith('cs') ? 'cs' : 'en');
   let open = null, toastTimer = 0, sig = '', scale = 1, zoom = innerHeight > innerWidth ? 1 : window.TOWN !== 'home' ? 1.15 : 1.5, panX = 0,   /* a phone held upright already sees the map large */ panY = 0, drag = null;
-  const ARTV = '?v=128', touches = new Map();   // ARTV: bump when pictures change so browsers fetch the new ones
+  const ARTV = '?v=130', touches = new Map();   // ARTV: bump when pictures change so browsers fetch the new ones
   let lastBuildings = '';
   let viewed = false;
   const shown = {};   // which picture each plot showed last time, so only a newly finished building fades in
@@ -80,6 +82,7 @@
   function goStep(s) {
     const go = stepGo(s), C = window.VillageCrown, R = window.VillageRaids;
     $('modal').hidden = true;
+    if (s.kind === 'town' && window.VillageRegion && window.VillageRegion.hint) { window.VillageRegion.hint(s.what); return; }   // a town is founded on land that suits it: the map opens on such a spot
     if (stepBld(s)) { if (G.townOf(go) !== TOWN) goTown(G.townOf(go)); else { open = go; focus(go); render(); } }   // the building may stand in another settlement
     else if (go === 'region') { if (window.VillageRegion) { if (s.id === 'g_raid' && !G.placeInfo('c1').last) window.VillageRegion.show('c1'); else window.VillageRegion.open(); } }   // the first raid: straight to the nearest camp
     else if (go === 'farm' || go === 'moves') { if (R) R[go](); }
@@ -295,10 +298,10 @@
         '<div class="prog"><i data-from="' + (first.endAt - each) + '" data-to="' + first.endAt + '"></i><b>' + t('u_' + first.type) + ' · <span data-until="' + first.endAt + '">' + clock(first.endAt - now) + '</span>' + (s.train.length > 1 ? ' · ' + t('allIn') + ' <span data-until="' + last.endAt + '">' + clock(last.endAt - now) + '</span>' : '') + '</b></div><div class="finrow">' + finBtn('train', TOWN) + '</div>';
     }
     for (const k of unitsOf(id)) {
-      const U = D.UNITS[k], max = G.maxRecruit(k), locked = s.lv[U.at] < U.need;
+      const U = Object.assign({}, D.UNITS[k], { cost: G.unitCost(k) }), max = G.maxRecruit(k), locked = s.lv[U.at] < U.need;   // the nobleman's price grows with every village
       const n = qty[k] = Math.max(1, Math.min(qty[k] || 1, Math.max(1, max))), c = G.canRecruit(k, n);
       html += '<div class="ucard' + (locked ? ' locked' : '') + '">' + uimg(k) + '<div class="uinfo"><b>' + t('u_' + k) + ' <em>×' + s.army[k] + '</em></b><span>' + unitStats(k) + '</span>' +
-        '<span>' + Object.keys(U.cost).map(r => icon(r) + U.cost[r]).join(' ') + ' · ◷ ' + dur(G.unitSecs(k)) + '</span>' + (U.noble ? '<span class="unote">' + t('nobleNote') + '</span>' : '') + '</div>' +
+        '<span>' + Object.keys(U.cost).map(r => icon(r) + U.cost[r]).join(' ') + ' · ◷ ' + dur(G.unitSecs(k)) + '</span>' + (U.noble ? '<span class="unote">' + t('nobleNote') + ' ' + t('nobleDear', { p: Math.round((G.nobleGrow - 1) * 100), n: G.hamInfo().count }) + '</span>' : '') + '</div>' +
         (locked ? '<p class="why">' + t(U.at) + ' ' + t('needLevel', { n: U.need }) + '</p>' :
           '<div class="uqty"><button class="step" data-qstep="' + k + ':-1">−</button><input class="cnt" type="number" inputmode="numeric" min="1" max="' + Math.max(1, max) + '" value="' + n + '" data-qin="' + k + '"><button class="step" data-qstep="' + k + ':1">+</button>' +
           '<button class="step wide" data-qmax="' + k + '">' + t('maxBtn') + ' ' + max + '</button></div>' +
@@ -310,7 +313,7 @@
   }
   /* a unit's own card: the big portrait, what it is good at, all its numbers */
   function drawUnit(u) {
-    const U = D.UNITS[u], s = G.state, row = (label, value) => '<div class="stat"><span>' + label + '</span><b>' + value + '</b></div>';
+    const U = Object.assign({}, D.UNITS[u], { cost: G.unitCost(u) }), s = G.state, row = (label, value) => '<div class="stat"><span>' + label + '</span><b>' + value + '</b></div>';
     $('sheet').innerHTML = '<button class="x" data-shut aria-label="close">✕</button><img class="portrait" src="art/units/' + u + '.jpg' + ARTV + '" alt=""><h2>' + t('u_' + u) + ' <small>×' + s.army[u] + '</small></h2><p class="desc">' + t('ud_' + u) + '</p><div class="stats">' +
       row(t('att'), U.att + ' (' + t(U.kind === 'cav' ? 'kindCav' : U.ship ? 'kindShip' : 'kindInf') + ')') + (U.ship ? row(t('holdL'), U.hold) : row(t('defInf'), U.dInf) + row(t('defCav'), U.dCav)) + row(t('carry'), num(U.carry)) + row(t('speedL'), speedText(u)) +
       row(t('cost'), Object.keys(U.cost).map(r => icon(r) + U.cost[r]).join(' ')) + row(t('trainTime'), dur(G.unitSecs(u))) + row(t('where'), t(U.at) + ' · ' + t('needLevel', { n: U.need })) + '</div><button class="go" data-shut>' + t('ok') + '</button>';
@@ -474,7 +477,7 @@
     if (f.n) line('', t('awFarm', { n: num(f.n), w: short(f.wood + f.stone + f.silver) }) + (f.d ? ' · ' + t('awFell', { n: num(f.d) }) : '') + (beaten ? ' · ' + t('awBeaten', { n: beaten }) : ''));
     if (mine.length) line('', t('awRaids', { n: mine.length, w: mine.filter(n => n.win).length }));
     for (const n of mis) line(n.win ? 'good' : '', t(n.win ? 'awMisWin' : 'awMisFail', { b: t('mi_' + n.type) }));
-    for (const n of list) if (n.kind === 'ham') line('good', t('hamFounded', { b: esc(n.name) })); else if (n.kind === 'raid' && n.conquered) line('good', t('awConq', { b: esc((D.BOTS.find(b => b.id === n.node) || {}).town || '?') }));
+    for (const n of list) if (n.kind === 'town' && D.TOWNS[n.town]) line('good', t('townFounded', { b: t(D.TOWNS[n.town].name) })); else if (n.kind === 'ham') line('good', t('hamFounded', { b: esc(n.name) })); else if (n.kind === 'raid' && n.conquered) line('good', t('awConq', { b: esc((D.BOTS.find(b => b.id === n.node) || {}).town || '?') }));
     if (!gains && !a.finished.length && !lines.length) return;
     const long = a.gap > a.ms + 60000;   // the settlements work at most so long without their lord: say both times
     $('sheet').innerHTML = '<h2>' + t('away') + '</h2><p class="desc">' + (long ? t('awaySubLong', { g: dur(Math.round(a.gap / 60000) * 60), t: dur(Math.round(a.ms / 60000) * 60) }) : t('awaySub', { t: dur(Math.round(a.ms / 60000) * 60) })) + '</p>' +
@@ -510,6 +513,7 @@
       if (n.kind === 'vipEnd') { toast(t('vipEnd')); continue; }
       if (n.kind === 'xp') { toast(t('xpToast', { n: num(n.n), b: t('xw_' + n.why) })); continue; }
       if (n.kind === 'heroUp' || n.kind === 'mission' || n.kind === 'heroEvent') { if (window.VillageHero) window.VillageHero.news(n); continue; }   // the hero's own sheets, one after another
+      if (n.kind === 'town') { if (D.TOWNS[n.town]) toast(t('townFounded', { b: t(D.TOWNS[n.town].name) })); snd('done'); if (window.VillageRegion) window.VillageRegion.refresh(); continue; }
       if (n.kind === 'ham') { toast(t('hamFounded', { b: n.name })); snd('done'); if (window.VillageRegion) window.VillageRegion.refresh(); continue; }
       if (n.kind === 'haul') { toast(t('haulDone', { b: pname(n.to) }) + (n.lost ? ' · ' + t('haulLost') : '')); snd('coin'); continue; }   // carts and soldiers that arrived: a short note
       if (n.kind === 'shift') { toast(t(n.hero && !Object.keys(n.units || {}).length ? 'heroArrived' : 'shiftDone', { b: pname(n.to) })); snd('drum'); continue; }
@@ -603,7 +607,7 @@
   function nextTown() { const all = ['home'].concat(Object.keys(D.TOWNS).filter(k => G.state.towns[k])); return all[(all.indexOf(TOWN) + 1) % all.length]; }
   /* switch to another settlement: the same page with its pictures (the game itself is saved, so nothing is lost) */
   function goTown(town) { G.save(); const q = new URLSearchParams(location.search); if (town === 'home') q.delete('town'); else q.set('town', town); q.delete('view'); location.href = location.pathname + (q.toString() ? '?' + q : ''); }
-  window.VillageGame = { G, t, num, icon, clock, dur, toast, render, goTown, costRow, TOWN, uimg, unitChips, ARTV, drawList, drawArmy, welcomeBox, reportBox, ago, agoEl, unitStats, short, snd, pname, esc, many, bringBtn, lackText, tbHtml, ducWord, coin, ducWhy, rewardHtml, stepLabel, stepGo, goStep, finBtn, queueHtml, left, ask, taskCard, ptsWord, featName, get lang() { return lang; } };   // shared with region.js
+  window.VillageGame = { G, t, num, icon, clock, dur, toast, render, goTown, costRow, TOWN, uimg, unitChips, ARTV, drawList, drawArmy, welcomeBox, reportBox, hamLimit, ago, agoEl, unitStats, short, snd, pname, esc, many, bringBtn, lackText, tbHtml, ducWord, coin, ducWhy, rewardHtml, stepLabel, stepGo, goStep, finBtn, queueHtml, left, ask, taskCard, ptsWord, featName, get lang() { return lang; } };   // shared with region.js
   fit(); render();
   /* Coming back: what happened meanwhile is told on one sheet. The news of the catching-up are taken at once (so the loop
      below does not open a report sheet for each), the sheet itself waits until every script is in (the hero's sheets queue

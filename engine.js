@@ -26,6 +26,23 @@
        water at its door and the open sea around it is a coastal village: ships may lie there. */
     land: { radius: 300, wide: 900, step: .05, max: .4, keep: 3, sum: .7, least: .2, foodMin: -.2, coast: [.12, .3],
       w: { wood: { forest: 1.1, field: .1 }, stone: { rock: .6, sand: .15 }, silver: { snow: .9, rock: .15 }, food: { field: .4, water: .7 }, cart: { water: .7, sand: .3, field: .1 }, build: { field: .4, sand: .2 } } },
+    /* The three towns are types founded on land that suits them, read the same way as the land under a small village (shares
+       of the circle of `land.radius` around the spot; `sea` = water in the wider circle). Checked by townFit():
+       port  – the harbour town needs the coast, the same test as a coastal village (land.coast: water at the door and the open
+               sea around), and at least `land` of the near circle must be dry land, so it is a shore and not a rock in the sea.
+       mount – the mountain town needs rock and snow together at least `rock` of the near circle (the painted mountains read
+               0.65-0.9; foothills and plains 0.25-0.5).
+       delta – the fishing town wants fresh water: a river, delta or lake. The reading cannot tell river water from sea water
+               by colour, so: water in the near circle at least `water` (a river through the circle gives 0.08-0.35), the
+               wide circle no more than `sea` water (more is open sea: that is the harbour's coast), and no more than `rock`
+               rock and snow (in the mountains blue snow shadows read as water), and at least `land` dry land (a shore, not an
+               islet). With these numbers about a quarter of the land fits the mountain town, a third the coast, a fifth the
+               fishing town, and each has fitting spots in several regions near home (TOWNS.hint in data.js). */
+    towns: { port: { land: .55 }, mount: { rock: .65 }, delta: { water: .08, sea: .3, rock: .5, land: .55 } },
+    /* small villages: one per two hall levels until the hall reaches `hamFree` (internal level; the player sees it +1), then as
+       many as the player likes. The brake is the price: founding costs base x hamGrow^n and the nobleman base x nobleGrow^n
+       (n = small villages owned or on the way, both rounded to 100), so every further village is dearer than the last. */
+    hamFree: 24, hamGrow: 1.2, nobleGrow: 1.3,
     sight: 450,                                     // a camp this near one of your settlements is watched from its towers: its garrison is known without scouts
     reach: 20,                                      // "within easy reach" for the founding panel: minutes of infantry on the march
     farRaid: 3000,                                  // a neighbour of the far lands rides only against settlements this near him (map pixels), unless you plundered him
@@ -161,9 +178,26 @@
     const hamOut = (b, lv) => lv ? Math.round(HB[b].out * lv * Math.pow(1.22, lv - 1)) : 0;
     const hamCost = (b, lv) => Object.fromEntries(Object.entries(HB[b].cost).map(([k, v]) => [k, Math.round(v * Math.pow(1.55, lv - 1) / 5) * 5]));
     const hamSecs = (b, lv, h) => Math.max(3, Math.round(HB[b].secs * Math.pow(1.6, lv - 1) / tech('r_masonry') / tbx(h, 'build')));
-    const hamMax = () => Math.floor((state.lv.hall + 1) / 2);
-    const hamCount = () => hamList().length + trips().length;
-    const hamFoundCost = () => { const k = Math.pow(1.6, hamCount()), r = v => Math.round(v * k / 100) * 100; return { wood: r(2500), stone: r(2500), silver: r(1500) }; };
+    const hamFree = () => state.lv.hall >= RULE.hamFree;   // from this hall level on there is no limit (RULE.hamFree)
+    const hamMax = () => hamFree() ? Infinity : Math.floor((state.lv.hall + 1) / 2);
+    const hamTrips = () => trips().filter(tr => !tr.town);   // trips() holds the settlers of towns too
+    const hamCount = () => hamList().length + hamTrips().length;
+    const hamFoundCost = () => { const k = Math.pow(RULE.hamGrow, hamCount()), r = v => Math.round(v * k / 100) * 100; return { wood: r(2500), stone: r(2500), silver: r(1500) }; };
+    /* what a unit costs: the nobleman grows dearer with every small village the player owns (RULE.nobleGrow) */
+    const ucost = u => { const c = D.UNITS[u].cost; if (!D.UNITS[u].noble) return c; const k = Math.pow(RULE.nobleGrow, hamCount()); return Object.fromEntries(Object.keys(c).map(r => [r, Math.round(c[r] * k / 100) * 100])); };
+    /* does the land (shares as the screen reads them, see RULE.land) suit a town type? { ok, why, have, need } */
+    function townFit(k, sh) {
+      const R = RULE.towns[k]; if (!R) return { ok: false, why: 'pickSome' };
+      if (!sh) return { ok: false, why: 'spLandWait' };
+      const n = x => Math.max(0, Number(sh[x]) || 0), land = 1 - n('water'), rock = n('rock') + n('snow'), pc = v => Math.round(v * 100);
+      if (k === 'port') { if (!terrain(sh).coast) return { ok: false, why: 'tnNoCoast' }; if (land < R.land) return { ok: false, why: 'tnIslet' }; return { ok: true }; }
+      if (k === 'mount') return rock >= R.rock ? { ok: true } : { ok: false, why: 'tnNoRock', have: pc(rock), need: pc(R.rock) };
+      if (n('water') < R.water) return { ok: false, why: 'tnNoWater', have: pc(n('water')), need: pc(R.water) };
+      if (n('sea') > R.sea) return { ok: false, why: 'tnSea' };
+      if (rock > R.rock) return { ok: false, why: 'tnRocky' };
+      if (land < R.land) return { ok: false, why: 'tnIslet' };
+      return { ok: true };
+    }
     const gone = id => !!hams()[id];   // a neighbour whose village you won
     const loyNow = (id, time) => { const m = state.region.nodes[id] || {}; return Math.min(100, (m.loy === undefined ? 100 : m.loy) + Math.max(0, (time - (m.loyAt || time)) / 3600000) * 2); };
     /* ================= the split realm =================
@@ -179,7 +213,9 @@
     const hasPlace = p => p === 'home' || (D.TOWNS[p] ? !!state.towns[p] : !!hams()[p]);
     const placesOf = () => ['home'].concat(TOWN_KEYS.filter(k => state.towns[k]), Object.keys(hams()));
     const kindOf = p => p === 'home' ? 'home' : D.TOWNS[p] ? 'town' : 'ham';
-    const posOf = p => p === 'home' ? D.HOME : D.TOWNS[p] ? PLACES.get(D.TOWNS[p].site) : hams()[p] || D.HOME;
+    /* where a town stands: stored with it when founded (a town from an old save gets its old site's place in link()) */
+    const townPos = k => { const T = state.towns[k]; return T && Number.isFinite(T.x) ? T : D.TOWNS[k].was; };
+    const posOf = p => p === 'home' ? D.HOME : D.TOWNS[p] ? townPos(p) : hams()[p] || D.HOME;
     const foundedAt = p => p === 'home' ? 0 : D.TOWNS[p] ? ((state.towns[p] || {}).at || 0) : (hams()[p] || {}).at || 0;
     const distance = (a, b) => { const x = posOf(a), y = posOf(b); return Math.hypot(x.x - y.x, x.y - y.y); };
     const noArmy = () => Object.fromEntries(UKEYS.map(u => [u, 0]));
@@ -221,12 +257,21 @@
     const walkSecs = (a, b, units) => Math.max(30, Math.round(distance(a, b) * PACE * slowest(units) / wayBonus(false)));
     /* the settlers leave from the nearest settlement that has a nobleman AND a storehouse big enough to ever hold the price
        (the price grows with every village; a small village's store soon cannot hold it). If none can, the nearest with a nobleman. */
+    /* a town's settlers need no nobleman: they leave from the nearest settlement that can pay the price now, else the nearest
+       whose storehouse could ever hold it, else the home village */
+    const townFrom = (k, x, y) => { const c = D.TOWNS[k].cost, need = Math.max(...Object.values(c)); let best = null, d = 0, fit = null, df = 0; for (const p of placesOf()) { const o = posOf(p), q = Math.hypot(o.x - x, o.y - y), R = storeOf(p); if (Object.keys(c).every(r => R[r] >= c[r]) && (!best || q < d)) { best = p; d = q; } if (capOf(p) >= need && (!fit || q < df)) { fit = p; df = q; } } return best || fit || 'home'; };
+    /* how long settlers walk from a settlement to a spot (villages and towns alike) */
+    const settleSecs = (from, x, y) => { const o = posOf(from); return Math.max(300, Math.round(Math.hypot(x - o.x, y - o.y) * 7 / (1 + .03 * state.lv.dferry) / tech('r_boots'))); };
+    /* no new settlement right next to another place */
+    const tooClose = (x, y) => { const near = (ax, ay, r = 90) => Math.hypot(ax - x, ay - y) < r;   // the hundreds of small camps keep a smaller clearing (55) than named places, or half the map would be "too close"
+      return near(D.HOME.x, D.HOME.y) || D.REGION.some(n => near(n.x, n.y)) || (D.WILD || []).some(n => near(n.x, n.y, 55)) || D.BOTS.some(b => near(b.x, b.y)) || hamList().some(h => near(h.x, h.y)) || trips().some(tr => near(tr.x, tr.y)) || TOWN_KEYS.some(k => state.towns[k] && near(townPos(k).x, townPos(k).y)); };
     const foundFrom = (x, y) => { const c = hamFoundCost(), need = Math.max(c.wood, c.stone, c.silver); let best = null, d = 0, any = null, da = 0; for (const p of placesOf()) if (armyOf(p).noble > 0) { const o = posOf(p), q = Math.hypot(o.x - x, o.y - y); if (!any || q < da) { any = p; da = q; } if (capOf(p) >= need && (!best || q < d)) { best = p; d = q; } } return best || any || cur; };
     function focus(p) { cur = hasPlace(p) ? p : 'home'; state.res = storeOf(cur); state.army = armyOf(cur); return cur; }
     /* called once after loading (and after a reset): saves from before the split had one stock and one army; both stay in the
        home village (ships go to the harbour, where they are built), other settlements start with a starter stock */
     function link() {
       const old = !state.stores || !state.armies;
+      for (const k of Object.keys(state.towns || {})) { const T = state.towns[k]; if (!D.TOWNS[k] || !T) continue; if (!Number.isFinite(T.x)) { T.x = D.TOWNS[k].was.x; T.y = D.TOWNS[k].was.y; } }   // towns from before 9 Dec 2026 stood on fixed sites: they keep that place
       if (!state.stores) state.stores = { home: state.res };
       if (!state.armies) state.armies = { home: state.army };
       if (!state.stores.home) state.stores.home = { wood: 0, stone: 0, silver: 0 };
@@ -936,6 +981,13 @@
       }
       for (let i = trips().length - 1; i >= 0; i--) {   // settlers who reached their spot found the village
         const tr = trips()[i]; if (tr.arriveAt > time) continue;
+        if (tr.town) {   // a town's settlers: the town appears where they stopped, its hall at level 1, with a starter stock
+          const k = tr.town, T = D.TOWNS[k]; trips().splice(i, 1); rev++;
+          if (!T || state.towns[k]) continue;
+          state.towns[k] = { at: tr.arriveAt, x: tr.x, y: tr.y }; state.lv[T.hall] = Math.max(1, state.lv[T.hall]); storeOf(k); armyOf(k);
+          tell({ kind: 'town', town: k, at: tr.arriveAt }); reach(tr.x, tr.y, tr.arriveAt); xpNote(HR.xp.ham, 'town', tr.arriveAt);
+          continue;
+        }
         state.hamSeq = (state.hamSeq || 0) + 1;
         const id = 'v' + state.hamSeq, name = D.HAM.names[(state.hamSeq - 1) % D.HAM.names.length] + (state.hamSeq > D.HAM.names.length ? ' ' + Math.ceil(state.hamSeq / D.HAM.names.length) : '');
         hams()[id] = { id, x: tr.x, y: tr.y, land: tr.land, name, slots: Array(D.HAM.slots).fill(null), job: null, at: tr.arriveAt }; if (tr.tb) hams()[id].tb = tr.tb;
@@ -1068,7 +1120,7 @@
       awayRev = rev; return awayOut = o;
     }
     const SOLDIER = u => { const U = D.UNITS[u]; return !U.ship && !U.noble && !U.ram; };
-    const hamMaxRec = (id, x, u) => { const U = D.UNITS[u]; return !x || !(HB[x.b].trains || []).includes(u) || x.lv < hamNeed(x.b, u) ? 0 : Math.max(0, Math.min(500, Math.floor(state.people) - 4, ...Object.keys(U.cost).map(k => Math.floor(storeOf(id)[k] / U.cost[k])))); };
+    const hamMaxRec = (id, x, u) => { const U = { cost: ucost(u) }; return !x || !(HB[x.b].trains || []).includes(u) || x.lv < hamNeed(x.b, u) ? 0 : Math.max(0, Math.min(500, Math.floor(state.people) - 4, ...Object.keys(U.cost).map(k => Math.floor(storeOf(id)[k] / U.cost[k])))); };
     /* recruiting in one settlement: n in the queue, when the queue ends, whether a soldiers' building stands idle (`free`) and
        whether it could start training right now from the settlement's own stock (`can`) */
     function trainInfo(p) {
@@ -1410,24 +1462,31 @@
         save();
         return { ok: true, reward: g.reward, duc: g.duc, items: g.items, streak: g.streak };
       },
-      /* found a settlement on its site of the region map: pay once, its hall starts at level 1 */
-      canFound(town) {
-        const T = D.TOWNS[town];
-        if (!T || state.towns[town]) return { ok: false, why: 'busy' };
+      /* found a town of type `k` at x, y (map pixels; `sh` = the land shares the screen read there, see RULE.towns): one town
+         of each type, the home hall high enough, land that suits it, the price paid by the settlement the settlers leave from
+         (townFrom); the town appears when they arrive. Without x, y only what does not depend on the spot is checked. */
+      canFoundTown(k, x, y, sh) {
+        const T = D.TOWNS[k];
+        if (!T) return { ok: false, why: 'pickSome' };
+        if (state.towns[k] || trips().some(tr => tr.town === k)) return { ok: false, why: 'tnHave' };
         if (state.lv.hall < T.needHall) return { ok: false, why: 'siteNeed', n: T.needHall + 1 };
-        if (Object.keys(T.cost).some(k => state.res[k] < T.cost[k])) return { ok: false, why: 'lacking' };
-        return { ok: true };
+        if (x === undefined) return { ok: true };
+        if (tooClose(x, y)) return { ok: false, why: 'tooClose' };
+        const fit = townFit(k, sh); if (!fit.ok) return fit;
+        const from = townFrom(k, x, y), R = storeOf(from);
+        if (Object.keys(T.cost).some(r => T.cost[r] > capOf(from))) return { ok: false, why: 'needStoreT', at: from };
+        if (Object.keys(T.cost).some(r => R[r] < T.cost[r])) return { ok: false, why: 'lacking', at: from, need: lackOf(R, T.cost) };
+        return { ok: true, from };
       },
-      found(town) {
+      foundTown(k, x, y, sh) {
         sync();
-        const c = api.canFound(town);
-        if (!c.ok) return c;
-        const T = D.TOWNS[town];
-        for (const k of Object.keys(T.cost)) state.res[k] -= T.cost[k];
-        state.towns[town] = { at: now() }; state.lv[T.hall] = Math.max(1, state.lv[T.hall]); storeOf(town); armyOf(town); xpNote(HR.xp.ham, 'town');   // it starts with a starter stock of its own
-        save();
-        return { ok: true };
+        const c = api.canFoundTown(k, x, y, sh); if (!c.ok || x === undefined) return c.ok ? { ok: false, why: 'pickSome' } : c;
+        const T = D.TOWNS[k], R = storeOf(c.from), secs = settleSecs(c.from, x, y);
+        for (const r of Object.keys(T.cost)) R[r] -= T.cost[r];
+        trips().push({ town: k, x: Math.round(x), y: Math.round(y), from: c.from, startAt: now(), arriveAt: now() + secs * 1000 }); rev++;
+        save(); return { ok: true, secs };
       },
+      townFit, townRule: RULE.towns, townFrom: (k, x, y) => townFrom(k, x, y), townSecs: (k, x, y) => settleSecs(townFrom(k, x, y), x, y),
       upgrade(id) {
         sync();
         const c = check(id);
@@ -1565,7 +1624,8 @@
       /* how many of a unit can be recruited right now: limited by stock and by villagers (four always stay) */
       fleet, place: id => place(id),
       /* ---- small villages ---- */
-      hamInfo() { return { list: hamList(), trips: trips(), max: hamMax(), count: hamCount(), foundCost: hamFoundCost() }; },
+      hamInfo() { return { list: hamList(), trips: trips(), max: hamMax(), count: hamCount(), free: hamFree(), freeAt: RULE.hamFree + 1, foundCost: hamFoundCost() }; },   // trips: villages AND towns on the way (a town's has `town`); max is Infinity once free
+      unitCost: u => ucost(u), nobleGrow: RULE.nobleGrow,
       hamView(id) {
         const h = hams()[id]; if (!h) return null;
         const f = hamShape(h);
@@ -1576,13 +1636,12 @@
       /* settlers set out for a free spot (x, y in map pixels; the screen has checked it is dry land) */
       /* settlers leave from the nearest settlement that has a nobleman to lead them (it also pays for the journey) */
       foundFrom: (x, y) => foundFrom(x, y),
-      foundSecs: (x, y) => Math.max(300, Math.round(Math.hypot(x - posOf(foundFrom(x, y)).x, y - posOf(foundFrom(x, y)).y) * 7 / (1 + .03 * state.lv.dferry) / tech('r_boots'))),
+      foundSecs: (x, y) => settleSecs(foundFrom(x, y), x, y),
       canFoundHam(x, y) {
         if (hamCount() >= hamMax()) return { ok: false, why: 'hamLimit' };
         const from = foundFrom(x, y), R = storeOf(from);
         if (armyOf(from).noble < 1) return { ok: false, why: 'hamNeedNoble' };
-        const near = (ax, ay, r = 90) => Math.hypot(ax - x, ay - y) < r;   // the hundreds of small camps keep a smaller clearing (55) than named places, or half the map would be "too close"
-        if (near(D.HOME.x, D.HOME.y) || D.REGION.some(n => near(n.x, n.y)) || (D.WILD || []).some(n => near(n.x, n.y, 55)) || D.BOTS.some(b => near(b.x, b.y)) || hamList().some(h => near(h.x, h.y)) || trips().some(tr => near(tr.x, tr.y))) return { ok: false, why: 'tooClose' };
+        if (tooClose(x, y)) return { ok: false, why: 'tooClose' };
         const c = hamFoundCost(); if (Object.keys(c).some(k => R[k] < c[k])) return { ok: false, why: 'lacking', at: from, need: lackOf(R, c) };
         return { ok: true, from };
       },
@@ -1645,14 +1704,14 @@
       hamNeed, canSail: () => state.lv.pyard >= 1 || hamLv('hport') > 0,
       hamUnitSecs: (u, lv) => Math.max(3, Math.round(D.UNITS[u].secs / (1 + .1 * lv))),
       hamMaxRecruit(id, slot, u) {
-        const h = hams()[id], x = h && h.slots[slot], U = D.UNITS[u];
+        const h = hams()[id], x = h && h.slots[slot], U = D.UNITS[u] && { cost: ucost(u) };
         if (!x || !(HB[x.b].trains || []).includes(u) || x.lv < hamNeed(x.b, u)) return 0;
         return Math.max(0, Math.min(500, Math.floor(state.people) - 4, ...Object.keys(U.cost).map(k => Math.floor(storeOf(id)[k] / U.cost[k]))));
       },
       hamRecruit(id, slot, u, n = 1) {
         sync();
         n = Math.max(1, Math.floor(n));
-        const h = hams()[id], x = h && h.slots[slot], U = D.UNITS[u];
+        const h = hams()[id], x = h && h.slots[slot], U = D.UNITS[u] && Object.assign({}, D.UNITS[u], { cost: ucost(u) });
         if (!x || !U || !(HB[x.b].trains || []).includes(u)) return { ok: false, why: 'pickSome' };
         if (x.lv < hamNeed(x.b, u)) return { ok: false, why: 'needLevel', n: hamNeed(x.b, u) };
         if (Math.floor(state.people) - 4 < n) return { ok: false, why: 'noPeople' };
@@ -1666,13 +1725,13 @@
         stat('trained', n); save(); return { ok: true, n };
       },
       maxRecruit(u) {
-        const U = D.UNITS[u];
+        const U = Object.assign({}, D.UNITS[u], { cost: ucost(u) });
         if (state.lv[U.at] < U.need) return 0;
         const R = storeOf(townOf(U.at));   // recruits are paid by the settlement whose barracks train them
         return Math.max(0, Math.min(500, Math.floor(state.people) - 4, ...Object.keys(U.cost).map(k => Math.floor(R[k] / U.cost[k]))));
       },
       canRecruit(u, n = 1) {
-        const U = D.UNITS[u];
+        const U = Object.assign({}, D.UNITS[u], { cost: ucost(u) });
         if (state.lv[U.at] < U.need) return { ok: false, why: 'needLevel', n: U.need };
         if (Math.floor(state.people) - 4 < n) return { ok: false, why: 'noPeople' };
         const p = townOf(U.at), R = storeOf(p);
@@ -1684,7 +1743,7 @@
         n = Math.max(1, Math.floor(n));
         const c = api.canRecruit(u, n);
         if (!c.ok) return c;
-        const U = D.UNITS[u], each = api.unitSecs(u) * 1000;
+        const U = Object.assign({}, D.UNITS[u], { cost: ucost(u) }), each = api.unitSecs(u) * 1000;
         let at = Math.max(now(), state.train.length ? state.train[state.train.length - 1].endAt : 0);
         const R = storeOf(townOf(U.at)); for (const k of Object.keys(U.cost)) R[k] -= U.cost[k] * n;
         state.people -= n;   // villagers become soldiers: the same mouths to feed

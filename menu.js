@@ -26,7 +26,7 @@
       tile('army', 'art/units/sword.jpg', t('army'), num(p.army) + ' · ' + t('armyAtt').toLowerCase() + ' ' + num(p.attack)) +
       tile('farm', 'art/units/lcav.jpg', t('navFarm'), t('mFarmSub')) +
       tile('moves', 'art/tech/r_boots.jpg', t('moves'), t('mMovesSub', { a: num(G.moves().out), b: num(G.moves().back) }), G.incoming().length || '') +
-      tile('realm', 'art/events/estate.jpg', t('pan'), V.many() ? t('mRealmSub', { n: G.places().length }) : t('hamCount', { n: G.hamInfo().list.length, m: G.hamInfo().max })) +
+      tile('realm', 'art/events/estate.jpg', t('pan'), V.many() ? t('mRealmSub', { n: G.places().length }) : V.hamLimit()) +
       tile('tasks', 'art/items/medal.jpg', t('tasksT'), t('mTasksSub'), G.claimable() || '') +
       tile('crown', 'art/items/vip-card.jpg', t('duc'), G.vip ? t('vipShort') + ' · ' + V.left(G.vipUntil - Date.now()) : num(G.duc) + ' · ' + t('mVipSub')) +
       tile('log', 'art/units/scout.jpg', t('messages'), t('mLogSub'), unread || '') +
@@ -58,6 +58,7 @@
     if (n.kind === 'mission') return [t('misRep') + ' · ' + t('mi_' + n.type), t(n.win ? 'misWin' : 'misLose') + ' · ' + t('xpPlus', { n: num(n.xp) }) + (gains(n.res) ? ' · ' + gains(n.res) : ''), n.win ? 'win' : 'lose', 'art/hero/mi-' + n.type + '.jpg'];
     if (n.kind === 'heroEvent') return [t('ev_' + n.ev), t('evOverD', { b: t('evOverT'), n: n.place, m: n.of, p: num(n.score) }), 'win', 'art/hero/mi-' + n.ev + '.jpg'];
     if (n.kind === 'taken') return [t('takenT'), t('takenD', { who: botName(n.bot), b: esc(n.name) }), 'lose', 'art/units/noble.jpg'];
+    if (n.kind === 'town') return [t('townsT'), t('townFounded', { b: D.TOWNS[n.town] ? t(D.TOWNS[n.town].name) : '?' }), 'win', 'art/ui/m-home.webp'];
     if (n.kind === 'ham') return [t('hams'), t('hamFounded', { b: n.name }), 'win', 'art/units/noble.jpg'];
     if (n.kind === 'siege') return [t('siegeT'), t(n.node) + ' · ' + t(n.win ? 'siegeHeld' : 'siegeLost'), n.win ? 'win' : 'lose', 'art/ui/m-fort.webp'];
     if (n.kind === 'tribe') return [t('tribe'), n.what === 'gift' ? t('tGift', { who: botName(n.who[0]), n: num(n.n), r: t(n.res).toLowerCase() }) : n.what === 'joined' ? t('tJoined', { who: botName(n.who[0]) }) : t('tFounded', { who: n.who.map(botName).join(', ') }), 'win', 'art/units/hcav.jpg'];
